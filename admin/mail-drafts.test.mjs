@@ -17,4 +17,5 @@ await check("draft stale update and delete rejected",async()=>{const a=open(),b=
 await check("draft unchanged state skips duplicate writes",async()=>{const a=open();const v=await a.load(),before=writes;await a.save(v);assert.equal(writes,before);});
 await check("draft session change prevents writes",async()=>{const a=open();await a.load();actor=null;await assert.rejects(a.save(payload),/Sesión/);await assert.rejects(a.remove(),/Sesión/);actor=id;});
 await check("draft attempt preserved through recovery",async()=>{const a=open();await a.load();await a.save({...payload,attempt:id});const b=open();assert.equal((await b.load()).attempt,id);await b.remove();assert.equal(row,null);});
+await check("draft validates attachment references",()=>{const d={...payload,attachments:[id]};assert.deepEqual(validateDraft(d,accounts),d);assert.throws(()=>validateDraft({...d,attachments:[id,id]},accounts));assert.throws(()=>validateDraft({...d,attachments:["wrong"]},accounts));});
 console.log(JSON.stringify({passes:n,failures:0,scope:"mock data adapter, no live RLS or DB writes"}));
