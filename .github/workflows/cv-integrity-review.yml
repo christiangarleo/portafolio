@@ -1,0 +1,55 @@
+name: CV integrity SQL review QA
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  postgres-review:
+    if: github.head_ref == 'cga/admin-mobile-first'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: cga_cv_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cga_cv_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: fixture-only
+      PGDATABASE: cga_cv_qa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Test reviewed SQL in disposable PostgreSQL
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/cv-integrity.fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/cv-integrity.review.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/cv-integrity.test.sql
+      - name: Concurrent promotion check
+        shell: bash
+        run: |
+          set -euo pipefail
+          promote() {
+            psql -X -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false); SELECT set_config('request.jwt.claim.email','admin@example.invalid',false); SELECT public.cga_cv_promote_review('$1','QA-A');"
+          }
+          promote 00000000-0000-4000-8000-000000000032 & a=$!
+          promote 00000000-0000-4000-8000-000000000033 & b=$!
+          wait "$a"
+          wait "$b"
+          test "$(psql -X -At -c "SELECT count(*) FROM public.portfolio_cv_documents WHERE ruc='QA-A' AND is_main")" = 1
+          echo "PASS concurrent promotion"
