@@ -22,6 +22,7 @@ jobs:
       - run: node admin/mail-signatures.test.mjs
       - run: node admin/mail-drafts.test.mjs
       - run: node admin/mail-library.test.mjs
+      - run: python3 -m unittest discover -s tools/mail-security -p 'test_*.py'
       - run: npm install --no-save --no-package-lock playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node admin/mail-format.browser.test.mjs

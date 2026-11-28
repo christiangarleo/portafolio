@@ -50,7 +50,7 @@ set role service_role;
 update public.portfolio_crm_files set scan_status='clean',scanned_at=now(),scanner_version='fixture',scan_sha=sha;
 reset role;
 set role authenticated;
-do $begin if (select count(*) from storage.objects where bucket_id='cga-mail-files')<>1 then raise exception 'clean file not readable';end if;end$;
+do $$begin if (select count(*) from storage.objects where bucket_id='cga-mail-files')<>1 then raise exception 'clean file not readable';end if;end$$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000002","email":"b@example.invalid"}',false);
 do $$begin
  if exists(select 1 from public.portfolio_crm_files) or exists(select 1 from storage.objects where bucket_id='cga-mail-files') then raise exception 'other admin can read';end if;
