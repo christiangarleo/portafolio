@@ -1,0 +1,24 @@
+import {parseRichV2,PREFIX_V2} from "./mail-format.js?v=3";
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const validId=v=>v===null||typeof v==="string"&&uuid.test(v);
+export function validateDraft(value,accounts){
+ if(!value||typeof value!=="object"||value.v!==1||(!accounts.includes(value.sender)&&value.sender!=="")||typeof value.to!=="string"||value.to.length>254||typeof value.subject!=="string"||value.subject.length>180||typeof value.source!=="string"||value.source.length>5000||typeof value.rich!=="boolean"||typeof value.signature!=="string"||value.signature.length>64||!validId(value.reply)||!validId(value.attempt))throw Error("Borrador inválido.");
+ if(value.rich&&value.source){if(!value.source.startsWith(PREFIX_V2))throw Error("Formato de borrador inválido.");parseRichV2(value.source);}
+ if(!value.rich&&value.source.startsWith(PREFIX_V2))throw Error("Formato de borrador inválido.");
+ return {v:1,sender:value.sender,to:value.to,subject:value.subject,source:value.source,rich:value.rich,signature:value.signature,reply:value.reply,attempt:value.attempt};
+}
+// One active draft per authorized user. All writes use CAS; no local storage.
+export function createDraftStore({sb,actor,accounts}){
+ const table="portfolio_crm_drafts",owner=actor();
+ if(!owner)throw Error("Sesión no autorizada.");
+ let revision=null,loaded=false,baseline="",busy=false;
+ function guard(){if(actor()!==owner)throw Error("Sesión modificada.");}
+ async function load(){guard();const r=await sb.from(table).select("revision,payload").eq("user_id",owner).maybeSingle();guard();if(r.error)throw Error("No se pudo consultar el borrador.");const data=r.data;if(data&&!uuid.test(data.revision))throw Error("Revisión inválida.");const value=data?validateDraft(data.payload,accounts):null;revision=data?.revision||null;baseline=value?JSON.stringify(value):"";loaded=true;return value;}
+ async function save(value){guard();if(!loaded||busy)throw Error("Guardado no disponible.");const payload=validateDraft(value,accounts),serialized=JSON.stringify(payload);if(serialized===baseline)return;busy=true;try{
+  const next=crypto.randomUUID(),row={revision:next,payload,updated_at:new Date().toISOString()};
+  const q=revision?sb.from(table).update(row).eq("user_id",owner).eq("revision",revision):sb.from(table).insert({user_id:owner,...row});
+  const r=await q.select("revision").maybeSingle();guard();if(r.error||r.data?.revision!==next)throw Error("No se guardó: posible conflicto con otra pestaña. No cierres este borrador.");revision=next;baseline=serialized;
+ }finally{busy=false;}}
+ async function remove(){guard();if(!loaded||busy)throw Error("Guardado no disponible.");if(!revision)return;busy=true;try{const r=await sb.from(table).delete().eq("user_id",owner).eq("revision",revision).select("revision").maybeSingle();guard();if(r.error||r.data?.revision!==revision)throw Error("No se pudo descartar el borrador guardado.");revision=null;baseline="";}finally{busy=false;}}
+ return {load,save,remove};
+}
