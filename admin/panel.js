@@ -55,7 +55,7 @@ function show(screen){
   el("adminLogoutHeader").hidden=screen!=="app";
   if(screen!=="app"){el("adminSettings").open=false;setAdminMore(false); }
   el("cvRecoveryPanel").hidden=screen!=="app"||!cvFlow.enabled;
-  if(screen!=="app"){cvFlow.reset();el("cvRecoveryIntent").replaceChildren();el("cvRecoveryFile").value="";el("cvRecoveryResult").textContent="";resetMailbox();leadCRM.reset();resetOperations();resetDocuments();}
+  if(screen!=="app"){cvFlow.reset();el("cvRecoveryIntent").replaceChildren();el("cvRecoveryFile").value="";el("cvRecoveryResult").textContent="";delete el("cvRecoveryResult").dataset.state;resetMailbox();leadCRM.reset();resetOperations();resetDocuments();}
 }
 async function verifyAdmin(){
   if(logoutBusy)return;
