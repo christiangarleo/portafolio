@@ -40,6 +40,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/cv-integrity.fixture.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/cv-integrity.review.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/cv-integrity.test.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/cv-recovery.review.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/cv-recovery.test.sql
       - name: Concurrent promotion check
         shell: bash
         run: |
@@ -53,3 +55,6 @@ jobs:
           wait "$b"
           test "$(psql -X -At -c "SELECT count(*) FROM public.portfolio_cv_documents WHERE ruc='QA-A' AND is_main")" = 1
           echo "PASS concurrent promotion"
+
+      - name: Synthetic recovery adapter tests
+        run: node supabase/cv-recovery.test.mjs
