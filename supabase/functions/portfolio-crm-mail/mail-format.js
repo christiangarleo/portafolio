@@ -105,7 +105,7 @@ function renderRunV2(run){
  if(s.m&2)html="<em>"+html+"</em>";
  if(s.m&4)html="<u>"+html+"</u>";
  if(s.m&8)html="<s>"+html+"</s>";
- if(s.l)html='<a href="'+escape(s.l)+'" style="color:#175ea8;text-decoration:underline">'+html+"</a>";
+ if(s.l)html='<a href="'+escape(s.l)+'" style="color:'+(s.c||"#175ea8")+';text-decoration:underline">'+html+"</a>";
  if(css.length)html='<span style="'+escape(css.join(";"))+'">'+html+"</span>";
  return {html,text:text+(s.l&&s.l!==text?" ("+s.l+")":"")};
 }
