@@ -540,6 +540,7 @@ function openMailboxComposer(root,message=null){
   const from=sender.value;format.lock(true);sender.disabled=true;cancel.disabled=true;to.disabled=true;subject.disabled=true;body.disabled=true;
   try{
    if(!await window.CGADialog.confirm("¿Enviar este correo a "+to.value+" desde "+from+"?")){if(!attemptId){sender.disabled=locked;to.disabled=false;subject.disabled=false;body.disabled=false;format.lock(false);}return;}
+   if(!isAdmin||currentUser?.id!==composeActor||!form.isConnected)return;
    attemptId=attemptId||crypto.randomUUID();cancel.disabled=true;to.disabled=true;subject.disabled=true;body.disabled=true;
    status.textContent="Enviando…";
    const {data,error}=await sb.functions.invoke("portfolio-crm-mail",{body:{id:attemptId,context:"general",recipient:to.value,subject:subject.value,...mailPayload,sender:from,in_reply_to:message?.id||null}});
