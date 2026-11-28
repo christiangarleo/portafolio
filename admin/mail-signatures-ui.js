@@ -4,8 +4,8 @@ export function createSignatureManager({root,store,accounts,confirm}){
  let original=null,epoch=0,working=false;
  const make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
  const button=(text)=>{const x=make("button",text);x.type="button";return x;};
- const toggle=button("Administrar firmas"),panel=make("div");panel.hidden=true;panel.className="crmReplyEditor";toggle.setAttribute("aria-expanded","false");
- const title=make("h3","Firmas de correo"),intro=make("p","Creá hasta cuatro firmas y elegí una predeterminada por cuenta. Solo datos profesionales destinados a compartirse. No guardes información privada ni claves.");
+ const toggle=button("Administrar firmas"),panel=make("dialog");panel.id="cgaSignatureDialog";panel.className="cgaSignatureDialog cgaFormControls";toggle.setAttribute("aria-haspopup","dialog");toggle.setAttribute("aria-controls",panel.id);toggle.setAttribute("aria-expanded","false");panel.setAttribute("aria-labelledby","cgaSignatureTitle");
+ const title=make("h2","Firmas de correo");title.id="cgaSignatureTitle";const close=button("×");close.className="cgaSignatureClose";close.setAttribute("aria-label","Cerrar firmas");const header=make("div");header.className="cgaSignatureHeader";header.append(title,close);const intro=make("p","Creá hasta cuatro firmas y elegí una predeterminada por cuenta. Solo datos profesionales destinados a compartirse. No guardes información privada ni claves.");
  const list=make("select");list.setAttribute("aria-label","Firmas guardadas");
  const refresh=button("Actualizar"),newButton=button("Nueva firma"),del=button("Eliminar firma"),save=button("Guardar firma");
  const name=make("input");name.id="cgaSignatureName";name.maxLength=48;name.required=true;name.placeholder="Ej.: Profesional ES";
@@ -20,21 +20,24 @@ export function createSignatureManager({root,store,accounts,confirm}){
  // Signature is always markup, and its preview uses the same restricted renderer.
  const rich=format.element.querySelector('input[type="checkbox"]');rich.disabled=true;
  function restrict(){body.maxLength=SIGNATURE_BODY_LIMIT;}body.addEventListener("input",restrict);restrict();
- panel.append(title,intro,field("Firma",list),actions,field("Nombre",name),field("Cuenta",account),format.element,field("Contenido de la firma",body),isDefault,save,status);
+ const content=make("div");content.className="cgaSignatureContent";content.append(intro,field("Firma",list),actions,field("Nombre",name),field("Cuenta",account),format.element,field("Contenido de la firma",body),isDefault);const footer=make("div");footer.className="cgaSignatureFooter";const cancel=button("Cerrar");footer.append(status,cancel,save);panel.append(header,content,footer);
  root.replaceChildren(toggle,panel);
- let selected="",editing=false;
+ let selected="",editing=false,baseline="",closing=false;
+ const draft=()=>JSON.stringify([name.value,account.value,body.value,preferred.checked]);
+ async function requestClose(){if(working||closing||!panel.open)return;closing=true;const g=epoch;try{if(editing&&draft()!==baseline&&!await confirm("¿Cerrar sin guardar los cambios de esta firma?"))return;if(g===epoch&&panel.open)panel.close();}finally{closing=false;}}
+ close.onclick=cancel.onclick=()=>void requestClose();panel.addEventListener("cancel",event=>{event.preventDefault();void requestClose();});panel.addEventListener("close",()=>{toggle.setAttribute("aria-expanded","false");if(toggle.isConnected&&!toggle.disabled&&toggle.getClientRects().length)toggle.focus({preventScroll:true});});
  function fill(id){
   const item=original?.items.find(x=>x.id===id);selected=item?.id||"";editing=true;
-  list.value=selected;name.value=item?.name||"";account.value=item?.account||accounts[0];body.value=item?.body||"";preferred.checked=!!item&&original.defaults[item.account]===item.id;body.dispatchEvent(new Event("input"));restrict();del.disabled=!item;save.disabled=false;
+  list.value=selected;name.value=item?.name||"";account.value=item?.account||accounts[0];body.value=item?.body||"";preferred.checked=!!item&&original.defaults[item.account]===item.id;body.dispatchEvent(new Event("input"));restrict();del.disabled=!item;save.disabled=false;baseline=draft();
  }
  function render(data,id=""){original=data;list.replaceChildren(new Option("Nueva firma",""),...data.items.map(x=>new Option(x.name+" · "+x.account,x.id)));fill(id);}
- function reset(){epoch++;original=null;editing=false;panel.hidden=true;toggle.setAttribute("aria-expanded","false");list.replaceChildren();name.value="";body.value="";preferred.checked=false;status.textContent="";body.dispatchEvent(new Event("input"));restrict();}
- async function run(fn){if(working)return;working=true;const g=epoch;const controls=[toggle,refresh,newButton,del,save,list,name,account,body,preferred];controls.forEach(x=>x.disabled=true);format.lock(true);
+ function reset(){epoch++;original=null;editing=false;baseline="";if(panel.open)panel.close();toggle.setAttribute("aria-expanded","false");list.replaceChildren();name.value="";body.value="";preferred.checked=false;status.textContent="";body.dispatchEvent(new Event("input"));restrict();}
+ async function run(fn){if(working)return;working=true;const g=epoch;const controls=[toggle,close,cancel,refresh,newButton,del,save,list,name,account,body,preferred];controls.forEach(x=>x.disabled=true);format.lock(true);
   try{await fn(()=>{if(g!==epoch)throw Error("Sesión modificada.");});}catch(e){if(g===epoch){status.textContent=e.message||"No se pudo completar.";original=null;editing=false;}}
   finally{working=false;controls.forEach(x=>x.disabled=false);format.lock(false);save.disabled=!editing;del.disabled=!editing||!selected;rich.disabled=true;restrict();}
  }
- async function load(guard){const data=await store.refresh();guard();render(data,data.items[0]?.id);status.textContent=data.items.length?"Firmas actualizadas.":"Todavía no tenés firmas guardadas.";}
- toggle.onclick=()=>{if(!panel.hidden){panel.hidden=true;toggle.setAttribute("aria-expanded","false");return;}panel.hidden=false;toggle.setAttribute("aria-expanded","true");void run(load);};
+ async function load(guard){const data=await store.refresh();guard();render(data,data.items[0]?.id);status.textContent=data.items.length?"Firmas actualizadas.":"Todavía no tenés firmas guardadas.";queueMicrotask(()=>{if(panel.open&&!working)close.focus({preventScroll:true});});}
+ toggle.onclick=()=>{if(panel.open||working)return;try{panel.showModal();toggle.setAttribute("aria-expanded","true");void run(load);}catch{toggle.setAttribute("aria-expanded","false");}};
  refresh.onclick=()=>void run(load);
  list.onchange=()=>{if(original)fill(list.value);};
  account.onchange=()=>{preferred.checked=!!selected&&original?.defaults[account.value]===selected;};
