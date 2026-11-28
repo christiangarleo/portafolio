@@ -31,7 +31,8 @@ insert into storage.objects values('cga-mail-files','00000000-0000-4000-8000-000
 insert into storage.objects values('other','unrelated');
 do $$begin
  if (select count(*) from public.portfolio_crm_files)<>1 then raise exception 'owner metadata read failed';end if;
- if (select count(*) from storage.objects where bucket_id='cga-mail-files')<>1 then raise exception 'owner object read failed';end if;
+ if exists(select 1 from storage.objects where bucket_id='cga-mail-files') then raise exception 'quarantine readable';end if;
+ begin update public.portfolio_crm_files set scan_status='clean';raise exception 'client forged scan';exception when insufficient_privilege then null;end;
  update storage.objects set name='renamed' where bucket_id='cga-mail-files';if found then raise exception 'immutable object updated';end if;
  delete from storage.objects where bucket_id='cga-mail-files';if found then raise exception 'immutable object deleted';end if;
  begin
@@ -44,6 +45,12 @@ do $$begin
  exception when insufficient_privilege then null;end;
  if not exists(select 1 from storage.objects where bucket_id='other') then raise exception 'unrelated policy broken';end if;
 end$$;
+reset role;
+set role service_role;
+update public.portfolio_crm_files set scan_status='clean',scanned_at=now(),scanner_version='fixture',scan_sha=sha;
+reset role;
+set role authenticated;
+do $begin if (select count(*) from storage.objects where bucket_id='cga-mail-files')<>1 then raise exception 'clean file not readable';end if;end$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000002","email":"b@example.invalid"}',false);
 do $$begin
  if exists(select 1 from public.portfolio_crm_files) or exists(select 1 from storage.objects where bucket_id='cga-mail-files') then raise exception 'other admin can read';end if;
@@ -64,4 +71,4 @@ do $$begin if exists(select 1 from storage.objects where bucket_id='cga-mail-fil
 set role anon;
 do $$begin if exists(select 1 from storage.objects where bucket_id='cga-mail-files') then raise exception 'anonymous read';end if;end$$;
 reset role;
-select 'PASS files RLS, immutable owner path, restrictive ceilings and unrelated buckets' as result;
+select 'PASS files RLS, quarantine, trusted scan release, immutable owner path and restrictive ceilings' as result;
