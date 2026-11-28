@@ -1,6 +1,7 @@
-import {attachMailFormat} from "./mail-format-ui.js?v=3";
-import {editSignature,removeSignature,SIGNATURE_LIMIT,SIGNATURE_BODY_LIMIT} from "./mail-signatures.js?v=1";
-export function createSignatureManager({root,store,accounts,confirm}){
+import {attachMailFormat} from "./mail-format-ui.js?v=5";
+import {editSignature,removeSignature,SIGNATURE_LIMIT,SIGNATURE_BODY_LIMIT,SIGNATURE_PRO_BODY_LIMIT} from "./mail-signatures.js?v=2";
+export function createSignatureManager({root,store,accounts,confirm,richVersion=1}){
+ const bodyLimit=richVersion===2?SIGNATURE_PRO_BODY_LIMIT:SIGNATURE_BODY_LIMIT;
  let original=null,epoch=0,working=false;
  const make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
  const button=(text)=>{const x=make("button",text);x.type="button";return x;};
@@ -10,14 +11,14 @@ export function createSignatureManager({root,store,accounts,confirm}){
  const refresh=button("Actualizar"),newButton=button("Nueva firma"),del=button("Eliminar firma"),save=button("Guardar firma");
  const name=make("input");name.id="cgaSignatureName";name.maxLength=48;name.required=true;name.placeholder="Ej.: Profesional ES";
  const account=make("select");account.id="cgaSignatureAccount";for(const a of accounts)account.append(new Option(a,a));
- const body=make("textarea");body.id="cgaSignatureBody";body.rows=5;body.maxLength=SIGNATURE_BODY_LIMIT;
+ const body=make("textarea");body.id="cgaSignatureBody";body.rows=5;body.maxLength=bodyLimit;
  const preferred=make("input");preferred.id="cgaSignatureDefault";preferred.type="checkbox";preferred.style.cssText="width:auto;min-height:0;margin-right:6px";
  const status=make("p","");status.id="cgaSignatureStatus";status.setAttribute("role","status");
  function field(label,control){const wrap=make("label",label);wrap.style.cssText="display:grid;gap:4px;margin-block:8px";wrap.append(control);return wrap;}
  const isDefault=make("label");isDefault.append(preferred,document.createTextNode("Usar por defecto en esta cuenta"));
  const actions=make("div");actions.style.cssText="display:flex;flex-wrap:wrap;gap:8px";actions.append(refresh,newButton,del);
- const format=attachMailFormat(body,{defaultRich:true,maxLength:SIGNATURE_BODY_LIMIT,label:"Contenido de la firma",signatureEditor:true});
- function restrict(){body.maxLength=SIGNATURE_BODY_LIMIT;}body.addEventListener("input",restrict);restrict();
+ const format=attachMailFormat(body,{defaultRich:true,maxLength:bodyLimit,label:"Contenido de la firma",signatureEditor:true,richVersion});
+ function restrict(){body.maxLength=bodyLimit;}body.addEventListener("input",restrict);restrict();
  const content=make("div");content.className="cgaSignatureContent";content.append(intro,field("Firma",list),actions,field("Nombre",name),field("Cuenta",account),format.element,body,isDefault);const footer=make("div");footer.className="cgaSignatureFooter";const cancel=button("Cerrar");footer.append(status,cancel,save);panel.append(header,content,footer);
  root.replaceChildren(toggle,panel);
  let selected="",editing=false,baseline="",closing=false,onClose=null,returnFocus=null;

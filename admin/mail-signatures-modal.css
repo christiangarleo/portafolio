@@ -43,3 +43,38 @@ body:has(.cgaSignatureDialog[open]){overflow:hidden}
 .cgaMailSignaturePreview{border-top:1px solid var(--cga-border,#ddd);padding:12px 14px;color:var(--cga-text,#202124);background:var(--cga-surface-2,#f5f5f5);overflow-wrap:anywhere;white-space:pre-wrap}
 .cgaMailFormatStatus{display:block;margin:6px 0;color:var(--cga-muted,#666);font-size:12px;overflow-wrap:anywhere}
 .cgaMailFormatStatus:not(:empty){color:var(--cga-text,#202124);border-left:3px solid var(--brand-pink,#E5007D);padding-left:8px}
+
+/* Composer PRO: compact bottom toolbars; shared CGA theme tokens. */
+.cgaMailPro .cgaMailVisual{min-height:230px;font-size:15px}
+.cgaMailPro .cgaMailToolbar,.cgaMailActions{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px;border-radius:12px;background:var(--cga-surface-2,#eef0f4);max-width:100%}
+.cgaMailPro .cgaMailToolbar[hidden],.cgaMailPopup[hidden]{display:none!important}
+.cgaMailPro :is(.cgaMailToolbar,.cgaMailActions) button{box-sizing:border-box;min-width:40px;min-height:40px;width:auto;padding:6px 9px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--cga-text,#202124);font-size:15px;line-height:1.2}
+.cgaMailPro :is(.cgaMailToolbar,.cgaMailActions) button:hover,.cgaMailPro button[aria-expanded=true]{background:var(--cga-accent-soft,#e2e8f0);border-color:var(--cga-border,#ccc)}
+.cgaMailPro .cgaMailToolbar select{width:auto;max-width:100%;min-width:0;min-height:40px;padding:5px 8px;font-size:13px;flex:0 1 auto}
+.cgaMailPopupWrap{position:relative;flex:0 0 auto}
+.cgaMailPopup{position:absolute;bottom:calc(100% + 5px);left:0;z-index:30;box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px);max-height:50vh;overflow:auto;padding:10px;background:var(--cga-surface,#fff);color:var(--cga-text,#202124);border:1px solid var(--cga-border,#aaa);border-radius:10px;box-shadow:0 8px 28px #0003}
+.cgaMailPalettes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cgaMailPalettes strong{display:block;font-size:12px;margin-bottom:5px}
+.cgaMailSwatches{display:grid;grid-template-columns:repeat(8,18px);gap:3px}
+.cgaMailPro .cgaMailSwatch{min-width:18px!important;min-height:18px!important;width:18px!important;height:18px!important;padding:0!important;border-radius:2px!important;border:1px solid #777!important}
+.cgaMailPro .cgaMailSwatch:focus-visible{outline:2px solid var(--cga-focus,#806600);outline-offset:2px}
+.cgaMailPro .cgaMailPopup:not(.cgaMailPalettes){display:flex;flex-wrap:wrap;gap:4px;max-width:min(280px,calc(100vw - 32px))}
+.cgaMailPro .cgaMailPopup label{flex:1 1 100%;margin:0}
+.cgaMailPro .cgaMailPopup select{width:100%}
+.cgaMailPro font[size="2"]{font-size:12px}.cgaMailPro font[size="3"]{font-size:15px}.cgaMailPro font[size="5"]{font-size:20px}.cgaMailPro font[size="7"]{font-size:28px}
+@media(max-width:650px){.cgaMailPro .cgaMailPopupWrap{position:static}.cgaMailPro .cgaMailToolbar,.cgaMailActions{position:relative}.cgaMailPopup{left:0;right:0;max-width:100%;width:auto}.cgaMailPalettes{grid-template-columns:1fr}.cgaMailPro :is(.cgaMailToolbar,.cgaMailActions) button{min-height:44px;min-width:44px}}
+
+/* Keep dropdowns inside the composer and give swatches usable targets. */
+.cgaMailPro .cgaMailToolbar,.cgaMailPro .cgaMailActions{position:relative}
+.cgaMailPro .cgaMailPopupWrap{position:static}
+.cgaMailPro .cgaMailPopup{left:0;right:auto;max-width:100%}
+.cgaMailSwatches{grid-template-columns:repeat(8,24px);gap:3px}
+.cgaMailPro .cgaMailSwatch{min-width:24px!important;min-height:24px!important;width:24px!important;height:24px!important}
+@media(max-width:650px){.cgaMailPro .cgaMailPopup{left:0;right:0;width:auto}.cgaMailSwatches{grid-template-columns:repeat(7,24px)}}
+
+/* Viewport-clamped popup; native top layer when available. */
+.cgaMailPro .cgaMailPopup{position:fixed;inset:auto;margin:0;overscroll-behavior:contain}
+.cgaMailPro .cgaMailPopup[popover]::backdrop{background:transparent;pointer-events:none}
+.cgaMailPro .cgaMailPalettes{max-width:100%;overflow:auto}
+
+.cgaMailVisual img,.cgaMailSignaturePreview img,.cgaMailPopup img{max-width:100%;height:auto;display:inline-block;vertical-align:middle}.cgaMailPopup small{display:block;flex-basis:100%}.cgaSignatureDialog .cgaMailPro .cgaMailToolbar select{width:auto;max-width:100%}
