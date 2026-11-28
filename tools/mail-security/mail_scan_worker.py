@@ -2,7 +2,7 @@
 No file names, contents, keys or provider response bodies are logged.
 Only the operator supplies server-side credentials via protected environment.
 """
-import os, re, json, hashlib, subprocess, tempfile, datetime, urllib.request, urllib.error
+import os, re, json, hashlib, subprocess, tempfile, datetime, urllib.request, urllib.error, argparse, time
 from pathlib import Path
 MAX_BYTES = 5 * 1024 * 1024
 UUID = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
@@ -31,7 +31,20 @@ def clam_scan(data):
             stderr=subprocess.DEVNULL, timeout=90, check=False,
         ).returncode
 
-def main():
+def self_test(scanner=clam_scan):
+    """Checks real scanner availability and known benign/test file verdicts.
+    No network, production data or credentials are used.
+    """
+    clean = b"CGA Mail scanner self-test: harmless plain text.\n"
+    # Standard harmless EICAR test signature, assembled only in memory.
+    eicar = b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+    for data, expected in ((clean, "clean"), (eicar, "infected")):
+        row = {"size": len(data), "sha": hashlib.sha256(data).hexdigest()}
+        if verdict(data, row, scanner) != expected:
+            raise RuntimeError("Scanner self-test failed: check ClamAV and signature freshness.")
+    print("PASS: scanner clean and harmless EICAR test cases.")
+
+def scan_batch():
     base = os.environ["CGA_SUPABASE_URL"].rstrip("/")
     key = os.environ["CGA_SUPABASE_SERVICE_ROLE_KEY"]
     if not re.fullmatch(r"https://[a-z0-9]+\.supabase\.co", base) or not key:
@@ -75,9 +88,29 @@ def main():
         if len(updated)==1:
             totals[state]+=1
     print(json.dumps(totals))
+def main():
+    parser = argparse.ArgumentParser(description="Private CGA Mail antivirus worker")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--self-test", action="store_true", help="Test local ClamAV, no credentials or network")
+    mode.add_argument("--watch", action="store_true", help="Poll pending files on this trusted host")
+    parser.add_argument("--interval", type=int, default=30)
+    args = parser.parse_args()
+    if not 15 <= args.interval <= 300:
+        parser.error("interval must be 15–300 seconds")
+    self_test()
+    if args.self_test:
+        return
+    while True:
+        scan_batch()
+        if not args.watch:
+            return
+        time.sleep(args.interval)
+
 if __name__ == "__main__":
     try:
         main()
+    except KeyboardInterrupt:
+        raise SystemExit(0)
     except Exception:
         # Never print exceptions containing paths, keys or response details.
         raise SystemExit("Worker failed closed. Check private configuration and scanner.")
