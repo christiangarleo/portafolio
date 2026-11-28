@@ -45,3 +45,24 @@ jobs:
           docker cp supabase/crm-drafts.review.sql cga-drafts-qa:/tmp/crm-drafts.review.sql
           docker cp supabase/crm-drafts.test.sql cga-drafts-qa:/tmp/crm-drafts.test.sql
           docker exec cga-drafts-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/crm-drafts.test.sql
+
+  files-rls:
+    if: github.head_ref == 'cga/mail-ux-polish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Isolated PostgreSQL file policy test
+        run: |
+          docker run --rm -d --name cga-files-qa -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
+          trap 'docker rm -f cga-files-qa >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if docker exec cga-files-qa pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker cp supabase/crm-files.review.sql cga-files-qa:/tmp/crm-files.review.sql
+          docker cp supabase/crm-files.test.sql cga-files-qa:/tmp/crm-files.test.sql
+          docker exec cga-files-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/crm-files.test.sql
