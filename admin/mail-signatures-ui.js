@@ -1,4 +1,4 @@
-import {attachMailFormat} from "./mail-format-ui.js?v=3";
+import {attachMailFormat} from "./mail-format-ui.js?v=4";
 import {editSignature,removeSignature,SIGNATURE_LIMIT,SIGNATURE_BODY_LIMIT} from "./mail-signatures.js?v=1";
 export function createSignatureManager({root,store,accounts,confirm}){
  let original=null,epoch=0,working=false;

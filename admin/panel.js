@@ -1,8 +1,8 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=3";
+import { attachMailFormat } from "./mail-format-ui.js?v=4";
 import { createSignatureStore } from "./mail-signatures.js?v=1";
-import { createSignatureManager } from "./mail-signatures-ui.js?v=4";
-import { sentText } from "./mail-format.js?v=1";
+import { createSignatureManager } from "./mail-signatures-ui.js?v=5";
+import { sentText } from "./mail-format.js?v=2";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=22-crm-multiaccounts";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const el=id=>document.getElementById(id);
@@ -527,7 +527,7 @@ function openMailboxComposer(root,message=null){
  const submit=node("button","Enviar desde CRM");submit.type="submit";
  const cancel=node("button","Cancelar");cancel.type="button";cancel.onclick=()=>form.remove();
  const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"");status.setAttribute("role","status");
- const format=attachMailFormat(body,{signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
+ const format=attachMailFormat(body,{richVersion:2,signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
  form.append(heading,field("De",sender),field("Para",to),field("Asunto",subject),format.element,body,submit,cancel,status);
  let attemptId=null;
  form.addEventListener("submit",async e=>{
