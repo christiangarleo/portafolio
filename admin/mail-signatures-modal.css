@@ -78,3 +78,11 @@ body:has(.cgaSignatureDialog[open]){overflow:hidden}
 .cgaMailPro .cgaMailPalettes{max-width:100%;overflow:auto}
 
 .cgaMailVisual img,.cgaMailSignaturePreview img,.cgaMailPopup img{max-width:100%;height:auto;display:inline-block;vertical-align:middle}.cgaMailPopup small{display:block;flex-basis:100%}.cgaSignatureDialog .cgaMailPro .cgaMailToolbar select{width:auto;max-width:100%}
+
+.cgaMailPro button.cgaMailIcon{display:inline-grid;place-items:center;padding:7px;flex:0 0 auto}
+.cgaMailIcon svg{width:20px;height:20px;display:block;pointer-events:none}
+.cgaMailPro button[aria-pressed=true]{background:var(--cga-accent-soft,#dbe7fc);border-color:var(--cga-border,#aaa)}
+.cgaMailPro .cgaMailAlignMenu{width:fit-content!important;min-width:48px;max-width:120px!important;flex-direction:column;align-items:stretch}
+.cgaMailPro .cgaMailLinkPopup .cgaMailLinkRow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;width:100%}
+.cgaMailPro .cgaMailLinkPopup label{grid-column:1/-1;display:grid;gap:4px;font-size:13px}
+.cgaMailPro .cgaMailLinkPopup input{width:100%;box-sizing:border-box;min-width:0}
