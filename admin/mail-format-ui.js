@@ -31,7 +31,18 @@ function serialize(editor,rich){
 const fonts={sans:"Sans Serif",serif:"Serif",mono:"Ancho fijo",wide:"Wide",narrow:"Narrow",comic:"Comic Sans MS",garamond:"Garamond",georgia:"Georgia",tahoma:"Tahoma",trebuchet:"Trebuchet MS",verdana:"Verdana"};
 const sizes={small:"Pequeño",normal:"Normal",large:"Grande",huge:"Enorme"},sizeCodes={small:"2",normal:"3",large:"5",huge:"7"};
 const palette=["#000000","#434343","#666666","#999999","#cccccc","#efefef","#ffffff","#ff0000","#ff9900","#ffff00","#00ff00","#00ffff","#0000ff","#9900ff","#ff00ff","#f4cccc","#fce5cd","#fff2cc","#d9ead3","#d0e0e3","#c9daf8","#d9d2e9","#ead1dc","#ea9999","#f9cb9c","#ffe599","#b6d7a8","#a2c4c9","#a4c2f4","#b4a7d6","#d5a6bd","#e06666","#f6b26b","#ffd966","#93c47d","#76a5af","#6d9eeb","#8e7cc3","#c27ba0","#cc0000","#e69138","#f1c232","#6aa84f","#45818e","#3c78d8","#674ea7","#a64d79","#990000","#b45f06","#bf9000","#38761d","#134f5c","#1155cc","#351c75","#741b47","#660000","#783f04","#7f6000","#274e13","#0c343d","#1c4587","#20124d","#4c1130"];
-function hexColor(value){if(/^#[0-9a-f]{6}$/i.test(value))return value.toLowerCase();const m=value.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);if(m&&m.slice(1).every(x=>Number(x)<=255))return "#"+m.slice(1).map(x=>Number(x).toString(16).padStart(2,"0")).join("");throw Error("Color no compatible.");}
+function hexColor(value){
+ const v=String(value).trim().toLowerCase();
+ if(/^#[0-9a-f]{6}$/.test(v))return v;
+ // Browser editing may rewrite opaque colors as names, shorthand or rgb().
+ // Canonicalize only color tokens, not arbitrary CSS or transparent colors.
+ if(!/^(?:[a-z]+|#[0-9a-f]{3,8}|rgba?\([\d\s.,%/]+\))$/.test(v)||["currentcolor","inherit","initial","unset","revert","transparent"].includes(v))throw Error("Color no compatible.");
+ const ctx=document.createElement("canvas").getContext("2d");if(!ctx)throw Error("Color no compatible.");
+ ctx.fillStyle="#010203";ctx.fillStyle=v;const first=ctx.fillStyle;
+ ctx.fillStyle="#040506";ctx.fillStyle=v;const second=ctx.fillStyle;
+ if(first!==second||!/^#[0-9a-f]{6}$/i.test(first))throw Error("Color no compatible.");
+ return first.toLowerCase();
+}
 const normFont=s=>s.replace(/["']/g,"").replace(/\s*,\s*/g,",").trim().toLowerCase();
 function fontKey(value){const v=normFont(value);const f=Object.keys(MAIL_FONTS).find(k=>normFont(MAIL_FONTS[k])===v)||Object.keys(MAIL_FONTS).find(k=>normFont(MAIL_FONTS[k]).split(",")[0]===v);if(!f)throw Error("Tipografía no compatible.");return f;}
 function sizeKey(value){const v=Object.keys(sizeCodes).find(k=>sizeCodes[k]===value)||Object.keys(MAIL_SIZES).find(k=>MAIL_SIZES[k]+"px"===value);if(!v)throw Error("Tamaño no compatible.");return v;}
