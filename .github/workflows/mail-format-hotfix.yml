@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: '22'
       - run: node admin/mail-format.test.mjs
+      - run: node admin/mail-signatures.test.mjs
       - run: npm install --no-save --no-package-lock playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node admin/mail-format.browser.test.mjs

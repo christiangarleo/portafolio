@@ -8,15 +8,15 @@ export function createSignatureManager({root,store,accounts,confirm}){
  const title=make("h3","Firmas de correo"),intro=make("p","Creá hasta cuatro firmas y elegí una predeterminada por cuenta. Solo datos profesionales destinados a compartirse. No guardes información privada ni claves.");
  const list=make("select");list.setAttribute("aria-label","Firmas guardadas");
  const refresh=button("Actualizar"),newButton=button("Nueva firma"),del=button("Eliminar firma"),save=button("Guardar firma");
- const name=make("input");name.maxLength=48;name.required=true;name.placeholder="Ej.: Profesional ES";
- const account=make("select");for(const a of accounts)account.append(new Option(a,a));
- const body=make("textarea");body.rows=5;body.maxLength=SIGNATURE_BODY_LIMIT;
- const preferred=make("input");preferred.type="checkbox";preferred.style.cssText="width:auto;min-height:0;margin-right:6px";
- const status=make("p","");status.setAttribute("role","status");
+ const name=make("input");name.id="cgaSignatureName";name.maxLength=48;name.required=true;name.placeholder="Ej.: Profesional ES";
+ const account=make("select");account.id="cgaSignatureAccount";for(const a of accounts)account.append(new Option(a,a));
+ const body=make("textarea");body.id="cgaSignatureBody";body.rows=5;body.maxLength=SIGNATURE_BODY_LIMIT;
+ const preferred=make("input");preferred.id="cgaSignatureDefault";preferred.type="checkbox";preferred.style.cssText="width:auto;min-height:0;margin-right:6px";
+ const status=make("p","");status.id="cgaSignatureStatus";status.setAttribute("role","status");
  function field(label,control){const wrap=make("label",label);wrap.style.cssText="display:grid;gap:4px;margin-block:8px";wrap.append(control);return wrap;}
  const isDefault=make("label");isDefault.append(preferred,document.createTextNode("Usar por defecto en esta cuenta"));
  const actions=make("div");actions.style.cssText="display:flex;flex-wrap:wrap;gap:8px";actions.append(refresh,newButton,del);
- const format=attachMailFormat(body,{defaultRich:true});
+ const format=attachMailFormat(body,{defaultRich:true,maxLength:SIGNATURE_BODY_LIMIT,previewOpen:true});
  // Signature is always markup, and its preview uses the same restricted renderer.
  const rich=format.element.querySelector('input[type="checkbox"]');rich.disabled=true;
  function restrict(){body.maxLength=SIGNATURE_BODY_LIMIT;}body.addEventListener("input",restrict);restrict();
@@ -37,6 +37,7 @@ export function createSignatureManager({root,store,accounts,confirm}){
  toggle.onclick=()=>{if(!panel.hidden){panel.hidden=true;toggle.setAttribute("aria-expanded","false");return;}panel.hidden=false;toggle.setAttribute("aria-expanded","true");void run(load);};
  refresh.onclick=()=>void run(load);
  list.onchange=()=>{if(original)fill(list.value);};
+ account.onchange=()=>{preferred.checked=!!selected&&original?.defaults[account.value]===selected;};
  newButton.onclick=()=>{if(!original)return;if(original.items.length>=SIGNATURE_LIMIT){status.textContent="Alcanzaste el límite de firmas.";return;}fill("");name.focus();};
  save.onclick=()=>void run(async guard=>{
   if(!original||!editing)throw Error("Actualizá las firmas antes de guardar.");
