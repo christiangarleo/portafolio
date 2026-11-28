@@ -59,7 +59,7 @@ function richBlocks(root){
   if(style.fontStyle==="italic")next.m=(next.m||0)|2;else if(style.fontStyle==="normal")next.m=(next.m||0)&~2;
   if(style.textDecorationLine.includes("underline"))next.m=(next.m||0)|4;if(style.textDecorationLine.includes("line-through"))next.m=(next.m||0)|8;
   if(tag==="A"){next.l=safeURL(n.getAttribute("href")||"");if(!next.l)throw Error("Usá enlaces HTTPS válidos.");}
-  const face=n.getAttribute("face")||style.fontFamily;if(face)next.f=fontKey(face);const size=n.getAttribute("size")||style.fontSize;if(size)next.z=sizeKey(size);const color=n.getAttribute("color")||style.color;if(color)next.c=hexColor(color);
+  const face=n.getAttribute("face")||style.fontFamily;if(face)next.f=fontKey(face);const size=n.getAttribute("size")||style.fontSize;if(size)next.z=sizeKey(size);const color=n.getAttribute("color")||style.color;if(color){/* Chromium may copy the CGA theme default into wrappers on alignment. Never serialize application theme CSS. */if(/^var\(\s*--cga-text\s*,\s*#202124\s*\)$/.test(color))delete next.c;else next.c=hexColor(color);}
   if(style.backgroundColor&&style.backgroundColor!=="transparent"&&style.backgroundColor!=="rgba(0, 0, 0, 0)")next.h=hexColor(style.backgroundColor);
   const align=n.getAttribute("align")||style.textAlign;if(align){if(!["left","center","right","justify","start"].includes(align))throw Error("Alineación no compatible.");b.a=align==="start"?"left":align;}
   if(tag==="UL"||tag==="OL"){flush();if(ctx.k==="ul"||ctx.k==="ol")throw Error("Por ahora no se admiten listas anidadas.");for(const li of n.children){if(li.tagName!=="LI")throw Error("Lista no compatible.");walk(li,next,{...b,k:tag.toLowerCase()});}return;}
