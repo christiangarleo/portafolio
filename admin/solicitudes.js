@@ -9,7 +9,7 @@ export function crmSenderChoice(makeNode,message=null){
  return {select,locked:select.disabled};
 }
 /* CRM: correo directo con historial persistente; WhatsApp conserva confirmación manual. */
-export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,bucket,onChange=()=>{},openMail=()=>{}}){
+export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,bucket,cvFlow=null,cvOutcomeMessage=()=>"",onChange=()=>{},openMail=()=>{}}){
  const root=el("leads"),filters=el("leadFilters"),summary=el("leadSummary"),searchInput=el("leadSearch");
  let leads=[],events=[],activeFilter="pendiente",firstLoad=true,loaded=false,selectedLeadId=null,page=0,mobileDetail=false;
  const meetingExpanded=new Set(), historyExpanded=new Set(), mailExpanded=new Set(), rejectionExpanded=new Set(), sending=new Set();
@@ -328,6 +328,11 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,buck
    upload.disabled=true;upload.setAttribute("aria-busy","true");upload.textContent="Subiendo…";
    const path="companies/"+crypto.randomUUID()+".pdf";
    try{
+    if(cvFlow?.enabled){
+     const result=await cvFlow.submit("lead:"+lead.id,file,{ruc:lead.ruc,company_name:lead.company_name,role_name:lead.position_or_project||"CV personalizado",make_main:"if_missing",application_status:"preparado",expires_at:null,lead_id:lead.id,expected_document_id:lead.cv_document_id||null});
+     notice(cvOutcomeMessage(result.status),result.status!=="registered");
+     if(result.status==="registered"){await loadDocuments();await load();}return;
+    }
     const stored=await sb.storage.from(bucket).upload(path,file,{contentType:"application/pdf",cacheControl:"0",upsert:false});
     if(stored.error)throw stored.error;
     const added=await sb.from("portfolio_cv_documents").insert({

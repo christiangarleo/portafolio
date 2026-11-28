@@ -2,6 +2,18 @@
 const { chromium }=require("playwright");
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=path.resolve(__dirname,"..");
+const cvReview=String.raw`
+// Test transport replaces disabled export ONLY through Playwright interception.
+const intents=new Map();
+export const cvTransport={
+ async reserve(p){window.__cvReviewCalls.push({action:"reserve",payload:p});intents.set(p.id,{...p,status:"object_missing"});return {id:p.id,status:"reserved"};},
+ async status(id){return intents.get(id)||{status:"intent_missing"};},
+ async upload(id,file){window.__cvReviewCalls.push({action:"upload",id});const p=intents.get(id);if(!p)throw Error("missing");if(window.__cvReviewInterrupt){window.__cvReviewInterrupt=false;return {status:"unknown"};}p.status="registered";return {id,status:"registered"};},
+ async list(){return [...intents.values()];},
+ async recover(id){const p=intents.get(id);p.status="registered";return {id,status:"registered"};}
+};
+window.__cvReviewCalls=[];window.__cvReviewInterrupt=false;
+`;
 const mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".webmanifest":"application/manifest+json",".svg":"image/svg+xml",".png":"image/png"};
 let disconnectAdmin=false;
 const server=http.createServer((req,res)=>{
@@ -31,7 +43,7 @@ async function check(name,fn){try{await fn();passes++;console.log("PASS "+name)}
  for(const [w,h] of [[320,720],[390,844],[768,1024],[844,390],[1280,420],[1024,768],[1440,900]])for(const scheme of ["light","dark"]){
  const c=await browser.newContext({viewport:{width:w,height:h},colorScheme:scheme});const page=await c.newPage();page.setDefaultTimeout(8000);const errors=[];
  page.on("pageerror",e=>errors.push(e.message));
- await c.route("**/*",async route=>{const u=route.request().url();if(u=== "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm")return route.fulfill({contentType:"text/javascript",body:mock,headers:{"Access-Control-Allow-Origin":"*"}});if(u.startsWith(origin+"/"))return route.continue();return route.abort();});
+ await c.route("**/*",async route=>{const u=route.request().url();if(u=== "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm")return route.fulfill({contentType:"text/javascript",body:mock,headers:{"Access-Control-Allow-Origin":"*"}});if(w===390&&scheme==="light"&&u===origin+"/admin/cv-flow.review.js?v=1"){const body=fs.readFileSync(path.join(root,"admin/cv-flow.review.js"),"utf8").replace("export const cvTransport=null;","");return route.fulfill({contentType:"text/javascript",body:body+"\n"+cvReview});}if(u.startsWith(origin+"/"))return route.continue();return route.abort();});
  const key=w+"x"+h+" "+scheme;const compactMail=w<760||(w>h&&h<=550);
  const clickTab=async name=>{const tab=page.locator("#adminTab"+name);if(await tab.isHidden())await page.locator("#adminMoreToggle").click();await tab.click();};
  try{
@@ -64,10 +76,23 @@ async function check(name,fn){try{await fn();passes++;console.log("PASS "+name)}
  await check(key+" four portfolio cards",async()=>assert.equal(await page.locator(".publicPortfolioCard").count(),4));
  await clickTab("CV");await page.locator("#documentsFilter").fill("no-match");await check(key+" CV search",async()=>assert(await page.locator(".adminDocumentNoMatches").isVisible()));await page.locator("#documentsFilter").fill("");
  await page.locator("#newCVToggle").click();await check(key+" CV form visible",async()=>assert(await page.locator("#cvUploadForm").isVisible()));await page.locator("#cancelCVUpload").click();
+ await check(key+" recovery activation matches fixture only",async()=>assert.equal(await page.locator("#cvRecoveryPanel").isVisible(),w===390&&scheme==="light"));
+ if(w===390&&scheme==="light"){
+  const bytes=Buffer.alloc(1024,32);bytes.write("%PDF-1.7");
+  await page.locator("#newCVToggle").click();await page.locator("#company").fill("QA Empresa");await page.locator("#ruc").fill("QA-001");await page.locator("#position").fill("QA R5");await page.locator("#applicationStatus").selectOption("postulado");await page.locator("#expires").fill("2099-01-01T10:00");await page.locator("#pdf").setInputFiles({name:"qa.pdf",mimeType:"application/pdf",buffer:bytes});await page.evaluate(()=>window.__cvReviewInterrupt=true);await page.locator("#uploadButton").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Resultado incierto"));
+  await check("operational CV form preserves fields on common transport",async()=>{const p=await page.evaluate(()=>window.__cvReviewCalls.find(x=>x.action==="reserve").payload);assert.equal(p.application_status,"postulado");assert(p.expires_at.startsWith("2099-01-01"));assert.equal(p.make_main,"replace");assert.equal(p.lead_id,null);});
+  await page.locator("#cvRecoveryRefresh").click();await page.locator("#cvRecoveryIntent option").first().waitFor({state:"attached"});await page.locator("#cvRecoveryFile").setInputFiles({name:"qa.pdf",mimeType:"application/pdf",buffer:bytes});await page.locator("#cvRecoveryResume").click();await page.locator('#cvRecoveryResult[data-state="registered"]').waitFor({state:"visible"});await check("operational CV manual resume",async()=>{const calls=await page.evaluate(()=>window.__cvReviewCalls);assert.equal(calls.filter(x=>x.action==="reserve").length,1);assert.equal(calls.filter(x=>x.action==="upload").length,2);assert.equal(calls[1].id,calls[2].id);});await page.locator("#cancelCVUpload").click();
+ }
  await page.locator("#adminTabMail").click();if(compactMail)await page.locator("#mailFolderMobile").selectOption("issues");else await page.locator("#mailIssuesFilter").click();await page.waitForFunction(()=>document.getElementById("mailBandejaTitle").textContent==="Por revisar");await check(key+" issues filter",async()=>assert.equal(await page.locator("#mailIssuesFilter").getAttribute("aria-pressed"),"true"));if(compactMail)await page.locator("#mailFolderMobile").selectOption("received");else await page.locator("[data-mail-mode=received]").click();await page.locator(".mailRow").first().click();if(compactMail)await check(key+" single-pane reader on compact screen",async()=>{assert(await page.locator(".mailInbox").isHidden());assert(await page.locator(".mailNavigation").isHidden());assert(await page.locator(".mailReaderBack").isVisible());});await check(key+" safe message reader",async()=>{assert((await page.locator(".mailReaderBody").textContent()).includes("<img"));assert.equal(await page.locator(".mailReaderBody img").count(),0)});
  await page.locator(".mailReplyAction").click();await page.locator("#mailComposerHost textarea").fill("QA borrador");await page.getByRole("button",{name:"Minimizar",exact:true}).click();if(w<1180||h<=550)await page.locator(".mailReaderBack").click();await page.locator("#mailRefresh").click();await page.locator("#adminTabOverview").click();await page.locator("#adminTabMail").click();await page.locator("#mailResumeDraft").click();await check(key+" draft survives navigation",async()=>assert.equal(await page.locator("#mailComposerHost textarea").inputValue(),"QA borrador"));
  await page.getByRole("button",{name:"Minimizar",exact:true}).click();
  await page.locator("#adminTabLeads").click();await page.locator(".crmQueueItem").first().click();
+ if(w===390&&scheme==="light"){
+  const bytes=Buffer.alloc(1024,32);bytes.write("%PDF-1.7");
+  await page.locator('#leads input[type=file]').first().setInputFiles({name:"crm.pdf",mimeType:"application/pdf",buffer:bytes});
+  await page.waitForFunction(()=>window.__cvReviewCalls.some(x=>x.action==="reserve"&&x.payload.lead_id==="qa-lead")&&document.getElementById("status").textContent.includes("CV guardado"));
+  await check("operational CRM sends lead and expected association",async()=>{const p=await page.evaluate(()=>window.__cvReviewCalls.find(x=>x.action==="reserve"&&x.payload.lead_id).payload);assert.equal(p.lead_id,"qa-lead");assert.equal(p.make_main,"if_missing");assert.equal(p.expected_document_id,null);});
+ }
  const crmBody=page.locator(".crmDirectMail").first().locator("xpath=..").locator("textarea").first();await crmBody.fill("QA borrador CRM");
  await page.locator("#reloadLeads").click();await page.waitForFunction(()=>[...document.querySelectorAll("#leads textarea")].some(x=>x.value==="QA borrador CRM"));
  await check(key+" CRM draft survives refresh",async()=>assert.equal(await crmBody.inputValue(),"QA borrador CRM"));

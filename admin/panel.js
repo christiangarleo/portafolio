@@ -1,5 +1,6 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=25-admin-qa1";
+import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=26-cv-review-r5";
+import { createCVFlow, cvTransport, cvOutcomeMessage } from "./cv-flow.review.js?v=1";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const el=id=>document.getElementById(id);
 const status=el("status");
@@ -46,13 +47,15 @@ if (hashParams.get("error_code")) {
   window.history.replaceState({}, "", window.location.pathname + window.location.search);
 }
 let currentUser=null, isAdmin=false, documents=[],authGeneration=0,documentGeneration=0,portfolioGeneration=0,logoutBusy=false;
+const cvFlow=createCVFlow({transport:cvTransport,session:()=>isAdmin&&currentUser?String(currentUser.id)+":"+authGeneration:null});
 function show(screen){
   el("loginPanel").hidden=screen!=="login";
   el("pendingPanel").hidden=screen!=="pending";
   el("app").hidden=screen!=="app";
   el("adminLogoutHeader").hidden=screen!=="app";
   if(screen!=="app"){el("adminSettings").open=false;setAdminMore(false); }
-  if(screen!=="app"){resetMailbox();leadCRM.reset();resetOperations();resetDocuments();}
+  el("cvRecoveryPanel").hidden=screen!=="app"||!cvFlow.enabled;
+  if(screen!=="app"){cvFlow.reset();el("cvRecoveryIntent").replaceChildren();el("cvRecoveryFile").value="";el("cvRecoveryResult").textContent="";resetMailbox();leadCRM.reset();resetOperations();resetDocuments();}
 }
 async function verifyAdmin(){
   if(logoutBusy)return;
@@ -251,7 +254,7 @@ function refreshOverview(){
  window.CGAIcons?.decorate(agenda);
 }
 el("refreshOverviewMail").onclick=()=>void refreshOverviewMail();
-function documentBusy(){return el("uploadButton").disabled||Object.values(publicPortfolioDisplay).some(x=>el(x.button).disabled)||Boolean(el("documents").querySelector("button[data-id]:disabled,select[data-status-id]:disabled"));}
+function documentBusy(){return cvFlow.isBusy()||el("uploadButton").disabled||Object.values(publicPortfolioDisplay).some(x=>el(x.button).disabled)||Boolean(el("documents").querySelector("button[data-id]:disabled,select[data-status-id]:disabled"));}
 function resetDocuments(){
  ++documentGeneration;++portfolioGeneration;documents=[];publishedPortfolios.clear();documentsLoaded=false;portfoliosLoaded=false;
  el("documents").replaceChildren();el("documentsCount").textContent="—";el("documentsFilter").value="";el("uploadForm").reset();el("cvUploadForm").hidden=true;el("newCVToggle").setAttribute("aria-expanded","false");
@@ -496,6 +499,12 @@ el("uploadForm").addEventListener("submit",async e=>{
   const path="companies/"+crypto.randomUUID()+".pdf";const btn=el("uploadButton");btn.disabled=true;
   notice("Subiendo archivo privado…");
   try {
+    if(cvFlow.enabled){
+      const result=await cvFlow.submit("library",file,{ruc,company_name:company,role_name:role,make_main:main?"replace":"no",expires_at:expiry?new Date(expiry).toISOString():null,application_status:application,lead_id:null,expected_document_id:null});
+      notice(cvOutcomeMessage(result.status),result.status!=="registered");
+      if(result.status==="registered"){e.target.reset();el("principal").checked=true;el("applicationStatus").value="preparado";btn.disabled=false;setCVFormOpen(false);await loadDocuments();}
+      return;
+    }
     const upload=await sb.storage.from(bucket).upload(path,file,{cacheControl:"0",upsert:false,contentType:"application/pdf"});
     if(upload.error)throw upload.error;
     if(main){
@@ -549,7 +558,22 @@ el("documents").addEventListener("click",async e=>{
     }
   }catch(err){notice(err.message,true);}finally{btn.disabled=false;}
 });
-const leadCRM=createLeadCRM({sb,el,node,notice,getDocuments:()=>documents,loadDocuments,bucket,onChange:refreshOverview,openMail:id=>openMailContext({leadId:id})});
+async function cvRecoveryAction(action){
+ if(!isAdmin||!cvFlow.enabled)return;
+ const generation=authGeneration,select=el("cvRecoveryIntent"),id=select.value;
+ const buttons=["cvRecoveryRefresh","cvRecoveryStatus","cvRecoveryResume","cvRecoveryConfirm"].map(el);
+ buttons.forEach(b=>b.disabled=true);
+ try{
+  if(action==="list"){const rows=await cvFlow.list();if(generation!==authGeneration||!isAdmin)return;select.replaceChildren(...rows.map(x=>new Option(String(x.original_filename||"PDF")+" · "+x.id,x.id)));if(rows.some(x=>x.id===id))select.value=id;el("cvRecoveryResult").textContent="Cargas consultadas.";return;}
+  if(!id)return;
+  const result=await (action==="resume"?cvFlow.resume(id,el("cvRecoveryFile").files[0]):action==="recover"?cvFlow.recover(id):cvFlow.status(id));
+  if(generation!==authGeneration||!isAdmin)return;el("cvRecoveryResult").textContent=cvOutcomeMessage(result.status);el("cvRecoveryResult").dataset.state=result.status;
+  if(result.status==="registered"){el("cvRecoveryFile").value="";await loadDocuments();await loadLeads();}
+ }catch(e){if(generation===authGeneration&&isAdmin)el("cvRecoveryResult").textContent=e.message||"No se pudo consultar.";}
+ finally{buttons.forEach(b=>b.disabled=false);}
+}
+for(const [id,action] of [["cvRecoveryRefresh","list"],["cvRecoveryStatus","status"],["cvRecoveryResume","resume"],["cvRecoveryConfirm","recover"]])el(id).addEventListener("click",()=>cvRecoveryAction(action));
+const leadCRM=createLeadCRM({sb,el,node,notice,getDocuments:()=>documents,loadDocuments,bucket,cvFlow,cvOutcomeMessage,onChange:refreshOverview,openMail:id=>openMailContext({leadId:id})});
 async function loadLeads(){await leadCRM.load();refreshOverview();void refreshOverviewMail();}
 async function openLeadContext(id){
  if(!isAdmin)return;
@@ -734,7 +758,7 @@ function openMailboxComposer(message=null){
  const submit=mailButton("Enviar","send","cgaFormButton");submit.type="submit";
  const cancel=mailButton("Descartar","trash");
  let attemptId=null;
- const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"Borrador temporal: se pierde al cerrar sesión.","mailComposeStatus");status.setAttribute("role","status");
+ const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"Borrador temporal: se pierde al recargar o cerrar sesión.","mailComposeStatus");status.setAttribute("role","status");
  const count=node("small","0 / 5000","mailCharacterCount");body.addEventListener("input",()=>{count.textContent=body.value.length+" / 5000";});
  const actions=node("div",undefined,"mailComposerActions");actions.append(cancel,submit);
  form.append(header,field("De",sender),field("Para",to),field("Asunto",subject),field("Mensaje",body),count,status,actions);

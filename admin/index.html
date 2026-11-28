@@ -369,6 +369,7 @@ button.primary{background:#171717;color:white;border-color:#171717;font-weight:7
 </form>
 </div>
 </section>
+<section id="cvRecoveryPanel" class="panel cgaFormControls" hidden><div class="adminSectionHeader"><h2>Cargas pendientes</h2><button id="cvRecoveryRefresh" type="button">Actualizar</button></div><label for="cvRecoveryIntent">Operación</label><select id="cvRecoveryIntent"></select><label for="cvRecoveryFile">Volvé a elegir el PDF original</label><input id="cvRecoveryFile" type="file" accept=".pdf,application/pdf"><div class="row"><button id="cvRecoveryStatus" type="button">Consultar</button><button id="cvRecoveryResume" type="button">Reanudar carga</button><button id="cvRecoveryConfirm" type="button">Recuperar registro</button></div><p id="cvRecoveryResult" role="status" aria-live="polite"></p></section>
 <section class="panel adminDocumentLibrary" aria-labelledby="adminDocumentsTitle"><div class="adminSectionHeader">
   <div><h2 id="adminDocumentsTitle">Mis documentos</h2><p id="documentsCount" class="adminTiny" role="status" aria-live="polite">Cargando…</p></div>
   <div class="adminFilterLine">
@@ -452,7 +453,7 @@ button.primary{background:#171717;color:white;border-color:#171717;font-weight:7
 <div id="status" role="status" aria-live="polite" hidden></div>
 </main>
 <script src="/admin/pwa.js?v=20261127-pwa1" defer></script>
-<script type="module" src="./panel.js?v=20261128-admin-physical-r3"></script>
+<script type="module" src="./panel.js?v=20261128-cv-review-r5"></script>
 <script src="/theme/modern.js?v=20261127-admin-mail2" defer></script>
   <script src="/theme/theme.js?v=20261126-svg-morph2" defer></script>
 </body></html>
