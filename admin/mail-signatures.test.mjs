@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";import {readFile} from "node:fs/promises";
-const formatSource=await readFile(new URL("./mail-format.js",import.meta.url),"utf8");const formatURL="data:text/javascript;base64,"+Buffer.from(formatSource).toString("base64");const {outgoingRichV2}=await import(formatURL);const s=(await readFile(new URL("./mail-signatures.js",import.meta.url),"utf8")).replace("./mail-format.js?v=3",formatURL);
+const formatSource=await readFile(new URL("./mail-format.js",import.meta.url),"utf8");const formatURL="data:text/javascript;base64,"+Buffer.from(formatSource).toString("base64");const {outgoingRichV2}=await import(formatURL);const s=(await readFile(new URL("./mail-signatures.js",import.meta.url),"utf8")).replace("./mail-format.js?v=4",formatURL);
 const {SIGNATURE_KEY,SIGNATURE_KEY_V2,emptySignatures,validateSignatures,editSignature,removeSignature,createSignatureStore}=await import("data:text/javascript;base64,"+Buffer.from(s).toString("base64"));
 const accounts=["hola","correo"],id="00000000-0000-4000-8000-000000000001",id2="00000000-0000-4000-8000-000000000002";
 const first={id,name:"Profesional",account:"hola",body:"**Nombre**"},second={id:id2,name:"Otro",account:"correo",body:"Contacto"};

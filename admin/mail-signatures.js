@@ -1,4 +1,4 @@
-import {PREFIX_V2,parseRichV2} from "./mail-format.js?v=3";
+import {PREFIX_V2,parseRichV2} from "./mail-format.js?v=4";
 // Small public-facing signature preferences. Never an authorization source.
 export const SIGNATURE_KEY="cga_mail_signatures_v1", SIGNATURE_KEY_V2="cga_mail_signatures_v2";
 export const SIGNATURE_LIMIT=4, SIGNATURE_BODY_LIMIT=600, SIGNATURE_PRO_BODY_LIMIT=1600, SIGNATURE_BYTES_LIMIT=2400;
