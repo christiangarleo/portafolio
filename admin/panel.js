@@ -1,7 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
 import { attachMailFormat } from "./mail-format-ui.js?v=2";
 import { createSignatureStore } from "./mail-signatures.js?v=1";
-import { createSignatureManager } from "./mail-signatures-ui.js?v=2";
+import { createSignatureManager } from "./mail-signatures-ui.js?v=3";
 import { sentText } from "./mail-format.js?v=1";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=22-crm-multiaccounts";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });

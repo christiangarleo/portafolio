@@ -36,8 +36,8 @@ export function createSignatureManager({root,store,accounts,confirm}){
   try{await fn(()=>{if(g!==epoch)throw Error("Sesión modificada.");});}catch(e){if(g===epoch){status.textContent=e.message||"No se pudo completar.";original=null;editing=false;}}
   finally{working=false;controls.forEach(x=>x.disabled=false);format.lock(false);save.disabled=!editing;del.disabled=!editing||!selected;rich.disabled=true;restrict();}
  }
- async function load(guard){const data=await store.refresh();guard();render(data,data.items[0]?.id);status.textContent=data.items.length?"Firmas actualizadas.":"Todavía no tenés firmas guardadas.";queueMicrotask(()=>{if(panel.open&&!working)close.focus({preventScroll:true});});}
- toggle.onclick=()=>{if(panel.open||working)return;try{panel.showModal();toggle.setAttribute("aria-expanded","true");void run(load);}catch{toggle.setAttribute("aria-expanded","false");}};
+ async function load(guard){const data=await store.refresh();guard();render(data,data.items[0]?.id);status.textContent=data.items.length?"Firmas actualizadas.":"Todavía no tenés firmas guardadas.";}
+ toggle.onclick=async()=>{if(panel.open||working)return;try{panel.showModal();toggle.setAttribute("aria-expanded","true");await run(load);if(panel.open&&!working)close.focus({preventScroll:true});}catch{toggle.setAttribute("aria-expanded","false");}};
  refresh.onclick=()=>void run(load);
  list.onchange=()=>{if(original)fill(list.value);};
  account.onchange=()=>{preferred.checked=!!selected&&original?.defaults[account.value]===selected;};
