@@ -71,3 +71,8 @@ body:has(.cgaSignatureDialog[open]){overflow:hidden}
 .cgaMailSwatches{grid-template-columns:repeat(8,24px);gap:3px}
 .cgaMailPro .cgaMailSwatch{min-width:24px!important;min-height:24px!important;width:24px!important;height:24px!important}
 @media(max-width:650px){.cgaMailPro .cgaMailPopup{left:0;right:0;width:auto}.cgaMailSwatches{grid-template-columns:repeat(7,24px)}}
+
+/* Viewport-clamped popup; native top layer when available. */
+.cgaMailPro .cgaMailPopup{position:fixed;inset:auto;margin:0;overscroll-behavior:contain}
+.cgaMailPro .cgaMailPopup[popover]::backdrop{background:transparent;pointer-events:none}
+.cgaMailPro .cgaMailPalettes{max-width:100%;overflow:auto}

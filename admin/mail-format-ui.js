@@ -87,9 +87,20 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
  select.addEventListener("pointerdown",capture);select.addEventListener("change",()=>{const v=select.value;select.value="";if(v&&!locked)onSelect(v);});row.append(select);commands.push(select);return select;
  }
  function popup(label,glyph,parent,build,richOnly=true){
- const panel=el("div");panel.className="cgaMailPopup";panel.hidden=true;panel.setAttribute("role","group");panel.setAttribute("aria-label",label);const wrap=el("div");wrap.className="cgaMailPopupWrap";parent.append(wrap);const toggle=button(label,glyph,()=>{capture();const opening=panel.hidden;for(const p of box.querySelectorAll(".cgaMailPopup")){p.hidden=true;p.previousElementSibling.setAttribute("aria-expanded","false");}panel.hidden=!opening;toggle.setAttribute("aria-expanded",String(opening));},richOnly,wrap);toggle.setAttribute("aria-expanded","false");wrap.append(panel);
- const close=()=>{panel.hidden=true;toggle.setAttribute("aria-expanded","false");};menus.push({panel,toggle,close});panel.addEventListener("keydown",e=>{if(e.key==="Escape"){e.stopPropagation();close();toggle.focus();}});build(panel,close);return {panel,toggle,close};
+ const panel=el("div");panel.className="cgaMailPopup";panel.hidden=true;panel.setAttribute("role","group");panel.setAttribute("aria-label",label);const native=typeof panel.showPopover==="function";if(native)panel.setAttribute("popover","manual");
+ const wrap=el("div");wrap.className="cgaMailPopupWrap";parent.append(wrap);
+ function close(){if(native&&panel.matches(":popover-open"))panel.hidePopover();panel.hidden=true;toggle.setAttribute("aria-expanded","false");}
+ function place(){
+  const vw=document.documentElement.clientWidth,vh=window.innerHeight,margin=8,rect=toggle.getBoundingClientRect();
+  const width=Math.min(panel.classList.contains("cgaMailPalettes")?480:280,vw-2*margin);
+  Object.assign(panel.style,{position:"fixed",inset:"auto",margin:"0",width:width+"px",maxWidth:width+"px",maxHeight:Math.min(420,vh-2*margin)+"px",left:Math.max(margin,Math.min(rect.left,vw-width-margin))+"px",top:margin+"px"});
+  const h=panel.getBoundingClientRect().height,above=rect.top-h-margin,below=rect.bottom+margin;
+  panel.style.top=Math.max(margin,Math.min(above>=margin?above:below+h<=vh-margin?below:(vh-h)/2,vh-h-margin))+"px";
  }
+ const toggle=button(label,glyph,()=>{capture();if(!panel.hidden){close();return;}for(const m of menus)m.close();panel.hidden=false;if(native)panel.showPopover();place();toggle.setAttribute("aria-expanded","true");},richOnly,wrap);toggle.setAttribute("aria-expanded","false");wrap.append(panel);
+ menus.push({panel,toggle,close});panel.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close();toggle.focus();}});build(panel,close);return {panel,toggle,close};
+ }
+
  if(pro){
   box.addEventListener("keydown",e=>{if(e.key!=="Escape")return;const menu=menus.find(m=>!m.panel.hidden);if(menu){e.preventDefault();e.stopPropagation();menu.close();menu.toggle.focus();}});box.addEventListener("pointerdown",e=>{for(const m of menus)if(!m.panel.hidden&&!m.panel.contains(e.target)&&!m.toggle.contains(e.target))m.close();});
   const f=dropdown("Tipografía",fonts,k=>command("fontName",MAIL_FONTS[k]));for(const o of f.options)if(o.value)o.style.fontFamily=MAIL_FONTS[o.value];
