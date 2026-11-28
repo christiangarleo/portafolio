@@ -63,3 +63,11 @@ body:has(.cgaSignatureDialog[open]){overflow:hidden}
 .cgaMailPro .cgaMailPopup select{width:100%}
 .cgaMailPro font[size="2"]{font-size:12px}.cgaMailPro font[size="3"]{font-size:15px}.cgaMailPro font[size="5"]{font-size:20px}.cgaMailPro font[size="7"]{font-size:28px}
 @media(max-width:650px){.cgaMailPro .cgaMailPopupWrap{position:static}.cgaMailPro .cgaMailToolbar,.cgaMailActions{position:relative}.cgaMailPopup{left:0;right:0;max-width:100%;width:auto}.cgaMailPalettes{grid-template-columns:1fr}.cgaMailPro :is(.cgaMailToolbar,.cgaMailActions) button{min-height:44px;min-width:44px}}
+
+/* Keep dropdowns inside the composer and give swatches usable targets. */
+.cgaMailPro .cgaMailToolbar,.cgaMailPro .cgaMailActions{position:relative}
+.cgaMailPro .cgaMailPopupWrap{position:static}
+.cgaMailPro .cgaMailPopup{left:0;right:auto;max-width:100%}
+.cgaMailSwatches{grid-template-columns:repeat(8,24px);gap:3px}
+.cgaMailPro .cgaMailSwatch{min-width:24px!important;min-height:24px!important;width:24px!important;height:24px!important}
+@media(max-width:650px){.cgaMailPro .cgaMailPopup{left:0;right:0;width:auto}.cgaMailSwatches{grid-template-columns:repeat(7,24px)}}
