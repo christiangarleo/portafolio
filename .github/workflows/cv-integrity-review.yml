@@ -9,7 +9,7 @@ jobs:
   postgres-review:
     if: github.head_ref == 'cga/admin-mobile-first'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:15
@@ -58,3 +58,13 @@ jobs:
 
       - name: Synthetic recovery adapter tests
         run: node supabase/cv-recovery.test.mjs
+
+      - name: Verify isolated server role boundary
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/cv-recovery.integration.fixture.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - name: Browser to server to private filesystem and PostgreSQL
+        run: node supabase/cv-recovery.integration.test.mjs
