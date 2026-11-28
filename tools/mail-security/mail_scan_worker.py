@@ -44,7 +44,7 @@ def self_test(scanner=clam_scan):
             raise RuntimeError("Scanner self-test failed: check ClamAV and signature freshness.")
     print("PASS: scanner clean and harmless EICAR test cases.")
 
-def scan_batch():
+def scan_batch(only_ids=None):
     base = os.environ["CGA_SUPABASE_URL"].rstrip("/")
     key = os.environ["CGA_SUPABASE_SERVICE_ROLE_KEY"]
     if not re.fullmatch(r"https://[a-z0-9]+\.supabase\.co", base) or not key:
@@ -68,7 +68,12 @@ def scan_batch():
                 raise ValueError("response too large")
             return data
     cutoff = (datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    rows = json.loads(request("/rest/v1/portfolio_crm_files?select=id,user_id,size,sha&scan_status=eq.pending&created_at=lt."+cutoff+"&order=created_at.asc&limit=10"))
+    scope = "&created_at=lt."+cutoff
+    if only_ids is not None:
+        if not 1 <= len(only_ids) <= 10 or not all(UUID.fullmatch(i) for i in only_ids):
+            raise ValueError("Invalid test scope")
+        scope = "&id=in.("+",".join(only_ids)+")"
+    rows = json.loads(request("/rest/v1/portfolio_crm_files?select=id,user_id,size,sha&scan_status=eq.pending"+scope+"&order=created_at.asc&limit=10"))
     totals = {"clean":0,"infected":0,"error":0,"waiting":0}
     for row in rows:
         if not UUID.fullmatch(row["id"]) or not UUID.fullmatch(row["user_id"]):
