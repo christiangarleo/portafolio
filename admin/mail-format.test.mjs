@@ -35,4 +35,7 @@ check("V2 noncanonical payloads and malformed history",()=>{const b=encode(doc([
 check("V2 canonical output stable with emoji and literal markers",()=>{const d=doc([["🙂 **literal** _x_"]]);const b=encode(d);assert.equal(encode(validateRichV2(d)),b);assert.equal(decodeOutgoing(b,"cga-rich-v2").text,"🙂 **literal** _x_");});
 check("V2 style changes alter reserved body",()=>assert.notEqual(encode(doc([["X",{m:1}]])),encode(doc([["X",{m:2}]]))));
 
+check("V2 approved gradient image and plain fallback",()=>{const x=decode({v:2,b:[{k:"p",r:[["Nombre"]]},{k:"img",x:"cga-gradient-1"},{k:"p",r:[["Contacto"]]}]});assert(x.html.includes('src="https://christianarleo.com/assets/mail/signature-gradient-v1.png"'));assert(x.html.includes('width="440" height="3"'));assert.equal(x.text,"Nombre\n────────────────\nContacto");});
+check("V2 unapproved images and external URLs rejected",()=>{for(const b of [{k:"img",x:"https://example.com/a.png"},{k:"img",x:"cga-gradient-1",src:"https://example.com"},{k:"img",x:"cga-gradient-1",a:"justify"}])assert.throws(()=>encode({v:2,b:[{k:"p",r:[["A"]]},b]}));});
+check("V2 image count limited and text still required",()=>{assert.throws(()=>encode({v:2,b:[{k:"img",x:"cga-gradient-1"}]}));assert.throws(()=>encode({v:2,b:[{k:"p",r:[["A"]]},...Array.from({length:5},()=>({k:"img",x:"cga-gradient-1"}))]}));});
 console.log(JSON.stringify({passes:count,failures:0}));

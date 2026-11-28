@@ -54,6 +54,7 @@ export function sentText(body){if(typeof body!=="string")return body;if(body.sta
 // arbitrary CSS, remote image, attachment, or incoming HTML accepted.
 export const PREFIX_V2="[CGA-RICH-V2]\n";
 export const MAIL_MAX_BODY=5000;
+export const MAIL_ASSETS=Object.freeze({"cga-gradient-1":Object.freeze({path:"/assets/mail/signature-gradient-v1.png",width:440,height:3,alt:"Separador CGA"})});
 export const MAIL_FONTS=Object.freeze({
  sans:"Arial, Helvetica, sans-serif",serif:"Times New Roman, Georgia, serif",
  mono:"Courier New, Courier, monospace",wide:"Arial Black, Arial, sans-serif",
@@ -79,8 +80,9 @@ function runStyle(s){
 }
 export function validateRichV2(doc){
  keysOnly(doc,["v","b"]);assertV2(doc.v===2&&Array.isArray(doc.b)&&doc.b.length>=1&&doc.b.length<=180);
- let runs=0,total=0,visible=false;
+ let runs=0,total=0,visible=false,images=0;
  const b=doc.b.map(block=>{
+  if(block?.k==="img"){keysOnly(block,["k","x","a"]);assertV2(typeof block.x==="string"&&own(MAIL_ASSETS,block.x)&&++images<=4);const result={k:"img",x:block.x};if(own(block,"a")){assertV2(["left","center","right"].includes(block.a));if(block.a!=="left")result.a=block.a;}return result;}
   keysOnly(block,["k","a","i","r"]);assertV2(["p","ul","ol","q"].includes(block.k)&&Array.isArray(block.r));
   const result={k:block.k};
   if(own(block,"a")){assertV2(["left","center","right","justify"].includes(block.a));if(block.a!=="left")result.a=block.a;}
@@ -114,6 +116,7 @@ export function renderRichV2(doc){
  for(const b of valid.b){
   const kind=b.k==="ul"||b.k==="ol"?b.k:"";
   if(list!==kind){if(list)html+="</"+list+">";if(kind)html+="<"+kind+' style="margin:0 0 8px;padding-left:25px">';list=kind;number=0;}
+  if(b.k==="img"){const asset=MAIL_ASSETS[b.x];html+='<div style="text-align:'+(b.a||"left")+';line-height:1"><img src="https://christianarleo.com'+asset.path+'" alt="'+escape(asset.alt)+'" width="'+asset.width+'" height="'+asset.height+'" style="display:inline-block;width:'+asset.width+'px;max-width:100%;height:auto;border:0"></div>';text.push("────────────────");continue;}
   const parts=b.r.map(renderRunV2);
   const content=parts.map(x=>x.html).join("")||"<br>";
   let css="text-align:"+(b.a||"left")+";white-space:pre-wrap";
@@ -129,7 +132,7 @@ export function renderRichV2(doc){
 export function outgoingRichV2(doc){
  const valid=validateRichV2(doc);return PREFIX_V2+JSON.stringify(valid);
 }
-function parseRichV2(body){
+export function parseRichV2(body){
  if(!body.startsWith(PREFIX_V2))throw Error("invalid_format");
  const parsed=JSON.parse(body.slice(PREFIX_V2.length));
  const canonical=outgoingRichV2(parsed);
