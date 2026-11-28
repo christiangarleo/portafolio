@@ -37,7 +37,7 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
  const sigView=el("div");sigView.className="cgaMailSignaturePreview";sigView.hidden=true;sigView.setAttribute("aria-label","Firma seleccionada");const status=el("p");status.className="cgaMailFormatStatus";status.setAttribute("role","status");box.append(sigView,status);
  let signatures=[],choice=null,locked=false,range=null,invalid="",source="";const commands=[];
  function capture(){const s=window.getSelection();if(s.rangeCount&&editor.contains(s.anchorNode)&&editor.contains(s.focusNode))range=s.getRangeAt(0).cloneRange();}
- function restore(){editor.focus();const s=window.getSelection();if(range&&editor.contains(range.commonAncestorContainer)){s.removeAllRanges();s.addRange(range);}else{const r=document.createRange();r.selectNodeContents(editor);r.collapse(false);s.removeAllRanges();s.addRange(r);}}
+ function restore(){const saved=range?.cloneRange();editor.focus();const s=window.getSelection();if(saved&&editor.contains(saved.commonAncestorContainer)){s.removeAllRanges();s.addRange(saved);}else{const r=document.createRange();r.selectNodeContents(editor);r.collapse(false);s.removeAllRanges();s.addRange(r);}}
  function selected(){return signatures.find(x=>x.id===choice?.value);}
  function combined(s){const sig=selected();return s+(sig?(s?"\n\n":"")+sig.body:"");}
  function update(){try{source=serialize(editor,check.checked);if(source.length>maxLength||(!signatureEditor&&combined(source).length+(check.checked?14:0)>5000))throw Error("El mensaje o la firma excede el límite.");invalid="";body.value=source;}catch(e){invalid=e.message||"Revisá el formato.";}status.textContent=invalid;editor.setAttribute("aria-invalid",String(Boolean(invalid)));}
