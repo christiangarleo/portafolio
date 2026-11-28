@@ -26,4 +26,14 @@ create policy "CGA mail files owner reads" on storage.objects for select to auth
  using(bucket_id='cga-mail-files' and exists(select 1 from public.portfolio_crm_files f where f.user_id=(select auth.uid()) and storage.objects.name=f.user_id::text||'/'||f.id::text));
 create policy "CGA mail files owner inserts once" on storage.objects for insert to authenticated
  with check(bucket_id='cga-mail-files' and exists(select 1 from public.portfolio_crm_files f where f.user_id=(select auth.uid()) and storage.objects.name=f.user_id::text||'/'||f.id::text));
+-- Restrictive ceilings protect this bucket even if other permissive policies exist.
+create policy "CGA mail files read ceiling" on storage.objects as restrictive for select to authenticated
+ using(bucket_id<>'cga-mail-files' or exists(select 1 from public.portfolio_crm_files f where f.user_id=(select auth.uid()) and storage.objects.name=f.user_id::text||'/'||f.id::text));
+create policy "CGA mail files insert ceiling" on storage.objects as restrictive for insert to authenticated
+ with check(bucket_id<>'cga-mail-files' or exists(select 1 from public.portfolio_crm_files f where f.user_id=(select auth.uid()) and storage.objects.name=f.user_id::text||'/'||f.id::text));
+create policy "CGA mail files immutable update" on storage.objects as restrictive for update to authenticated
+ using(bucket_id<>'cga-mail-files') with check(bucket_id<>'cga-mail-files');
+create policy "CGA mail files immutable delete" on storage.objects as restrictive for delete to authenticated using(bucket_id<>'cga-mail-files');
+create policy "CGA mail files deny anonymous" on storage.objects as restrictive for all to anon
+ using(bucket_id<>'cga-mail-files') with check(bucket_id<>'cga-mail-files');
 commit;

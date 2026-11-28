@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const fmt="data:text/javascript;base64,"+Buffer.from(await readFile(new URL("./mail-format.js",import.meta.url),"utf8")).toString("base64");
 const {outgoingRichV2}=await import(fmt);
-const js=(await readFile(new URL("./mail-drafts.js",import.meta.url),"utf8")).replace("./mail-format.js?v=3",fmt);
+const js=(await readFile(new URL("./mail-drafts.js",import.meta.url),"utf8")).replace("./mail-format.js?v=4",fmt);
 const {validateDraft,createDraftStore}=await import("data:text/javascript;base64,"+Buffer.from(js).toString("base64"));
 const accounts=["hola@christianarleo.com","correo@christianarleo.com"],id="12345678-1234-4123-8123-123456789abc";
 const payload={v:1,sender:accounts[0],to:"",subject:"Borrador",source:outgoingRichV2({v:2,b:[{k:"p",r:[["QA",{m:3}]]}]}),rich:true,signature:"",reply:null,attempt:null};
