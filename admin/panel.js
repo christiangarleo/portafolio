@@ -1,8 +1,8 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=8";
+import { attachMailFormat } from "./mail-format-ui.js?v=9";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
-import { createSignatureManager } from "./mail-signatures-ui.js?v=9";
-import { createMailLibrary } from "./mail-library.js?v=1";
+import { createSignatureManager } from "./mail-signatures-ui.js?v=10";
+import { createMailLibrary } from "./mail-library.js?v=2";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=22-crm-multiaccounts";
@@ -564,7 +564,7 @@ async function openMailboxComposer(root,message=null){
  cancel.onclick=async()=>{if(sending||attemptId){status.textContent="Consultá Enviados antes de descartar un intento no confirmado.";return;}if(!await window.CGADialog.confirm("¿Descartar este borrador?",{danger:true}))return;sending=true;try{await queue;await store.remove();dispose();}catch(e){status.textContent=e.message;sending=false;}};
  if(recoveredAttempt){format.lock(true);sender.disabled=to.disabled=subject.disabled=submit.disabled=true;status.textContent="Envío anterior no confirmado. No se reintentará automáticamente.";const reconcile=tool("Consultar estado","Consultar estado","cgaDraftReconcile");footer.insertBefore(reconcile,status);reconcile.onclick=async()=>{reconcile.disabled=true;try{const r=await sb.from("portfolio_crm_mail").select("status").eq("id",attemptId).eq("actor_id",composeActor).maybeSingle();if(!isAdmin||currentUser?.id!==composeActor||!form.isConnected)return;if(r.error)throw Error("No se pudo comprobar el estado.");if(r.data?.status==="accepted"){await queue;await store.remove();dispose();notice("Envío anterior aceptado; borrador liberado.");}else if(r.data?.status==="failed"){attemptId=null;if(!await flushDraft(true))throw Error("No se pudo guardar la reconciliación.");recoveredAttempt=false;reconcile.remove();sender.disabled=locked;to.disabled=subject.disabled=submit.disabled=false;format.lock(false);status.textContent="Envío anterior fallido. Podés editar y enviar de nuevo.";}else status.textContent="Aún no hay resultado definitivo. No se reenviará.";}catch(e){status.textContent=e.message;}finally{reconcile.disabled=false;}};}
  form.addEventListener("submit",async e=>{
-  e.preventDefault();if(submit.disabled||sending||recoveredAttempt||!isAdmin||!CRM_SENDERS.includes(sender.value))return;submit.disabled=true;sending=true;
+  e.preventDefault();if(submit.disabled||sending||recoveredAttempt||!isAdmin||!CRM_SENDERS.includes(sender.value))return;if(format.isFileBusy()){status.textContent="Terminá la carga del archivo antes de enviar.";return;}submit.disabled=true;sending=true;
   const from=sender.value;format.lock(true);sender.disabled=true;cancel.disabled=true;to.disabled=true;subject.disabled=true;body.disabled=true;
   let mailPayload;try{mailPayload=await format.filesPayload();}catch(error){status.textContent=error.message||"Revisá el mensaje y sus archivos.";if(!attemptId){format.lock(false);sender.disabled=locked;cancel.disabled=false;to.disabled=false;subject.disabled=false;body.disabled=false;}submit.disabled=false;sending=false;return;}
   if(!isAdmin||currentUser?.id!==composeActor||!form.isConnected)return;
