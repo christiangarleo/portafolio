@@ -1,7 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=2";
+import { attachMailFormat } from "./mail-format-ui.js?v=3";
 import { createSignatureStore } from "./mail-signatures.js?v=1";
-import { createSignatureManager } from "./mail-signatures-ui.js?v=3";
+import { createSignatureManager } from "./mail-signatures-ui.js?v=4";
 import { sentText } from "./mail-format.js?v=1";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=22-crm-multiaccounts";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
@@ -527,12 +527,12 @@ function openMailboxComposer(root,message=null){
  const submit=node("button","Enviar desde CRM");submit.type="submit";
  const cancel=node("button","Cancelar");cancel.type="button";cancel.onclick=()=>form.remove();
  const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"");status.setAttribute("role","status");
- const format=attachMailFormat(body,{signatureProvider:()=>signatureStore.snapshot(),sender});
- form.append(heading,field("De",sender),field("Para",to),field("Asunto",subject),format.element,field("Mensaje",body),submit,cancel,status);
+ const format=attachMailFormat(body,{signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
+ form.append(heading,field("De",sender),field("Para",to),field("Asunto",subject),format.element,body,submit,cancel,status);
  let attemptId=null;
  form.addEventListener("submit",async e=>{
   e.preventDefault();if(submit.disabled||!isAdmin||!CRM_SENDERS.includes(sender.value))return;submit.disabled=true;
-  let mailPayload;try{mailPayload=format.payload();}catch{status.textContent="Revisá el mensaje y su límite de 5000 caracteres.";submit.disabled=false;return;}
+  let mailPayload;try{mailPayload=format.payload();}catch(error){status.textContent=error.message||"Revisá el mensaje y su límite de 5000 caracteres.";submit.disabled=false;return;}
   const from=sender.value;format.lock(true);sender.disabled=true;cancel.disabled=true;to.disabled=true;subject.disabled=true;body.disabled=true;
   try{
    if(!await window.CGADialog.confirm("¿Enviar este correo a "+to.value+" desde "+from+"?")){if(!attemptId){sender.disabled=locked;to.disabled=false;subject.disabled=false;body.disabled=false;format.lock(false);}return;}
@@ -547,5 +547,5 @@ function openMailboxComposer(root,message=null){
   }catch{status.textContent="Resultado no confirmado. Consultá Enviados antes de repetir."; }
   finally{submit.disabled=false;cancel.disabled=false;}
  });
- root.prepend(form);(message&&!locked?sender:message?body:to).focus();
+ root.prepend(form);if(message&&locked)format.focus();else (message?sender:to).focus();
 }

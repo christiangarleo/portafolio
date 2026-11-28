@@ -24,3 +24,22 @@ body:has(.cgaSignatureDialog[open]){overflow:hidden}
 .cgaSignatureDialog .cgaSignatureFooter button:last-child{font-weight:650;background:var(--cga-accent-soft,#e2e8f0);border-color:var(--cga-focus,#777)}
 @media(max-width:600px){.cgaSignatureDialog{width:calc(100% - 16px);max-height:calc(100dvh - 16px);border-radius:14px}.cgaSignatureDialog .cgaSignatureHeader,.cgaSignatureDialog .cgaSignatureFooter{padding:10px 12px}.cgaSignatureDialog .cgaSignatureContent{padding:12px}.cgaSignatureDialog .cgaSignatureFooter button{flex:1 1 0;min-width:0}}
 @media(orientation:landscape) and (max-height:550px){.cgaSignatureDialog{max-height:calc(100dvh - 12px)}.cgaSignatureDialog .cgaSignatureHeader,.cgaSignatureDialog .cgaSignatureFooter{padding-block:6px}.cgaSignatureDialog .cgaSignatureContent{padding-block:8px}}
+
+/* Shared mail editor: no new design tokens. */
+.cgaMailSource[hidden]{display:none!important}
+.cgaMailFormat{border:0;padding:0;margin:12px 0;min-width:0;max-width:100%}
+.cgaMailFormat legend{font-weight:700;font-size:13px}
+.cgaMailToolbar,.cgaMailLinkRow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+.cgaMailLinkRow[hidden],.cgaMailSignaturePreview[hidden]{display:none}
+.cgaMailToolbar button,.cgaMailLinkRow button{box-sizing:border-box;min-height:44px;min-width:44px;width:auto;flex:0 1 auto;padding:8px 10px;white-space:normal}
+.cgaMailLinkRow input{flex:1 1 180px;min-width:0}
+.cgaMailVisual{box-sizing:border-box;min-height:190px;max-width:100%;padding:14px;border:1px solid var(--cga-border-strong,#aaa);border-radius:9px;background:var(--cga-surface,#fff);color:var(--cga-text,#202124);font:16px/1.55 Arial,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;outline-offset:2px}
+.cgaSignatureDialog .cgaMailVisual{min-height:110px}
+.cgaMailVisual:focus-visible{outline:2px solid var(--cga-focus,#806600)}
+.cgaMailVisual[contenteditable=false]{opacity:.7}
+.cgaMailVisual:empty::before{content:attr(data-placeholder);color:var(--cga-muted,#666);pointer-events:none}
+.cgaMailVisual a,.cgaMailSignaturePreview a{color:var(--cga-focus,#175ea8);text-decoration:underline}
+.cgaMailVisual :is(ul,ol),.cgaMailSignaturePreview :is(ul,ol){padding-left:26px;margin:6px 0}
+.cgaMailSignaturePreview{border-top:1px solid var(--cga-border,#ddd);padding:12px 14px;color:var(--cga-text,#202124);background:var(--cga-surface-2,#f5f5f5);overflow-wrap:anywhere;white-space:pre-wrap}
+.cgaMailFormatStatus{display:block;margin:6px 0;color:var(--cga-muted,#666);font-size:12px;overflow-wrap:anywhere}
+.cgaMailFormatStatus:not(:empty){color:var(--cga-text,#202124);border-left:3px solid var(--brand-pink,#E5007D);padding-left:8px}
