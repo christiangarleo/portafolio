@@ -1,5 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=1";
+import { attachMailFormat } from "./mail-format-ui.js?v=2";
+import { createSignatureStore } from "./mail-signatures.js?v=1";
+import { createSignatureManager } from "./mail-signatures-ui.js?v=1";
 import { sentText } from "./mail-format.js?v=1";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=22-crm-multiaccounts";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
@@ -48,11 +50,14 @@ if (hashParams.get("error_code")) {
   window.history.replaceState({}, "", window.location.pathname + window.location.search);
 }
 let currentUser=null, isAdmin=false, documents=[];
+const signatureStore=createSignatureStore({auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
+const signatureManager=createSignatureManager({root:el("mailSignatureSettings"),store:signatureStore,accounts:CRM_SENDERS,confirm:message=>window.CGADialog.confirm(message,{danger:true})});
 function show(screen){
   el("loginPanel").hidden=screen!=="login";
   el("pendingPanel").hidden=screen!=="pending";
   el("app").hidden=screen!=="app";
   el("adminLogoutHeader").hidden=screen!=="app";
+  if(screen!=="app"){signatureStore.reset();signatureManager.reset();el("crmMailbox").replaceChildren();++mailboxGeneration;}
 }
 async function verifyAdmin(){
   const {data:{user},error}=await sb.auth.getUser();
@@ -82,6 +87,7 @@ async function verifyAdmin(){
     return;
   }
   el("serviceHint").hidden=true;
+  try{signatureStore.init(user);}catch{notice("No se pudieron cargar las firmas. Revisá Administrar firmas.",true);}
   show("app");
   navigateAdmin(readAdminView());
   await loadPublicPortfolios();
@@ -100,6 +106,7 @@ el("authForm").addEventListener("submit",async e=>{
 });
 el("recheck").addEventListener("click",verifyAdmin);
 document.querySelectorAll(".logout").forEach(x=>x.addEventListener("click",async()=>{
+  if(signatureManager.isBusy()){notice("Esperá a que termine el guardado de firmas.",true);return;}
   await sb.auth.signOut();
   currentUser=null;isAdmin=false;
   try{sessionStorage.removeItem("cga-admin-view")}catch{}
@@ -520,7 +527,7 @@ function openMailboxComposer(root,message=null){
  const submit=node("button","Enviar desde CRM");submit.type="submit";
  const cancel=node("button","Cancelar");cancel.type="button";cancel.onclick=()=>form.remove();
  const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"");status.setAttribute("role","status");
- const format=attachMailFormat(body);
+ const format=attachMailFormat(body,{signatureProvider:()=>signatureStore.snapshot(),sender});
  form.append(heading,field("De",sender),field("Para",to),field("Asunto",subject),format.element,field("Mensaje",body),submit,cancel,status);
  let attemptId=null;
  form.addEventListener("submit",async e=>{
