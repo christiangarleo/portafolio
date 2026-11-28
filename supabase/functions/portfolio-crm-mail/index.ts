@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
+import { decodeOutgoing } from "./mail-format.js";
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const senders=new Set(["hola@christianarleo.com","correo@christianarleo.com"]);
 const origins=new Set(["https://christianarleo.com","https://www.christianarleo.com"]);
@@ -29,6 +30,7 @@ Deno.serve(async req=>{
  if(typeof id!=="string"||!uuid.test(id)||!subject||subject.length>180||/[\r\n\x00]/.test(subject)||!body||body.length>5000||!["rejection","followup","general"].includes(context))return reply(400,{status:"invalid"});
  if(general){if(!recipient||recipient.length>254||! /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipient)||(replyId!==null&&(typeof replyId!=="string"||!uuid.test(replyId))))return reply(400,{status:"invalid"});}
  else if(typeof lead!=="string"||!uuid.test(lead))return reply(400,{status:"invalid"});
+ let content;try{content=decodeOutgoing(body,input?.format);}catch{return reply(400,{status:"invalid"});}
  const reserve=general?await db.rpc("reserve_portfolio_crm_general_mail",{p_id:id,p_actor:user.id,p_recipient:recipient,p_subject:subject,p_body:body,p_reply:replyId,p_sender:sender}):await db.rpc("reserve_portfolio_crm_mail",{p_id:id,p_lead:lead,p_actor:user.id,p_subject:subject,p_body:body,p_context:context,p_sender:sender,p_reply:replyId});
  if(reserve.error||!reserve.data)return reply(503,{status:"storage_unavailable"});
  if(reserve.data.status!=="reserved")return reply(200,{status:reserve.data.status});
@@ -37,7 +39,7 @@ Deno.serve(async req=>{
  if(replyAddress!==sender||!senders.has(replyAddress))return reply(503,{status:"uncertain"});
  let status="uncertain",providerId:string|null=null,providerHttp:number|null=null;
  try{
-   const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"portfolio-crm/"+id},body:JSON.stringify({from:"Christian Gabriel Arleo <"+replyAddress+">",to:[reserve.data.recipient],reply_to:replyAddress,subject,text:body}),signal:AbortSignal.timeout(10000)});
+   const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"portfolio-crm/"+id},body:JSON.stringify({from:"Christian Gabriel Arleo <"+replyAddress+">",to:[reserve.data.recipient],reply_to:replyAddress,subject,text:content.text,...(content.html?{html:content.html}:{})}),signal:AbortSignal.timeout(10000)});
    providerHttp=r.status;
    if(r.ok){const result=await r.json().catch(()=>null);if(typeof result?.id==="string"&&result.id){status="accepted";providerId=result.id;}}
    else if(r.status>=400&&r.status<500&&![408,409,429].includes(r.status))status="failed";
