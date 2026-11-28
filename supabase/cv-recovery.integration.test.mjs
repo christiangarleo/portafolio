@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startReview } from './cv-recovery.integration.mjs';
@@ -13,13 +14,13 @@ try{
  assert.equal((await api('/api/intents',{method:'POST',headers:{Origin:'https://example.invalid'}})).status,403);pass('cross-origin mutation rejected');
  browser=await chromium.launch({headless:true});
  const c=await browser.newContext({viewport:{width:390,height:844}});await c.addCookies([{name:'cga_review',value:app.cookie.split('=')[1],url:app.origin,httpOnly:true,sameSite:'Strict'}]);const page=await c.newPage();
- const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(app.origin);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));const response=await page.goto(app.origin);assert(!response.headers()['content-security-policy'].includes('unsafe-eval'));pass('strict CSP remains enabled');
  await page.locator('#ruc').fill('QA-B');await page.locator('#company').fill('Empresa B');await page.locator('#role').fill('QA UI');await page.locator('#pdf').setInputFiles({name:'integration.pdf',mimeType:'application/pdf',buffer:bytes});await page.getByRole('button',{name:'Preparar carga'}).click();
- await page.waitForFunction(()=>document.querySelector('#result').dataset.state==='reserved');const id=await page.locator('#intent').inputValue();assert(id);pass('browser reserves durable upload');
- await page.reload();await page.locator('#intent').selectOption(id);await page.locator('#status').click();await page.waitForFunction(()=>document.querySelector('#result').dataset.state==='object_missing');pass('reload resumes intent from database');
- const wrong=Buffer.from(bytes);wrong[99]=65;await page.locator('#resume').setInputFiles({name:'integration.pdf',mimeType:'application/pdf',buffer:wrong});await page.locator('#upload').click();await page.waitForFunction(()=>document.querySelector('#result').dataset.state==='content_mismatch');pass('server rejects changed bytes');
- await page.locator('#resume').setInputFiles({name:'integration.pdf',mimeType:'application/pdf',buffer:bytes});await page.locator('#upload').click();await page.waitForFunction(()=>document.querySelector('#result').dataset.state==='registered');pass('manual resume writes real fixture bytes and registers PostgreSQL');
- await page.locator('#recover').click();await page.waitForFunction(()=>document.querySelector('#result').dataset.state==='registered');assert.equal((await (await api('/api/intents/'+id)).json()).status,'registered');pass('registered retry reconciles without duplicate');
+ await page.locator('#result[data-state="reserved"]').waitFor({state:'visible'});const id=await page.locator('#intent').inputValue();assert(id);pass('browser reserves durable upload');
+ await page.reload();await page.locator('#intent option[value="'+id+'"]').waitFor({state:'attached'});await page.locator('#intent').selectOption(id);await page.locator('#status').click();await page.locator('#result[data-state="object_missing"]').waitFor({state:'visible'});pass('reload resumes intent from database');
+ const wrong=Buffer.from(bytes);wrong[99]=65;await page.locator('#resume').setInputFiles({name:'integration.pdf',mimeType:'application/pdf',buffer:wrong});await page.locator('#upload').click();await page.locator('#result[data-state="content_mismatch"]').waitFor({state:'visible'});pass('server rejects changed bytes');
+ await page.locator('#resume').setInputFiles({name:'integration.pdf',mimeType:'application/pdf',buffer:bytes});await page.locator('#upload').click();await page.locator('#result[data-state="registered"]').waitFor({state:'visible'});pass('manual resume writes real fixture bytes and registers PostgreSQL');
+ await page.locator('#recover').click();await page.locator('#result[data-state="registered"]').waitFor({state:'visible'});assert.equal((await (await api('/api/intents/'+id)).json()).status,'registered');pass('registered retry reconciles without duplicate');
  const second=randomUUID();const payload={id:second,ruc:'QA-B',company_name:'Empresa B',role_name:'QA interruption',original_filename:'interrupted.pdf',make_main:false,byte_size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
  assert.equal((await (await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json()).status,'reserved');
  // Simulate crash after atomic filesystem publish but before metadata mirror.
@@ -27,6 +28,14 @@ try{
  assert.equal((await (await api('/api/intents/'+second)).json()).status,'bytes_pending_metadata');
  assert.equal((await (await api('/api/intents/'+second+'/recover',{method:'POST'})).json()).status,'registered');pass('recovers bytes written before metadata');
  assert.equal((await api('/api/intents/'+second+'/upload',{method:'PUT',headers:{'Content-Type':'application/pdf'},body:bytes})).status,409);pass('no overwrite of registered file');
+ const third=randomUUID(), lead='00000000-0000-4000-8000-000000000022';
+ const cross={...payload,id:randomUUID(),ruc:'QA-A',lead_id:lead};
+ assert.equal((await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cross)})).status,503);pass('cross-company upload reservation blocked');
+ await page.locator('#source').selectOption('lead');await page.locator('#ruc').fill('QA-B');await page.locator('#company').fill('Empresa B');await page.locator('#role').fill('QA CRM');await page.locator('#pdf').setInputFiles({name:'crm.pdf',mimeType:'application/pdf',buffer:bytes});await page.getByRole('button',{name:'Preparar carga'}).click();await page.locator('#result[data-state="reserved"]').waitFor({state:'visible'});const linked=await page.locator('#intent').inputValue();assert.notEqual(linked,id);
+ await page.locator('#resume').setInputFiles({name:'crm.pdf',mimeType:'application/pdf',buffer:bytes});await page.locator('#upload').click();await page.locator('#result[data-state="registered"]').waitFor({state:'visible'});
+ const query=spawnSync('psql',['-X','-At','-v','ON_ERROR_STOP=1','-c',"SELECT cv_document_id FROM public.portfolio_cv_leads WHERE id='00000000-0000-4000-8000-000000000022'"],{encoding:'utf8'});assert.equal(query.status,0);assert.equal(query.stdout.trim(),linked);pass('review CRM route registers and links in one transaction');
+ const reserve=await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,id:third})});assert.equal((await reserve.json()).status,'reserved');
+ assert.equal((await api('/api/intents/'+third+'/upload',{method:'PUT',headers:{'Content-Type':'application/pdf'},body:Buffer.alloc(1025)})).status,413);pass('server enforces reserved byte limit');
  assert.deepEqual(errors,[]);pass('browser has no JS errors');
  console.log(JSON.stringify({passes,failures:0,scope:'loopback browser, real PostgreSQL fixture, private filesystem, synthetic session'}));
 }finally{await browser?.close();await app.close();}

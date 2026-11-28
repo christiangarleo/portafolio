@@ -71,8 +71,8 @@ export async function startReview(){
    if(req.method==='POST'&&path==='/api/intents'){
     if(!req.headers['content-type']?.startsWith('application/json'))return send(res,415,{status:'invalid_type'});
     const m=JSON.parse((await bounded(req,8192)).toString('utf8'));
-    if(!uuid.test(m.id)||!Number.isInteger(m.byte_size)||m.byte_size<1024||m.byte_size>MAX||typeof m.sha256!=='string'||!/^[0-9a-f]{64}$/.test(m.sha256)||typeof m.make_main!=='boolean'||typeof m.ruc!=='string'||!m.ruc||m.ruc.length>64||typeof m.company_name!=='string'||typeof m.role_name!=='string'||typeof m.original_filename!=='string')return send(res,400,{status:'invalid_intent'});
-    const result=db("SELECT public.cga_cv_begin_upload_review(:'id'::uuid,:'ruc',:'company',:'role',:'filename',:'main'::boolean,NULL,NULL,:'size'::integer,:'sha');",{id:m.id,ruc:m.ruc,company:m.company_name,role:m.role_name,filename:m.original_filename,main:m.make_main,size:m.byte_size,sha:m.sha256});
+    if(typeof m.id!=='string'||!uuid.test(m.id)||!Number.isInteger(m.byte_size)||m.byte_size<1024||m.byte_size>MAX||typeof m.sha256!=='string'||!/^[0-9a-f]{64}$/.test(m.sha256)||typeof m.make_main!=='boolean'||typeof m.ruc!=='string'||!m.ruc||m.ruc.length>64||typeof m.company_name!=='string'||typeof m.role_name!=='string'||typeof m.original_filename!=='string'||(m.lead_id!=null&&!uuid.test(m.lead_id)))return send(res,400,{status:'invalid_intent'});
+    const result=db("SELECT public.cga_cv_begin_upload_review(:'id'::uuid,:'ruc',:'company',:'role',:'filename',:'main'::boolean,NULL,nullif(:'lead','')::uuid,:'size'::integer,:'sha');",{id:m.id,ruc:m.ruc,company:m.company_name,role:m.role_name,filename:m.original_filename,main:m.make_main,lead:m.lead_id??'',size:m.byte_size,sha:m.sha256});
     return send(res,200,{id:result,status:'reserved'});
    }
    const route=path.match(/^\/api\/intents\/([0-9a-f-]+)(?:\/(upload|recover))?$/);

@@ -68,3 +68,6 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Browser to server to private filesystem and PostgreSQL
         run: node supabase/cv-recovery.integration.test.mjs
+
+      - name: Storage SDK contract and scan gate tests
+        run: node supabase/cv-storage-contract.test.mjs
