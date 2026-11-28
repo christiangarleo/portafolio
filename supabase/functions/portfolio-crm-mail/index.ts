@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
-import { decodeOutgoing } from "./mail-format.js";
+import { decodeOutgoing,parseFiles,FILE_BUCKET,verifyFileBytes,base64File } from "./mail-format.js";
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const senders=new Set(["hola@christianarleo.com","correo@christianarleo.com"]);
 const origins=new Set(["https://christianarleo.com","https://www.christianarleo.com"]);
@@ -31,6 +31,16 @@ Deno.serve(async req=>{
  if(general){if(!recipient||recipient.length>254||! /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipient)||(replyId!==null&&(typeof replyId!=="string"||!uuid.test(replyId))))return reply(400,{status:"invalid"});}
  else if(typeof lead!=="string"||!uuid.test(lead))return reply(400,{status:"invalid"});
  let content:{text:string;html?:string};try{content=decodeOutgoing(body,input?.format);}catch{return reply(400,{status:"invalid"});}
+ let attachments:{filename:string;content:string;content_type:string;content_id?:string}[]=[];
+ if(input?.format==="cga-files-v1"){
+  if(!general||Deno.env.get("PORTFOLIO_CRM_FILES_ENABLED")!=="true")return reply(200,{status:"files_not_configured"});
+  try{const packed=parseFiles(body);for(const f of packed.a){
+   const meta=await db.from("portfolio_crm_files").select("id,name,mime,size,sha").eq("user_id",user.id).eq("id",f.id).maybeSingle();
+   if(meta.error||!meta.data||["id","name","mime","size","sha"].some(k=>meta.data[k]!==f[k]))throw Error("invalid_file");
+   const obj=await db.storage.from(FILE_BUCKET).download(user.id+"/"+f.id);if(obj.error||!obj.data||obj.data.size!==f.size)throw Error("invalid_file");
+   const bytes=new Uint8Array(await obj.data.arrayBuffer());await verifyFileBytes(bytes,f);attachments.push({filename:f.name,content:base64File(bytes),content_type:f.mime,...(f.d==="i"?{content_id:"cga-"+f.id}:{})});
+  }}catch{return reply(200,{status:"invalid_files"});}
+ }
  const reserve=general?await db.rpc("reserve_portfolio_crm_general_mail",{p_id:id,p_actor:user.id,p_recipient:recipient,p_subject:subject,p_body:body,p_reply:replyId,p_sender:sender}):await db.rpc("reserve_portfolio_crm_mail",{p_id:id,p_lead:lead,p_actor:user.id,p_subject:subject,p_body:body,p_context:context,p_sender:sender,p_reply:replyId});
  if(reserve.error||!reserve.data)return reply(503,{status:"storage_unavailable"});
  if(reserve.data.status!=="reserved")return reply(200,{status:reserve.data.status});
@@ -39,7 +49,7 @@ Deno.serve(async req=>{
  if(replyAddress!==sender||!senders.has(replyAddress))return reply(503,{status:"uncertain"});
  let status="uncertain",providerId:string|null=null,providerHttp:number|null=null;
  try{
-   const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"portfolio-crm/"+id},body:JSON.stringify({from:"Christian Gabriel Arleo <"+replyAddress+">",to:[reserve.data.recipient],reply_to:replyAddress,subject,text:content.text,...(content.html?{html:content.html}:{})}),signal:AbortSignal.timeout(10000)});
+   const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"portfolio-crm/"+id},body:JSON.stringify({from:"Christian Gabriel Arleo <"+replyAddress+">",to:[reserve.data.recipient],reply_to:replyAddress,subject,text:content.text,...(content.html?{html:content.html}:{}),...(attachments.length?{attachments}:{})}),signal:AbortSignal.timeout(10000)});
    providerHttp=r.status;
    if(r.ok){const result=await r.json().catch(()=>null);if(typeof result?.id==="string"&&result.id){status="accepted";providerId=result.id;}}
    else if(r.status>=400&&r.status<500&&![408,409,429].includes(r.status))status="failed";

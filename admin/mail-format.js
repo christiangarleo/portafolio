@@ -30,7 +30,7 @@ export function renderMail(source){
 }
 export function outgoingBody(body,rich){
  const source=String(body).trim();
- if(!source||source.startsWith(PREFIX)||source.startsWith(PREFIX_V2))throw Error("invalid_body");
+ if(!source||source.startsWith(PREFIX)||source.startsWith(PREFIX_V2)||source.startsWith(FILES_PREFIX))throw Error("invalid_body");
  const stored=rich?PREFIX+source:source;
  if(stored.length>5000)throw Error("invalid_body");
  return stored;
@@ -43,11 +43,12 @@ export function decodeOutgoing(body,format){
   if(!source.trim())throw Error("invalid_body");
   return renderMail(source);
  }
- if(format==="cga-rich-v2")return renderRichV2(parseRichV2(body));
- if(format!=null||body.startsWith(PREFIX)||body.startsWith(PREFIX_V2))throw Error("invalid_format");
+ if(format==="cga-files-v1"){const doc=parseFiles(body);return renderFileEnvelope(doc);}
+ if(format==="cga-rich-v2"){const doc=parseRichV2(body);if(doc.b.some(x=>x.k==="asset"))throw Error("missing_file_manifest");return renderRichV2(doc);}
+ if(format!=null||body.startsWith(PREFIX)||body.startsWith(PREFIX_V2)||body.startsWith(FILES_PREFIX))throw Error("invalid_format");
  return {text:body};
 }
-export function sentText(body){if(typeof body!=="string")return body;if(body.startsWith(PREFIX_V2)){try{return renderRichV2(parseRichV2(body)).text;}catch{return "[Formato de correo no disponible]";}}return body.startsWith(PREFIX)?renderMail(body.slice(PREFIX.length)).text:body;}
+export function sentText(body){if(typeof body!=="string")return body;if(body.startsWith(FILES_PREFIX)){try{const doc=parseFiles(body);return renderFileEnvelope(doc).text;}catch{return "[Formato de correo no disponible]";}}if(body.startsWith(PREFIX_V2)){try{return renderRichV2(parseRichV2(body)).text;}catch{return "[Formato de correo no disponible]";}}return body.startsWith(PREFIX)?renderMail(body.slice(PREFIX.length)).text:body;}
 
 // V2 structured document: {v:2,b:[{k:"p"|"ul"|"ol"|"q",a?:"left"|"center"|"right"|"justify",i?:0..4,r:[[text, style?], ...]}]}.
 // The only HTML producer is this deterministic renderer; no raw HTML,
@@ -82,6 +83,7 @@ export function validateRichV2(doc){
  keysOnly(doc,["v","b"]);assertV2(doc.v===2&&Array.isArray(doc.b)&&doc.b.length>=1&&doc.b.length<=180);
  let runs=0,total=0,visible=false,images=0;
  const b=doc.b.map(block=>{
+  if(block?.k==="asset"){keysOnly(block,["k","x","w","a"]);assertV2(typeof block.x==="string"&&FILE_UUID.test(block.x)&&Number.isInteger(block.w)&&block.w>=24&&block.w<=800&&++images<=4);const result={k:"asset",x:block.x,w:block.w};if(own(block,"a")){assertV2(["left","center","right"].includes(block.a));if(block.a!=="left")result.a=block.a;}return result;}
   if(block?.k==="img"){keysOnly(block,["k","x","a"]);assertV2(typeof block.x==="string"&&own(MAIL_ASSETS,block.x)&&++images<=4);const result={k:"img",x:block.x};if(own(block,"a")){assertV2(["left","center","right"].includes(block.a));if(block.a!=="left")result.a=block.a;}return result;}
   keysOnly(block,["k","a","i","r"]);assertV2(["p","ul","ol","q"].includes(block.k)&&Array.isArray(block.r));
   const result={k:block.k};
@@ -116,6 +118,7 @@ export function renderRichV2(doc){
  for(const b of valid.b){
   const kind=b.k==="ul"||b.k==="ol"?b.k:"";
   if(list!==kind){if(list)html+="</"+list+">";if(kind)html+="<"+kind+' style="margin:0 0 8px;padding-left:25px">';list=kind;number=0;}
+  if(b.k==="asset"){html+='<div style="text-align:'+(b.a||"left")+';line-height:1"><img data-cga-asset="'+b.x+'" src="cid:cga-'+b.x+'" alt="Imagen adjunta" width="'+b.w+'" style="display:inline-block;width:'+b.w+'px;max-width:100%;height:auto;border:0"></div>';text.push("[Imagen adjunta]");continue;}
   if(b.k==="img"){const asset=MAIL_ASSETS[b.x];html+='<div style="text-align:'+(b.a||"left")+';line-height:1"><img src="https://christianarleo.com'+asset.path+'" alt="'+escape(asset.alt)+'" width="'+asset.width+'" height="'+asset.height+'" style="display:inline-block;width:'+asset.width+'px;max-width:100%;height:auto;border:0"></div>';text.push("────────────────");continue;}
   const parts=b.r.map(renderRunV2);
   const content=parts.map(x=>x.html).join("")||"<br>";
@@ -139,4 +142,74 @@ export function parseRichV2(body){
  // Canonical bytes bind exact visible content and styles to reservation/idempotency.
  if(canonical!==body)throw Error("invalid_rich_v2");
  return parsed;
+}
+
+// An immutable manifest is part of the stored body, so existing reservation
+// comparisons and provider idempotency include every file and its digest.
+export const FILES_PREFIX="[CGA-FILES-V1]\n";
+export const FILE_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const FILE_BUCKET="cga-mail-files";
+export const FILE_MAX=5*1024*1024,FILE_TOTAL=10*1024*1024,FILE_COUNT=8;
+export const IMAGE_TYPES=Object.freeze(["image/png","image/jpeg","image/webp","image/gif"]);
+export const FILE_TYPES=Object.freeze({pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",txt:"text/plain",zip:"application/zip",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
+export function fileName(name){if(typeof name!=="string"||name.length<1||name.length>120||name!==name.trim()||/[\x00-\x1f\x7f-\x9f/\\<>:"|?*\u202a-\u202e\u2066-\u2069]/.test(name)||name.startsWith("."))throw Error("Nombre de archivo inválido.");const ext=name.split(".").at(-1).toLowerCase();if(!own(FILE_TYPES,ext))throw Error("Tipo de archivo no admitido.");return {name,mime:FILE_TYPES[ext]};}
+export function validateFileDescriptor(x){
+ keysOnly(x,["id","name","mime","size","sha","d"]);const checked=fileName(x.name);
+ if(typeof x.id!=="string"||!FILE_UUID.test(x.id)||checked.mime!==x.mime||!Number.isInteger(x.size)||x.size<1||x.size>FILE_MAX||typeof x.sha!=="string"||!/^[a-f0-9]{64}$/.test(x.sha)||!["a","i"].includes(x.d)||x.d==="i"&&!IMAGE_TYPES.includes(x.mime))throw Error("Archivo inválido.");
+ return {id:x.id,name:x.name,mime:x.mime,size:x.size,sha:x.sha,d:x.d};
+}
+export function validateFileManifest(files){
+ if(!Array.isArray(files)||files.length<1||files.length>FILE_COUNT)throw Error("Cantidad de archivos no admitida.");
+ const out=files.map(validateFileDescriptor).sort((a,b)=>a.id.localeCompare(b.id));
+ if(new Set(out.map(x=>x.id)).size!==out.length||out.reduce((n,x)=>n+x.size,0)>FILE_TOTAL)throw Error("Archivos duplicados o límite total excedido.");
+ return out;
+}
+export function inlineFileIds(body,format){
+ if(format!=="cga-rich-v2")return [];
+ return [...new Set(parseRichV2(body).b.filter(x=>x.k==="asset").map(x=>x.x))].sort();
+}
+export function packFiles(body,format,files){
+ if(typeof body!=="string"||body.startsWith(FILES_PREFIX)||![null,undefined,"cga-rich-v1","cga-rich-v2"].includes(format))throw Error("invalid_file_envelope");
+ if(format==="cga-rich-v2")parseRichV2(body);else decodeOutgoing(body,format??undefined);
+ const a=validateFileManifest(files),ids=inlineFileIds(body,format),inline=a.filter(x=>x.d==="i").map(x=>x.id).sort();
+ if(JSON.stringify(ids)!==JSON.stringify(inline))throw Error("La selección de imágenes no coincide con el mensaje.");
+ const result=FILES_PREFIX+JSON.stringify({b:body,f:format??null,a});
+ if(result.length>MAIL_MAX_BODY)throw Error("El mensaje y su manifiesto superan los 5000 caracteres.");
+ return result;
+}
+export function parseFiles(body){
+ if(typeof body!=="string"||!body.startsWith(FILES_PREFIX)||body.length>MAIL_MAX_BODY)throw Error("invalid_file_envelope");
+ const doc=JSON.parse(body.slice(FILES_PREFIX.length));keysOnly(doc,["b","f","a"]);
+ if(packFiles(doc.b,doc.f,doc.a)!==body)throw Error("invalid_file_envelope");return doc;
+}
+function renderFileEnvelope(doc){
+ const out=doc.f==="cga-rich-v2"?renderRichV2(parseRichV2(doc.b)):decodeOutgoing(doc.b,doc.f??undefined);
+ const names=doc.a.filter(x=>x.d==="a").map(x=>x.name);
+ return {...out,text:out.text+(names.length?"\n\nArchivos adjuntos: "+names.join(", "):"")};
+}
+export async function fileDigest(bytes){const digest=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");}
+export function checkFileBytes(bytes,mime){
+ if(!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>FILE_MAX)throw Error("Tamaño de archivo no admitido.");
+ const at=(offset,...v)=>v.every((x,i)=>bytes[offset+i]===x),ascii=(offset,s)=>at(offset,...Array.from(s,x=>x.charCodeAt(0)));
+ let ok=false;
+ if(mime==="application/pdf")ok=ascii(0,"%PDF-");
+ else if(mime==="image/png")ok=at(0,137,80,78,71,13,10,26,10)&&ascii(12,"IHDR")&&bytes.length>=33;
+ else if(mime==="image/jpeg")ok=at(0,255,216,255)&&at(bytes.length-2,255,217);
+ else if(mime==="image/webp")ok=ascii(0,"RIFF")&&ascii(8,"WEBP")&&bytes.length>=16;
+ else if(mime==="image/gif")ok=(ascii(0,"GIF87a")||ascii(0,"GIF89a"))&&bytes.length>=14;
+ else if(mime==="text/plain"){try{ok=!new TextDecoder("utf-8",{fatal:true}).decode(bytes).includes("\0");}catch{}}
+ else if(mime==="application/zip"||mime.startsWith("application/vnd.openxmlformats-officedocument.")){
+  // Container signature only. Not an archive parser, antivirus or OOXML verifier.
+  ok=at(0,80,75,3,4)||at(0,80,75,5,6);
+ }
+ if(!ok)throw Error("El contenido no coincide con el tipo declarado.");
+ return true;
+}
+export async function verifyFileBytes(bytes,descriptor){
+ const d=validateFileDescriptor(descriptor);checkFileBytes(bytes,d.mime);
+ if(bytes.byteLength!==d.size||await fileDigest(bytes)!==d.sha)throw Error("El archivo no coincide con su huella registrada.");
+ return true;
+}
+export function base64File(bytes){
+ let result="";const chunk=24576;for(let i=0;i<bytes.length;i+=chunk)result+=btoa(String.fromCharCode(...bytes.subarray(i,i+chunk)));return result;
 }
