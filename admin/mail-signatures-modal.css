@@ -1,0 +1,26 @@
+/* Admin-only signature modal; native top layer keeps inbox inert. */
+.cgaSignatureDialog{box-sizing:border-box;width:min(760px,calc(100% - 32px));max-width:100%;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid var(--cga-border,#a0a0a0);border-radius:18px;background:var(--cga-surface,#fff);color:var(--cga-text,#202124);box-shadow:0 24px 70px #0005;overflow:hidden;font:inherit}
+.cgaSignatureDialog[open]{display:flex;flex-direction:column}
+.cgaSignatureDialog:not([open]){display:none}
+.cgaSignatureDialog::backdrop{background:rgba(0,0,0,.54)}
+body:has(.cgaSignatureDialog[open]){overflow:hidden}
+.cgaSignatureDialog .cgaSignatureHeader,.cgaSignatureDialog .cgaSignatureFooter{display:flex;align-items:center;gap:10px;padding:12px 20px;flex:none;background:var(--cga-surface,#fff)}
+.cgaSignatureDialog .cgaSignatureHeader{justify-content:space-between;border-bottom:1px solid var(--cga-border,#ddd)}
+.cgaSignatureDialog .cgaSignatureHeader h2{font-size:21px;line-height:1.3;margin:0}
+.cgaSignatureDialog .cgaSignatureContent{min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 20px 20px}
+.cgaSignatureDialog .cgaSignatureContent>p{font-size:13px;line-height:1.5;color:var(--cga-muted,#666);margin:0 0 12px}
+.cgaSignatureDialog .cgaSignatureContent label{min-width:0;overflow-wrap:anywhere}
+.cgaSignatureDialog .cgaSignatureContent :is(input:not([type=checkbox]),select,textarea){box-sizing:border-box;width:100%;min-width:0;font-size:16px}
+.cgaSignatureDialog .cgaSignatureFooter{border-top:1px solid var(--cga-border,#ddd);flex-wrap:wrap;justify-content:flex-end}
+.cgaSignatureDialog .cgaSignatureFooter [role=status]{flex:1 0 100%;font-size:13px;margin:0;overflow-wrap:anywhere}
+.cgaSignatureDialog .cgaSignatureFooter [role=status]:empty{display:none}
+.cgaSignatureDialog button{min-height:48px;max-width:100%;width:auto;white-space:normal}
+.cgaSignatureDialog .cgaSignatureHeader h2{min-width:0;overflow-wrap:anywhere}
+#cgaSignatureDialog .cgaSignatureHeader button.cgaSignatureClose{box-sizing:border-box;display:inline-grid;place-items:center;flex:0 0 48px;width:48px;height:48px;min-width:48px;min-height:48px;max-width:48px;max-height:48px;font-size:24px;line-height:1;padding:4px}
+#cgaSignatureDialog button:focus-visible{outline:2px solid var(--cga-focus,#806600);outline-offset:2px}
+.cgaSignatureDialog .cgaSignatureContent{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}
+.cgaSignatureDialog .cgaSignatureFooter button{box-sizing:border-box;min-height:48px}
+.cgaSignatureDialog .cgaSignatureFooter button{flex:0 1 auto;width:auto}
+.cgaSignatureDialog .cgaSignatureFooter button:last-child{font-weight:650;background:var(--cga-accent-soft,#e2e8f0);border-color:var(--cga-focus,#777)}
+@media(max-width:600px){.cgaSignatureDialog{width:calc(100% - 16px);max-height:calc(100dvh - 16px);border-radius:14px}.cgaSignatureDialog .cgaSignatureHeader,.cgaSignatureDialog .cgaSignatureFooter{padding:10px 12px}.cgaSignatureDialog .cgaSignatureContent{padding:12px}.cgaSignatureDialog .cgaSignatureFooter button{flex:1 1 0;min-width:0}}
+@media(orientation:landscape) and (max-height:550px){.cgaSignatureDialog{max-height:calc(100dvh - 12px)}.cgaSignatureDialog .cgaSignatureHeader,.cgaSignatureDialog .cgaSignatureFooter{padding-block:6px}.cgaSignatureDialog .cgaSignatureContent{padding-block:8px}}
