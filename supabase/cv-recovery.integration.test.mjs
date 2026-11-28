@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { startReview } from './cv-recovery.integration.mjs';
+const app=await startReview(), bytes=Buffer.alloc(1024,32);bytes.write('%PDF-1.7');
+const headers={Cookie:app.cookie,Origin:app.origin};let browser,passes=0;
+const pass=label=>{console.log('PASS '+label);passes++;};
+const api=async(path,options={})=>fetch(app.origin+path,{...options,headers:{...headers,...options.headers}});
+try{
+ assert.equal((await fetch(app.origin+'/api/intents')).status,401);pass('unauthenticated HTTP rejected');
+ assert.equal((await api('/api/intents',{method:'POST',headers:{Origin:'https://example.invalid'}})).status,403);pass('cross-origin mutation rejected');
+ browser=await chromium.launch({headless:true});
+ const c=await browser.newContext({viewport:{width:390,height:844}});await c.addCookies([{name:'cga_review',value:app.cookie.split('=')[1],url:app.origin,httpOnly:true,sameSite:'Strict'}]);const page=await c.newPage();
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));const response=await page.goto(app.origin);assert(!response.headers()['content-security-policy'].includes('unsafe-eval'));pass('strict CSP remains enabled');
+ await page.locator('#ruc').fill('QA-B');await page.locator('#company').fill('Empresa B');await page.locator('#role').fill('QA UI');await page.locator('#pdf').setInputFiles({name:'integration.pdf',mimeType:'application/pdf',buffer:bytes});await page.getByRole('button',{name:'Preparar carga'}).click();
+ await page.locator('#result[data-state="reserved"]').waitFor({state:'visible'});const id=await page.locator('#intent').inputValue();assert(id);pass('browser reserves durable upload');
+ await page.reload();await page.locator('#intent option[value="'+id+'"]').waitFor({state:'attached'});await page.locator('#intent').selectOption(id);await page.locator('#status').click();await page.locator('#result[data-state="object_missing"]').waitFor({state:'visible'});pass('reload resumes intent from database');
+ const wrong=Buffer.from(bytes);wrong[99]=65;await page.locator('#resume').setInputFiles({name:'integration.pdf',mimeType:'application/pdf',buffer:wrong});await page.locator('#upload').click();await page.locator('#result[data-state="content_mismatch"]').waitFor({state:'visible'});pass('server rejects changed bytes');
+ await page.locator('#resume').setInputFiles({name:'integration.pdf',mimeType:'application/pdf',buffer:bytes});await page.locator('#upload').click();await page.locator('#result[data-state="registered"]').waitFor({state:'visible'});pass('manual resume writes real fixture bytes and registers PostgreSQL');
+ await page.locator('#recover').click();await page.locator('#result[data-state="registered"]').waitFor({state:'visible'});assert.equal((await (await api('/api/intents/'+id)).json()).status,'registered');pass('registered retry reconciles without duplicate');
+ const second=randomUUID();const payload={id:second,ruc:'QA-B',company_name:'Empresa B',role_name:'QA interruption',original_filename:'interrupted.pdf',make_main:false,byte_size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+ assert.equal((await (await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json()).status,'reserved');
+ // Simulate crash after atomic filesystem publish but before metadata mirror.
+ await writeFile(join(app.dir,second+'.pdf'),bytes,{flag:'wx',mode:0o600});
+ assert.equal((await (await api('/api/intents/'+second)).json()).status,'bytes_pending_metadata');
+ assert.equal((await (await api('/api/intents/'+second+'/recover',{method:'POST'})).json()).status,'registered');pass('recovers bytes written before metadata');
+ assert.equal((await api('/api/intents/'+second+'/upload',{method:'PUT',headers:{'Content-Type':'application/pdf'},body:bytes})).status,409);pass('no overwrite of registered file');
+ const third=randomUUID(), lead='00000000-0000-4000-8000-000000000022';
+ const cross={...payload,id:randomUUID(),ruc:'QA-A',lead_id:lead};
+ assert.equal((await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cross)})).status,503);pass('cross-company upload reservation blocked');
+ await page.locator('#source').selectOption('lead');await page.locator('#ruc').fill('QA-B');await page.locator('#company').fill('Empresa B');await page.locator('#role').fill('QA CRM');await page.locator('#pdf').setInputFiles({name:'crm.pdf',mimeType:'application/pdf',buffer:bytes});await page.getByRole('button',{name:'Preparar carga'}).click();await page.locator('#result[data-state="reserved"]').waitFor({state:'visible'});const linked=await page.locator('#intent').inputValue();assert.notEqual(linked,id);
+ await page.locator('#resume').setInputFiles({name:'crm.pdf',mimeType:'application/pdf',buffer:bytes});await page.locator('#upload').click();await page.locator('#result[data-state="registered"]').waitFor({state:'visible'});
+ const query=spawnSync('psql',['-X','-At','-v','ON_ERROR_STOP=1','-c',"SELECT cv_document_id FROM public.portfolio_cv_leads WHERE id='00000000-0000-4000-8000-000000000022'"],{encoding:'utf8'});assert.equal(query.status,0);assert.equal(query.stdout.trim(),linked);pass('review CRM route registers and links in one transaction');
+ const reserve=await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,id:third})});assert.equal((await reserve.json()).status,'reserved');
+ assert.equal((await api('/api/intents/'+third+'/upload',{method:'PUT',headers:{'Content-Type':'application/pdf'},body:Buffer.alloc(1025)})).status,413);pass('server enforces reserved byte limit');
+ const fourth=randomUUID(),expiry='2099-01-01T10:00:00Z';
+ const compatible={...payload,id:fourth,role_name:'QA compatibility',make_main:'if_missing',lead_id:lead,expected_document_id:linked,application_status:'postulado',expires_at:expiry};
+ assert.equal((await (await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(compatible)})).json()).status,'reserved');
+ assert.equal((await (await api('/api/intents/'+fourth+'/upload',{method:'PUT',headers:{'Content-Type':'application/pdf'},body:bytes})).json()).status,'registered');
+ const row=spawnSync('psql',['-X','-At','-v','ON_ERROR_STOP=1','-c',"SELECT d.application_status, d.expires_at='2099-01-01T10:00:00Z'::timestamptz, d.is_main, l.cv_document_id=d.id FROM public.portfolio_cv_documents d JOIN public.portfolio_cv_leads l ON l.ruc=d.ruc WHERE d.id='"+fourth+"' AND l.id='"+lead+"'"],{encoding:'utf8'});assert.equal(row.status,0);assert.equal(row.stdout.trim(),'postulado|t|f|t');pass('R6 wire preserves fields and replaces expected association without displacing main');
+ const stale={...compatible,id:randomUUID()};
+ assert.equal((await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(stale)})).status,503);pass('stale association rejected by server');
+ assert.deepEqual(errors,[]);pass('browser has no JS errors');
+ console.log(JSON.stringify({passes,failures:0,scope:'loopback browser, real PostgreSQL fixture, private filesystem, synthetic session'}));
+}finally{await browser?.close();await app.close();}
