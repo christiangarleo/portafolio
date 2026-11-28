@@ -76,3 +76,5 @@ body:has(.cgaSignatureDialog[open]){overflow:hidden}
 .cgaMailPro .cgaMailPopup{position:fixed;inset:auto;margin:0;overscroll-behavior:contain}
 .cgaMailPro .cgaMailPopup[popover]::backdrop{background:transparent;pointer-events:none}
 .cgaMailPro .cgaMailPalettes{max-width:100%;overflow:auto}
+
+.cgaMailVisual img,.cgaMailSignaturePreview img,.cgaMailPopup img{max-width:100%;height:auto;display:inline-block;vertical-align:middle}.cgaMailPopup small{display:block;flex-basis:100%}.cgaSignatureDialog .cgaMailPro .cgaMailToolbar select{width:auto;max-width:100%}

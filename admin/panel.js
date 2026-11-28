@@ -1,8 +1,8 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=4";
-import { createSignatureStore } from "./mail-signatures.js?v=1";
-import { createSignatureManager } from "./mail-signatures-ui.js?v=5";
-import { sentText } from "./mail-format.js?v=2";
+import { attachMailFormat } from "./mail-format-ui.js?v=5";
+import { createSignatureStore } from "./mail-signatures.js?v=2";
+import { createSignatureManager } from "./mail-signatures-ui.js?v=6";
+import { sentText } from "./mail-format.js?v=3";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=22-crm-multiaccounts";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const el=id=>document.getElementById(id);
@@ -50,8 +50,8 @@ if (hashParams.get("error_code")) {
   window.history.replaceState({}, "", window.location.pathname + window.location.search);
 }
 let currentUser=null, isAdmin=false, documents=[];
-const signatureStore=createSignatureStore({auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
-const signatureManager=createSignatureManager({root:el("mailSignatureSettings"),store:signatureStore,accounts:CRM_SENDERS,confirm:message=>window.CGADialog.confirm(message,{danger:true})});
+const signatureStore=createSignatureStore({richVersion:2,auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
+const signatureManager=createSignatureManager({richVersion:2,root:el("mailSignatureSettings"),store:signatureStore,accounts:CRM_SENDERS,confirm:message=>window.CGADialog.confirm(message,{danger:true})});
 function show(screen){
   el("loginPanel").hidden=screen!=="login";
   el("pendingPanel").hidden=screen!=="pending";
