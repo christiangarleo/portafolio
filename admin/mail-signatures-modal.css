@@ -86,3 +86,31 @@ body:has(.cgaSignatureDialog[open]){overflow:hidden}
 .cgaMailPro .cgaMailLinkPopup .cgaMailLinkRow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;width:100%}
 .cgaMailPro .cgaMailLinkPopup label{grid-column:1/-1;display:grid;gap:4px;font-size:13px}
 .cgaMailPro .cgaMailLinkPopup input{width:100%;box-sizing:border-box;min-width:0}
+
+#mailSettingsToggle{display:inline-grid;place-items:center;width:40px;height:40px;padding:8px;background:transparent;color:inherit;border:1px solid transparent}
+#mailSettingsToggle[hidden],#mailSettingsPanel[hidden]{display:none!important}
+#mailSettingsToggle svg{width:22px;height:22px}
+#mailSettingsPanel{position:fixed;top:76px;right:12px;width:min(340px,calc(100vw - 24px));z-index:80;background:var(--cga-surface,#fff);color:var(--cga-text,#202124);border:1px solid var(--cga-border,#aaa);border-radius:14px;box-shadow:0 8px 30px #0003;padding:14px;box-sizing:border-box}
+#mailSettingsPanel .cgaComposerHeader{margin:-14px -14px 12px}
+#mailComposerHost .cgaFloatingComposer{position:fixed;inset:auto 16px 12px auto;z-index:70;width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - 90px);display:flex;flex-direction:column;gap:0;padding:0;margin:0;box-sizing:border-box;background:var(--cga-surface,#fff);color:var(--cga-text,#202124);border:1px solid var(--cga-border,#aaa);border-radius:14px;box-shadow:0 10px 40px #0004;overflow:hidden}
+.cgaComposerHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;background:var(--cga-surface-2,#eef0f4);flex:none}
+.cgaComposerHeader h3{margin:0;font-size:14px;line-height:1.3}
+.cgaComposerTools{display:flex;align-items:center;gap:3px}
+#mailComposerHost .cgaComposerTools button,#mailSettingsClose{width:36px;min-height:36px;padding:4px;line-height:1;font-size:20px;background:transparent;color:inherit;border:0}
+.cgaComposerBody{overflow:auto;min-height:0;padding:0 14px}
+#mailComposerHost .crmField{display:flex;align-items:center;gap:10px;margin:0;border-bottom:1px solid var(--cga-border,#ddd);padding:4px 0}
+#mailComposerHost .crmField label{font-size:13px;min-width:48px;margin:0}
+#mailComposerHost .crmField :is(input,select){flex:1 1 0;min-width:0;width:auto;min-height:36px;border:0;background:transparent;box-shadow:none;margin:0}
+#mailComposerHost .cgaMailFormat legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#mailComposerHost .cgaMailVisual{border:0;min-height:230px;padding:10px 4px}
+.cgaComposerFooter{display:flex;align-items:center;gap:12px;padding:10px 14px;flex-wrap:wrap;flex:none;border-top:1px solid var(--cga-border,#ddd)}
+#mailComposerHost .cgaComposerSend{width:auto;min-width:100px;min-height:42px;padding:9px 22px;border-radius:24px;background:var(--cga-focus,#806600);color:white}
+#mailComposerHost .cgaComposerDiscard{width:40px;min-height:40px;margin-left:auto}
+.cgaComposerFooter [role=status]{flex:1 0 100%;font-size:12px;margin:0;overflow-wrap:anywhere}
+.cgaComposerFooter [role=status]:empty{display:none}
+#mailComposerHost .cgaFloatingComposer[data-minimized=true]{width:min(340px,calc(100vw - 24px))}
+#mailComposerHost .cgaFloatingComposer[data-minimized=true] :is(.cgaComposerBody,.cgaComposerFooter){display:none}
+#mailComposerHost .cgaFloatingComposer[data-maximized=true][data-minimized=false]{inset:12px;max-height:none;width:auto}
+#mailComposerHost .cgaFloatingComposer[data-maximized=true] .cgaComposerBody{flex:1}
+#mailComposerHost .cgaFloatingComposer[data-maximized=true] .cgaMailVisual{min-height:50dvh}
+@media(max-width:650px){#mailComposerHost .cgaFloatingComposer{inset:auto 6px 6px 6px;width:auto;max-height:calc(100dvh - 70px)}#mailComposerHost .cgaFloatingComposer[data-minimized=true]{left:auto}#mailSettingsPanel{top:60px}}

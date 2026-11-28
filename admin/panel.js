@@ -1,7 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=5";
+import { attachMailFormat } from "./mail-format-ui.js?v=6";
 import { createSignatureStore } from "./mail-signatures.js?v=2";
-import { createSignatureManager } from "./mail-signatures-ui.js?v=6";
+import { createSignatureManager } from "./mail-signatures-ui.js?v=7";
 import { sentText } from "./mail-format.js?v=3";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=22-crm-multiaccounts";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
@@ -52,7 +52,10 @@ if (hashParams.get("error_code")) {
 let currentUser=null, isAdmin=false, documents=[];
 const signatureStore=createSignatureStore({richVersion:2,auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
 const signatureManager=createSignatureManager({richVersion:2,root:el("mailSignatureSettings"),store:signatureStore,accounts:CRM_SENDERS,confirm:message=>window.CGADialog.confirm(message,{danger:true})});
+const settingsToggle=el("mailSettingsToggle"),settingsPanel=el("mailSettingsPanel");function closeMailSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute("aria-expanded","false");}settingsToggle.onclick=()=>{if(!isAdmin)return;settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute("aria-expanded",String(!settingsPanel.hidden));};el("mailSettingsClose").onclick=()=>{closeMailSettings();settingsToggle.focus();};document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!settingsPanel.hidden&&!el("cgaSignatureDialog").open){closeMailSettings();settingsToggle.focus();}});
 function show(screen){
+  el("mailSettingsToggle").hidden=screen!=="app";
+  if(screen!=="app"){el("mailSettingsPanel").hidden=true;el("mailSettingsToggle").setAttribute("aria-expanded","false");el("mailComposerHost").replaceChildren();}
   el("loginPanel").hidden=screen!=="login";
   el("pendingPanel").hidden=screen!=="pending";
   el("app").hidden=screen!=="app";
@@ -515,21 +518,22 @@ async function loadMailbox(){
 }
 
 function openMailboxComposer(root,message=null){
+ root=el("mailComposerHost");
  if(!isAdmin)return;
- if(root.querySelector(".crmGeneralComposer")){root.querySelector(".crmGeneralComposer select:not(:disabled), .crmGeneralComposer input:not(:disabled)")?.focus();notice("Terminá o cancelá el correo que estás redactando.",true);return;}
- const form=node("form",undefined,"crmReplyEditor crmGeneralComposer"),heading=node("h3",message?"Responder":"Nuevo correo");
+ if(root.querySelector(".crmGeneralComposer")){const existing=root.querySelector(".crmGeneralComposer");existing.dataset.minimized="false";existing.querySelector(".cgaComposerMin").setAttribute("aria-expanded","true");existing.querySelector("input:not(:disabled),select:not(:disabled)")?.focus();return;}
+ const form=node("form",undefined,"crmReplyEditor crmGeneralComposer cgaFloatingComposer"),heading=node("h3",message?"Responder":"Nuevo correo");form.dataset.minimized="false";form.dataset.maximized="false";const header=node("div",undefined,"cgaComposerHeader");const tools=node("div",undefined,"cgaComposerTools");function tool(label,icon,cls){const b=node("button",icon,cls);b.type="button";b.title=label;b.setAttribute("aria-label",label);return b;}const min=tool("Minimizar o restaurar","−","cgaComposerMin"),max=tool("Maximizar o restaurar","⤢","cgaComposerMax"),close=tool("Cerrar compositor","×","cgaComposerClose");min.setAttribute("aria-expanded","true");max.setAttribute("aria-pressed","false");tools.append(min,max,close);header.append(heading,tools);min.onclick=()=>{const v=form.dataset.minimized!=="true";form.dataset.minimized=String(v);min.setAttribute("aria-expanded",String(!v));};max.onclick=()=>{const v=form.dataset.maximized!=="true";form.dataset.maximized=String(v);form.dataset.minimized="false";min.setAttribute("aria-expanded","true");max.setAttribute("aria-pressed",String(v));};
  const {select:sender,locked}=crmSenderChoice(node,message);
  const to=node("input"),subject=node("input"),body=node("textarea");
  to.type="email";to.required=true;to.maxLength=254;to.value=message?.sender||"";to.readOnly=Boolean(message);
  subject.required=true;subject.maxLength=180;subject.value=message?(/^re:/i.test(message.subject)?message.subject:"Re: "+message.subject).slice(0,180):"";
  body.required=true;body.maxLength=5000;body.rows=8;
  function field(label,control){const wrap=node("div",undefined,"crmField"),lab=node("label",label);control.id="mail-"+crypto.randomUUID();lab.htmlFor=control.id;wrap.append(lab,control);return wrap;}
- const submit=node("button","Enviar desde CRM");submit.type="submit";
- const cancel=node("button","Cancelar");cancel.type="button";cancel.onclick=()=>form.remove();
+ const submit=node("button","Enviar","cgaComposerSend");submit.type="submit";
+ const cancel=tool("Descartar correo","×","cgaComposerDiscard");cancel.onclick=async()=>{if(attemptId){status.textContent="Consultá Enviados antes de descartar un intento no confirmado.";return;}if(await window.CGADialog.confirm("¿Descartar este correo? No hay borradores persistentes todavía.",{danger:true}))form.remove();};close.onclick=()=>{form.dataset.minimized="true";min.setAttribute("aria-expanded","false");};
  const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"");status.setAttribute("role","status");
  const format=attachMailFormat(body,{richVersion:2,signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
- form.append(heading,field("De",sender),field("Para",to),field("Asunto",subject),format.element,body,submit,cancel,status);
- let attemptId=null;
+ const composerBody=node("div",undefined,"cgaComposerBody"),footer=node("div",undefined,"cgaComposerFooter");composerBody.append(field("De",sender),field("Para",to),field("Asunto",subject),format.element,body);footer.append(submit,cancel,status);form.append(header,composerBody,footer);
+ let attemptId=null;const composeActor=currentUser?.id;
  form.addEventListener("submit",async e=>{
   e.preventDefault();if(submit.disabled||!isAdmin||!CRM_SENDERS.includes(sender.value))return;submit.disabled=true;
   let mailPayload;try{mailPayload=format.payload();}catch(error){status.textContent=error.message||"Revisá el mensaje y su límite de 5000 caracteres.";submit.disabled=false;return;}
@@ -539,8 +543,8 @@ function openMailboxComposer(root,message=null){
    attemptId=attemptId||crypto.randomUUID();cancel.disabled=true;to.disabled=true;subject.disabled=true;body.disabled=true;
    status.textContent="Enviando…";
    const {data,error}=await sb.functions.invoke("portfolio-crm-mail",{body:{id:attemptId,context:"general",recipient:to.value,subject:subject.value,...mailPayload,sender:from,in_reply_to:message?.id||null}});
-   if(error)throw error;
-   if(data?.status==="accepted"){notice("Correo aceptado por Resend.",false,{success:true});mailboxMode="sent";mailboxAccount=from;mailboxPage=0;await loadMailbox();return;}
+   if(!isAdmin||currentUser?.id!==composeActor||!form.isConnected)return;if(error)throw error;
+   if(data?.status==="accepted"){form.remove();notice("Correo aceptado por Resend.",false,{success:true});mailboxMode="sent";mailboxAccount=from;mailboxPage=0;await loadMailbox();return;}
    const labels={invalid_sender:"Seleccioná una cuenta autorizada. Actualizá el CRM si es necesario.",sender_mismatch:"La cuenta no coincide con el correo original.",conflict:"El intento no coincide con el envío registrado.",contact_blocked:"Contacto no autorizado.",decision_changed:"Revisá la decisión de la solicitud.",limit:"Límite de 10 intentos de CRM por 24 horas.",duplicate:"Ya se envió un mensaje idéntico recientemente.",uncertain_previous:"Existe un envío sin confirmar. Consultá Enviados.",failed:"El proveedor rechazó el envío.",invalid_reply:"El destinatario no coincide con el mensaje.",sender_not_configured:"Remitente no habilitado."};
    status.textContent=labels[data?.status]||"Resultado no confirmado. Consultá Enviados antes de repetir.";
    if(["contact_blocked","decision_changed","limit","duplicate","failed","invalid_reply","sender_not_configured","invalid_sender","sender_mismatch"].includes(data?.status)){attemptId=null;sender.disabled=locked;to.disabled=false;subject.disabled=false;body.disabled=false;format.lock(false);}
