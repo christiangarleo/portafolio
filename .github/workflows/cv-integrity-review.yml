@@ -42,6 +42,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/cv-integrity.test.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/cv-recovery.review.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/cv-recovery.test.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/cv-form-contract.test.sql
       - name: Concurrent promotion check
         shell: bash
         run: |

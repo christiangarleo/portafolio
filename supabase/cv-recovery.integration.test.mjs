@@ -36,6 +36,13 @@ try{
  const query=spawnSync('psql',['-X','-At','-v','ON_ERROR_STOP=1','-c',"SELECT cv_document_id FROM public.portfolio_cv_leads WHERE id='00000000-0000-4000-8000-000000000022'"],{encoding:'utf8'});assert.equal(query.status,0);assert.equal(query.stdout.trim(),linked);pass('review CRM route registers and links in one transaction');
  const reserve=await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,id:third})});assert.equal((await reserve.json()).status,'reserved');
  assert.equal((await api('/api/intents/'+third+'/upload',{method:'PUT',headers:{'Content-Type':'application/pdf'},body:Buffer.alloc(1025)})).status,413);pass('server enforces reserved byte limit');
+ const fourth=randomUUID(),expiry='2099-01-01T10:00:00Z';
+ const compatible={...payload,id:fourth,role_name:'QA compatibility',make_main:'if_missing',lead_id:lead,expected_document_id:linked,application_status:'postulado',expires_at:expiry};
+ assert.equal((await (await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(compatible)})).json()).status,'reserved');
+ assert.equal((await (await api('/api/intents/'+fourth+'/upload',{method:'PUT',headers:{'Content-Type':'application/pdf'},body:bytes})).json()).status,'registered');
+ const row=spawnSync('psql',['-X','-At','-v','ON_ERROR_STOP=1','-c',"SELECT d.application_status, d.expires_at='2099-01-01T10:00:00Z'::timestamptz, d.is_main, l.cv_document_id=d.id FROM public.portfolio_cv_documents d JOIN public.portfolio_cv_leads l ON l.ruc=d.ruc WHERE d.id='"+fourth+"' AND l.id='"+lead+"'"],{encoding:'utf8'});assert.equal(row.status,0);assert.equal(row.stdout.trim(),'postulado|t|f|t');pass('R6 wire preserves fields and replaces expected association without displacing main');
+ const stale={...compatible,id:randomUUID()};
+ assert.equal((await api('/api/intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(stale)})).status,503);pass('stale association rejected by server');
  assert.deepEqual(errors,[]);pass('browser has no JS errors');
  console.log(JSON.stringify({passes,failures:0,scope:'loopback browser, real PostgreSQL fixture, private filesystem, synthetic session'}));
 }finally{await browser?.close();await app.close();}
