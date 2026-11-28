@@ -83,7 +83,7 @@ export function validateRichV2(doc){
  keysOnly(doc,["v","b"]);assertV2(doc.v===2&&Array.isArray(doc.b)&&doc.b.length>=1&&doc.b.length<=180);
  let runs=0,total=0,visible=false,images=0;
  const b=doc.b.map(block=>{
-  if(block?.k==="asset"){keysOnly(block,["k","x","w","a"]);assertV2(typeof block.x==="string"&&FILE_UUID.test(block.x)&&Number.isInteger(block.w)&&block.w>=24&&block.w<=800&&++images<=4);const result={k:"asset",x:block.x,w:block.w};if(own(block,"a")){assertV2(["left","center","right"].includes(block.a));if(block.a!=="left")result.a=block.a;}return result;}
+  if(block?.k==="asset"){keysOnly(block,["k","x","w","a"]);assertV2(typeof block.x==="string"&&FILE_UUID.test(block.x)&&Number.isInteger(block.w)&&block.w>=24&&block.w<=800&&++images<=4);visible=true;const result={k:"asset",x:block.x,w:block.w};if(own(block,"a")){assertV2(["left","center","right"].includes(block.a));if(block.a!=="left")result.a=block.a;}return result;}
   if(block?.k==="img"){keysOnly(block,["k","x","a"]);assertV2(typeof block.x==="string"&&own(MAIL_ASSETS,block.x)&&++images<=4);const result={k:"img",x:block.x};if(own(block,"a")){assertV2(["left","center","right"].includes(block.a));if(block.a!=="left")result.a=block.a;}return result;}
   keysOnly(block,["k","a","i","r"]);assertV2(["p","ul","ol","q"].includes(block.k)&&Array.isArray(block.r));
   const result={k:block.k};
@@ -152,7 +152,7 @@ export const FILE_BUCKET="cga-mail-files";
 export const FILE_MAX=5*1024*1024,FILE_TOTAL=10*1024*1024,FILE_COUNT=8;
 export const IMAGE_TYPES=Object.freeze(["image/png","image/jpeg","image/webp","image/gif"]);
 export const FILE_TYPES=Object.freeze({pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",txt:"text/plain",zip:"application/zip",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
-export function fileName(name){if(typeof name!=="string"||name.length<1||name.length>120||name!==name.trim()||/[\x00-\x1f\x7f-\x9f/\\<>:"|?*\u202a-\u202e\u2066-\u2069]/.test(name)||name.startsWith("."))throw Error("Nombre de archivo inválido.");const ext=name.split(".").at(-1).toLowerCase();if(!own(FILE_TYPES,ext))throw Error("Tipo de archivo no admitido.");return {name,mime:FILE_TYPES[ext]};}
+export function fileName(name){if(typeof name!=="string"||name.length<1||name.length>120||name!==name.trim()||/[\x00-\x1f\x7f-\x9f/\\<>:"|?*\u202a-\u202e\u2066-\u2069]/.test(name)||name.startsWith("."))throw Error("Nombre de archivo inválido.");if(!name.includes("."))throw Error("El archivo necesita una extensión válida.");const ext=name.split(".").at(-1).toLowerCase();if(!own(FILE_TYPES,ext))throw Error("Tipo de archivo no admitido.");return {name,mime:FILE_TYPES[ext]};}
 export function validateFileDescriptor(x){
  keysOnly(x,["id","name","mime","size","sha","d"]);const checked=fileName(x.name);
  if(typeof x.id!=="string"||!FILE_UUID.test(x.id)||checked.mime!==x.mime||!Number.isInteger(x.size)||x.size<1||x.size>FILE_MAX||typeof x.sha!=="string"||!/^[a-f0-9]{64}$/.test(x.sha)||!["a","i"].includes(x.d)||x.d==="i"&&!IMAGE_TYPES.includes(x.mime))throw Error("Archivo inválido.");
@@ -170,8 +170,8 @@ export function inlineFileIds(body,format){
 }
 export function packFiles(body,format,files){
  if(typeof body!=="string"||body.startsWith(FILES_PREFIX)||![null,undefined,"cga-rich-v1","cga-rich-v2"].includes(format))throw Error("invalid_file_envelope");
- if(format==="cga-rich-v2")parseRichV2(body);else decodeOutgoing(body,format??undefined);
- const a=validateFileManifest(files),ids=inlineFileIds(body,format),inline=a.filter(x=>x.d==="i").map(x=>x.id).sort();
+ const a=validateFileManifest(files);if(format==="cga-rich-v2")parseRichV2(body);else if(body!=="")decodeOutgoing(body,format??undefined);else if(format!=null||!a.some(x=>x.d==="a"))throw Error("invalid_file_envelope");
+ const ids=inlineFileIds(body,format),inline=a.filter(x=>x.d==="i").map(x=>x.id).sort();
  if(JSON.stringify(ids)!==JSON.stringify(inline))throw Error("La selección de imágenes no coincide con el mensaje.");
  const result=FILES_PREFIX+JSON.stringify({b:body,f:format??null,a});
  if(result.length>MAIL_MAX_BODY)throw Error("El mensaje y su manifiesto superan los 5000 caracteres.");
@@ -183,9 +183,9 @@ export function parseFiles(body){
  if(packFiles(doc.b,doc.f,doc.a)!==body)throw Error("invalid_file_envelope");return doc;
 }
 function renderFileEnvelope(doc){
- const out=doc.f==="cga-rich-v2"?renderRichV2(parseRichV2(doc.b)):decodeOutgoing(doc.b,doc.f??undefined);
+ const out=doc.b===""?{text:""}:doc.f==="cga-rich-v2"?renderRichV2(parseRichV2(doc.b)):decodeOutgoing(doc.b,doc.f??undefined);
  const names=doc.a.filter(x=>x.d==="a").map(x=>x.name);
- return {...out,text:out.text+(names.length?"\n\nArchivos adjuntos: "+names.join(", "):"")};
+ return {...out,text:out.text+(names.length?(out.text?"\n\n":"")+"Archivos adjuntos: "+names.join(", "):"")};
 }
 export async function fileDigest(bytes){const digest=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");}
 export function checkFileBytes(bytes,mime){
@@ -212,4 +212,19 @@ export async function verifyFileBytes(bytes,descriptor){
 }
 export function base64File(bytes){
  let result="";const chunk=24576;for(let i=0;i<bytes.length;i+=chunk)result+=btoa(String.fromCharCode(...bytes.subarray(i,i+chunk)));return result;
+}
+
+// Adapters must look up metadata by BOTH actor and file id, and download
+// only the actor-derived immutable path. All bytes checked before reservation.
+export async function prepareFileAttachments(body,actor,adapters){
+ if(typeof actor!=="string"||!FILE_UUID.test(actor))throw Error("invalid_file_actor");
+ const packed=parseFiles(body),result=[];
+ for(const f of packed.a){
+  const meta=await adapters.metadata(actor,f.id);
+  if(!meta||["id","name","mime","size","sha"].some(k=>meta[k]!==f[k]))throw Error("invalid_file_metadata");
+  const bytes=await adapters.download(actor+"/"+f.id,f.size);
+  await verifyFileBytes(bytes,f);
+  result.push({filename:f.name,content:base64File(bytes),content_type:f.mime,...(f.d==="i"?{content_id:"cga-"+f.id}:{})});
+ }
+ return result;
 }

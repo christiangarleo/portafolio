@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 const source=await readFile(new URL("../admin/mail-format.js",import.meta.url),"utf8");
 const server=await readFile(new URL("../supabase/functions/portfolio-crm-mail/mail-format.js",import.meta.url),"utf8");
 assert.equal(source,server);
-const {renderMail,outgoingBody,decodeOutgoing,sentText,PREFIX,PREFIX_V2,MAIL_FONTS,MAIL_SIZES,validateRichV2,outgoingRichV2,renderRichV2,FILES_PREFIX,FILE_MAX,validateFileManifest,packFiles,parseFiles,checkFileBytes,fileDigest,verifyFileBytes,base64File}=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
+const {renderMail,outgoingBody,decodeOutgoing,sentText,PREFIX,PREFIX_V2,MAIL_FONTS,MAIL_SIZES,validateRichV2,outgoingRichV2,renderRichV2,FILES_PREFIX,FILE_MAX,validateFileManifest,packFiles,parseFiles,checkFileBytes,fileDigest,verifyFileBytes,base64File,prepareFileAttachments}=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
 let count=0;function check(name,fn){fn();console.log("PASS "+name);count++;}
 check("plain unchanged",()=>assert.deepEqual(decodeOutgoing("Hola",undefined),{text:"Hola"}));
 check("rich body bound to reservation",()=>{const body=outgoingBody("**Hola**",true);assert.equal(body,PREFIX+"**Hola**");assert.equal(decodeOutgoing(body,"cga-rich-v1").text,"Hola");});
@@ -45,4 +45,10 @@ check("files reject unsafe names MIME size duplicate and invalid SHA",()=>{for(c
 check("files manifest alters stored reservation body",()=>{assert.notEqual(packFiles("Hola",null,[pdf]),packFiles("Hola",null,[{...pdf,sha:"b".repeat(64)}]));});
 check("files byte signature and base64",()=>{assert(checkFileBytes(new TextEncoder().encode("%PDF-"),"application/pdf"));assert.throws(()=>checkFileBytes(new TextEncoder().encode("<svg>"),"image/png"));assert.equal(base64File(new Uint8Array([0,1,2,3])),"AAECAw==");});
 const bytes=new TextEncoder().encode("%PDF-");const hash=await fileDigest(bytes);assert(await verifyFileBytes(bytes,{...pdf,sha:hash}));await assert.rejects(verifyFileBytes(bytes,pdf));count++;console.log("PASS files SHA-256 verification");
+check("files attachment-only message and inline-only image",()=>{assert.equal(decodeOutgoing(packFiles("",null,[pdf]),"cga-files-v1").text,"Archivos adjuntos: test.pdf");const b=outgoingRichV2({v:2,b:[{k:"asset",x:fid,w:240}]});const image={...pdf,name:"logo.png",mime:"image/png",d:"i"};assert(decodeOutgoing(packFiles(b,"cga-rich-v2",[image]),"cga-files-v1").html.includes("cid:cga-"+fid));});
+const owner="87654321-4321-4123-8123-abcdefabcdef",verified={...pdf,sha:hash},packed=packFiles("Hola",null,[verified]);
+const requests=[];const adapters={metadata:async(actor,id)=>{requests.push([actor,id]);return actor===owner&&id===fid?verified:null;},download:async(path,size)=>{requests.push([path,size]);return bytes;}};
+const prepared=await prepareFileAttachments(packed,owner,adapters);assert.equal(prepared[0].content,base64File(bytes));assert.equal(prepared[0].filename,"test.pdf");assert.deepEqual(requests,[[owner,fid],[owner+"/"+fid,5]]);
+await assert.rejects(prepareFileAttachments(packed,fid,adapters),/metadata/);await assert.rejects(prepareFileAttachments(packed,owner,{...adapters,download:async()=>new TextEncoder().encode("%PDF-x")}));
+count++;console.log("PASS files provider adapter owner binding, hash and immutable path");
 console.log(JSON.stringify({passes:count,failures:0}));
