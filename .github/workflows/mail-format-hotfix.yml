@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   format:
-    if: github.head_ref == 'cga/mail-format-hotfix' || github.head_ref == 'cga/mail-signature-modal'
+    if: github.head_ref == 'cga/mail-format-hotfix' || github.head_ref == 'cga/mail-signature-modal' || github.head_ref == 'cga/mail-visual-editor'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
