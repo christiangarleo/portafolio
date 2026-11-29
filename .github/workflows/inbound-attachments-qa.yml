@@ -1,7 +1,7 @@
 name: CGA inbound attachment RLS QA
 on:
   push:
-    branches: ['cga/mail-inbound-attachments-qa']
+    branches: ['cga/mail-inbound-attachments-qa', 'cga/mail-inbound-general']
     paths: ['supabase/crm-inbound-attachments.*.sql', '.github/workflows/inbound-attachments-qa.yml', 'admin/**', 'supabase/functions/portfolio-crm-inbound/**']
 permissions:
   contents: read
