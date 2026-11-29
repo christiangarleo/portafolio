@@ -1,0 +1,30 @@
+name: CGA Mail ClamAV runner QA
+on:
+  push:
+    branches: ['cga/clamav-runner-qa']
+    paths: ['.github/workflows/clamav-runner-qa.yml', 'tools/mail-security/**']
+permissions:
+  contents: read
+jobs:
+  scanner-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Runner resources
+        run: |
+          free -m
+          nproc
+      - name: Install ClamAV and refresh signatures
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam.service || true
+          sudo freshclam --stdout
+          clamscan --version
+      - name: Existing scanner unit tests
+        run: python3 -m unittest discover -s tools/mail-security -p 'test_*.py'
+      - name: Real scanner self-test and resource measurement
+        run: /usr/bin/time -v python3 tools/mail-security/mail_scan_worker.py --self-test
