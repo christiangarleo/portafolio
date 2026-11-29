@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {importInboundAttachments} from "./attachments.js";
+const messageId="12345678-1234-4123-8123-123456789abc",ownerId="87654321-4321-4123-8123-abcdefabcdef";
+const bytes=new TextEncoder().encode("%PDF-qa");
+const a={id:"att-1",filename:"fixture.pdf",size:bytes.length,content_type:"application/pdf",download_url:"https://example.invalid/unused",expires_at:"2099-01-01T00:00:00Z"};
+const links=new Map(),rows=new Map();let calls=0,fail=false;
+const args={messageId,ownerId,expectedCount:1,list:async()=>[a],download:async()=>{calls++;return bytes},findLink:async(m,i)=>links.get(i)||null,persist:async({attachmentId,row,bytes:data})=>{assert.equal(row.user_id,ownerId);assert.equal(row.reusable,false);assert.equal(row.scan_status,undefined);assert.deepEqual(data,bytes);rows.set(row.id,row);if(fail)throw Error("retry");links.set(attachmentId,row.id);}};
+fail=true;await assert.rejects(importInboundAttachments(args),/retry/);assert.equal(rows.size,1);
+fail=false;assert.deepEqual(await importInboundAttachments(args),{imported:1,existing:0,rejected:0});assert.equal(rows.size,1);
+assert.deepEqual(await importInboundAttachments(args),{imported:0,existing:1,rejected:0});assert.equal(calls,2);
+assert.deepEqual(await importInboundAttachments({...args,list:async()=>[{...a,id:"exe",filename:"bad.exe"}]}),{imported:0,existing:0,rejected:1});
+assert.deepEqual(await importInboundAttachments({...args,list:async()=>[{...a,id:"big",size:6*1024*1024}]}),{imported:0,existing:0,rejected:1});
+assert.deepEqual(await importInboundAttachments({...args,list:async()=>[{...a,id:"bad"}],download:async()=>new Uint8Array(bytes.length)}),{imported:0,existing:0,rejected:1});
+await assert.rejects(importInboundAttachments({...args,expectedCount:2,list:async()=>[a,a]}),/invalid_attachment_list/);
+await assert.rejects(importInboundAttachments({...args,list:async()=>[{...a,id:"size"}],download:async()=>new Uint8Array(1)}),/attachment_size_mismatch/);
+assert.deepEqual(await importInboundAttachments({...args,expectedCount:0,list:async()=>{throw Error("unexpected call")}}),{imported:0,existing:0,rejected:0});
+console.log("PASS inbound import: retry, idempotency, limits, invalid content and no clean bypass");
