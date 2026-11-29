@@ -2,7 +2,7 @@ name: CGA inbound attachment RLS QA
 on:
   push:
     branches: ['cga/mail-inbound-attachments-qa']
-    paths: ['supabase/crm-inbound-attachments.*.sql', '.github/workflows/inbound-attachments-qa.yml', 'admin/**']
+    paths: ['supabase/crm-inbound-attachments.*.sql', '.github/workflows/inbound-attachments-qa.yml', 'admin/**', 'supabase/functions/portfolio-crm-inbound/**']
 permissions:
   contents: read
 jobs:
@@ -39,3 +39,5 @@ jobs:
       - run: node --input-type=module --check < admin/panel.js
       - run: node admin/mail-library.test.mjs
       - run: node admin/mail-format.test.mjs
+      - run: node --experimental-default-type=module supabase/functions/portfolio-crm-inbound/attachments.test.mjs
+      - run: node --input-type=module --check < supabase/functions/portfolio-crm-inbound/attachments-store.js
