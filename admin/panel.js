@@ -2,7 +2,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { attachMailFormat } from "./mail-format-ui.js?v=10";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
-import { createMailLibrary } from "./mail-library.js?v=2";
+import { createMailLibrary } from "./mail-library.js?v=3";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=22-crm-multiaccounts";
@@ -511,7 +511,31 @@ async function loadMailbox(){
   if(!sent){
    const respond=node("button","Responder");respond.type="button";respond.onclick=()=>openMailboxComposer(root,m);card.append(respond);
    card.append(node("small",m.lead_id?"Solicitud asociada por ruta o correo coincidente. Identidad no verificada.":"Sin solicitud asociada. Identidad no verificada."));
-   if(m.body_limited||m.attachment_count)card.append(node("p","Contenido parcial o adjuntos ("+m.attachment_count+"). Revisar el original en Resend."));
+   if(m.body_limited)card.append(node("p","Contenido parcial. Revisar el original en Resend."));
+   if(m.attachment_count){
+    const attachments=node("div"),load=node("button","Ver adjuntos ("+m.attachment_count+")");load.type="button";attachments.append(load);card.append(attachments);
+    load.onclick=async()=>{
+     const actor=currentUser?.id,active=()=>isAdmin&&currentUser?.id===actor&&generation===mailboxGeneration&&attachments.isConnected;
+     load.disabled=true;
+     try{
+      const result=await sb.from("portfolio_crm_inbound_attachments").select("file_id").eq("inbound_id",m.id).order("created_at",{ascending:true}).limit(8);
+      if(!active())return;
+      if(result.error)throw Error("No se pudieron consultar los adjuntos.");
+      const rows=await Promise.all((result.data||[]).map(x=>mailLibrary.get(x.file_id)));
+      if(!active())return;
+      attachments.replaceChildren(load);
+      if(rows.length<m.attachment_count)attachments.append(node("p","Hay adjuntos aún no disponibles en CGA. Revisar el original en Resend."));
+      for(const row of rows){
+       const item=node("div"),label=node("span",row.name+" · "+Math.ceil(row.size/1024)+" KB · "+({pending:"En cuarentena",infected:"Bloqueado",error:"Error de análisis",clean:"Disponible"}[row.scan_status]||"Sin verificar"));item.append(label);
+       if(row.scan_status==="clean"){
+        const b=node("button","Descargar");b.type="button";b.onclick=async()=>{b.disabled=true;try{const file=await mailLibrary.download(row.id);if(!active())return;const url=URL.createObjectURL(file.blob);try{const a=document.createElement("a");a.href=url;a.download=file.name;document.body.append(a);try{a.click();}finally{a.remove();}}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}}catch{if(active())notice("No se pudo descargar el archivo verificado.",true);}finally{if(active())b.disabled=false;}};item.append(b);
+       }
+       attachments.append(item);
+      }
+      load.textContent="Actualizar adjuntos";
+     }catch{if(active()){attachments.replaceChildren(load,node("p","Adjuntos no disponibles. Revisar el original en Resend."));}}finally{if(active())load.disabled=false;}
+    };
+   }
    if(!m.read_at){const read=node("button","Marcar como leído");read.type="button";read.onclick=async()=>{read.disabled=true;const r=await sb.from("portfolio_crm_inbound").update({read_at:new Date().toISOString()}).eq("id",m.id).is("read_at",null).select("id").maybeSingle();if(r.error){notice("No se pudo marcar como leído.",true);read.disabled=false;}else void loadMailbox();};card.append(read);}
   }
   list.append(card);
