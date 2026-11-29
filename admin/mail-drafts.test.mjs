@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const fmt="data:text/javascript;base64,"+Buffer.from(await readFile(new URL("./mail-format.js",import.meta.url),"utf8")).toString("base64");
 const {outgoingRichV2}=await import(fmt);
-const js=(await readFile(new URL("./mail-drafts.js",import.meta.url),"utf8")).replace("./mail-format.js?v=3",fmt);
+const js=(await readFile(new URL("./mail-drafts.js",import.meta.url),"utf8")).replace("./mail-format.js?v=4",fmt);
 const {validateDraft,createDraftStore}=await import("data:text/javascript;base64,"+Buffer.from(js).toString("base64"));
 const accounts=["hola@christianarleo.com","correo@christianarleo.com"],id="12345678-1234-4123-8123-123456789abc";
 const payload={v:1,sender:accounts[0],to:"",subject:"Borrador",source:outgoingRichV2({v:2,b:[{k:"p",r:[["QA",{m:3}]]}]}),rich:true,signature:"",reply:null,attempt:null};
@@ -17,4 +17,5 @@ await check("draft stale update and delete rejected",async()=>{const a=open(),b=
 await check("draft unchanged state skips duplicate writes",async()=>{const a=open();const v=await a.load(),before=writes;await a.save(v);assert.equal(writes,before);});
 await check("draft session change prevents writes",async()=>{const a=open();await a.load();actor=null;await assert.rejects(a.save(payload),/Sesión/);await assert.rejects(a.remove(),/Sesión/);actor=id;});
 await check("draft attempt preserved through recovery",async()=>{const a=open();await a.load();await a.save({...payload,attempt:id});const b=open();assert.equal((await b.load()).attempt,id);await b.remove();assert.equal(row,null);});
+await check("draft validates attachment references",()=>{const d={...payload,attachments:[id]};assert.deepEqual(validateDraft(d,accounts),d);assert.throws(()=>validateDraft({...d,attachments:[id,id]},accounts));assert.throws(()=>validateDraft({...d,attachments:["wrong"]},accounts));});
 console.log(JSON.stringify({passes:n,failures:0,scope:"mock data adapter, no live RLS or DB writes"}));

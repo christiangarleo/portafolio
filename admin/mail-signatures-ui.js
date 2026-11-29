@@ -1,6 +1,6 @@
-import {attachMailFormat} from "./mail-format-ui.js?v=7";
-import {editSignature,removeSignature,SIGNATURE_LIMIT,SIGNATURE_BODY_LIMIT,SIGNATURE_PRO_BODY_LIMIT} from "./mail-signatures.js?v=2";
-export function createSignatureManager({root,store,accounts,confirm,richVersion=1}){
+import {attachMailFormat} from "./mail-format-ui.js?v=10";
+import {editSignature,removeSignature,SIGNATURE_LIMIT,SIGNATURE_BODY_LIMIT,SIGNATURE_PRO_BODY_LIMIT} from "./mail-signatures.js?v=3";
+export function createSignatureManager({root,store,accounts,confirm,richVersion=1,assetLibrary=null}){
  const bodyLimit=richVersion===2?SIGNATURE_PRO_BODY_LIMIT:SIGNATURE_BODY_LIMIT;
  let original=null,epoch=0,working=false;
  const make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
@@ -17,7 +17,7 @@ export function createSignatureManager({root,store,accounts,confirm,richVersion=
  function field(label,control){const wrap=make("label",label);wrap.style.cssText="display:grid;gap:4px;margin-block:8px";wrap.append(control);return wrap;}
  const isDefault=make("label");isDefault.append(preferred,document.createTextNode("Usar por defecto en esta cuenta"));
  const actions=make("div");actions.style.cssText="display:flex;flex-wrap:wrap;gap:8px";actions.append(refresh,newButton,del);
- const format=attachMailFormat(body,{defaultRich:true,maxLength:bodyLimit,label:"Contenido de la firma",signatureEditor:true,richVersion});
+ const format=attachMailFormat(body,{defaultRich:true,maxLength:bodyLimit,label:"Contenido de la firma",signatureEditor:true,richVersion,assetLibrary});
  function restrict(){body.maxLength=bodyLimit;}body.addEventListener("input",restrict);restrict();
  const content=make("div");content.className="cgaSignatureContent";content.append(intro,field("Firma",list),actions,field("Nombre",name),field("Cuenta",account),format.element,body,isDefault);const footer=make("div");footer.className="cgaSignatureFooter";const cancel=button("Cerrar");footer.append(status,cancel,save);panel.append(header,content,footer);
  root.replaceChildren(toggle,panel);

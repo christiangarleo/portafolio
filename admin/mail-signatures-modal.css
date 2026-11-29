@@ -114,3 +114,12 @@ body:has(.cgaSignatureDialog[open]){overflow:hidden}
 #mailComposerHost .cgaFloatingComposer[data-maximized=true] .cgaComposerBody{flex:1}
 #mailComposerHost .cgaFloatingComposer[data-maximized=true] .cgaMailVisual{min-height:50dvh}
 @media(max-width:650px){#mailComposerHost .cgaFloatingComposer{inset:auto 6px 6px 6px;width:auto;max-height:calc(100dvh - 70px)}#mailComposerHost .cgaFloatingComposer[data-minimized=true]{left:auto}#mailSettingsPanel{top:60px}}
+
+.cgaMailFileList[hidden],.cgaMailImageTools[hidden]{display:none!important}
+.cgaMailFileList{display:flex;gap:6px;flex-wrap:wrap;padding:6px 0}
+.cgaMailFileChip{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--cga-border,#aaa);border-radius:8px;padding:4px 8px;font-size:12px;overflow-wrap:anywhere}
+.cgaMailFileChip button{width:32px;min-height:32px;padding:4px}
+.cgaMailAssetList{display:grid;gap:4px;width:100%;max-height:230px;overflow:auto}
+.cgaMailAssetList button{width:100%!important;text-align:left;overflow-wrap:anywhere}
+.cgaMailImageTools{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12px}
+.cgaMailVisual img[data-cga-asset]{cursor:pointer;object-fit:contain}
