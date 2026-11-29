@@ -1,8 +1,8 @@
 import {FILE_BUCKET,FILE_MAX,FILE_UUID,verifyFileBytes} from "../portfolio-crm-mail/mail-format.js";
 import {importInboundAttachments} from "./attachments.js";
 
-// REST route and field names must be checked against the current Resend API reference
-// before the feature is enabled. The authenticated provider URL is never sent to the UI.
+// Resend List Attachments contract confirmed in documentation supplied 2026-11-29.
+// The authenticated provider URL is never sent to the UI.
 export async function importFromResend({db,emailId,messageId,expectedCount,apiKey,ownerId,downloadHosts,boundedBody}){
  if(!FILE_UUID.test(emailId)||!FILE_UUID.test(ownerId)||!apiKey||!downloadHosts.length)throw Error("import_not_configured");
  const admin=await db.from("portfolio_cv_admins").select("user_id").eq("user_id",ownerId).maybeSingle();
@@ -23,10 +23,10 @@ export async function importFromResend({db,emailId,messageId,expectedCount,apiKe
  return importInboundAttachments({
   messageId,ownerId,expectedCount,findLink,
   list:async()=>{
-   const response=await fetch("https://api.resend.com/emails/receiving/"+emailId+"/attachments",{headers:{Authorization:"Bearer "+apiKey},redirect:"error",signal:AbortSignal.timeout(10000)});
+   const response=await fetch("https://api.resend.com/emails/receiving/"+emailId+"/attachments?limit=100",{headers:{Authorization:"Bearer "+apiKey},redirect:"error",signal:AbortSignal.timeout(10000)});
    if(!response.ok)throw Error("attachment_list_unavailable");
    const result=JSON.parse(new TextDecoder().decode(await boundedBody(response.body,262144)));
-   if(result.has_more===true)throw Error("attachment_pagination_not_supported");
+   if(result.object!=="list"||!Array.isArray(result.data)||result.has_more!==false)throw Error("invalid_or_incomplete_attachment_list");
    return result.data;
   },
   download:async(a,max)=>{
