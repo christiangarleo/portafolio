@@ -9,7 +9,7 @@ async function stableId(messageId,attachmentId){
 }
 export async function importInboundAttachments({messageId,ownerId,expectedCount,list,download,findLink,persist}){
  if(!FILE_UUID.test(messageId)||!FILE_UUID.test(ownerId)||!Number.isSafeInteger(expectedCount)||expectedCount<0)throw Error("invalid_import_scope");
- if(expectedCount===0)return {imported:0,existing:0,rejected:0};
+ if(expectedCount===0||expectedCount>100)return {imported:0,existing:0,rejected:expectedCount};
  const items=await list();
  if(!Array.isArray(items)||items.length!==expectedCount||items.some(x=>typeof x?.id!=="string"||!x.id.length||x.id.length>200)||new Set(items.map(x=>x.id)).size!==items.length)throw Error("invalid_attachment_list");
  let total=0,imported=0,existing=0,rejected=Math.max(0,items.length-FILE_COUNT);
