@@ -2,7 +2,7 @@ name: CGA inbound attachment RLS QA
 on:
   push:
     branches: ['cga/mail-inbound-attachments-qa']
-    paths: ['supabase/crm-inbound-attachments.*.sql', '.github/workflows/inbound-attachments-qa.yml']
+    paths: ['supabase/crm-inbound-attachments.*.sql', '.github/workflows/inbound-attachments-qa.yml', 'admin/**']
 permissions:
   contents: read
 jobs:
@@ -25,3 +25,17 @@ jobs:
             docker cp "supabase/$f" "cga-inbound-qa:/tmp/$f"
           done
           docker exec cga-inbound-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/crm-inbound-attachments.test.sql
+
+  download-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --input-type=module --check < admin/panel.js
+      - run: node admin/mail-library.test.mjs
+      - run: node admin/mail-format.test.mjs
