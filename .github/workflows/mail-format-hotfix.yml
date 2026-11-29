@@ -47,6 +47,10 @@ jobs:
           docker cp supabase/crm-drafts.review.sql cga-drafts-qa:/tmp/crm-drafts.review.sql
           docker cp supabase/crm-drafts.test.sql cga-drafts-qa:/tmp/crm-drafts.test.sql
           docker exec cga-drafts-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/crm-drafts.test.sql
+          docker exec cga-drafts-qa createdb -U postgres cga_general_qa
+          docker cp supabase/crm-mail-independent.review.sql cga-drafts-qa:/tmp/crm-mail-independent.review.sql
+          docker cp supabase/crm-mail-independent.test.sql cga-drafts-qa:/tmp/crm-mail-independent.test.sql
+          docker exec cga-drafts-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d cga_general_qa -f /tmp/crm-mail-independent.test.sql
 
   files-rls:
     if: github.head_ref == 'cga/mail-ux-polish'
