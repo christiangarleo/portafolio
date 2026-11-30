@@ -1,14 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { eligible } from '../forward-policy.mjs';
 
 // Isolated policy model, not a webhook or authorization to forward.
 // Production must validate the Svix signature and provider field semantics first.
 const ALLOWED = 'hola@christianarleo.com';
-function eligible(event) {
-  if (event?.type !== 'email.received') return false;
-  const recipients = event?.data?.received_for;
-  return Array.isArray(recipients) && recipients.length === 1 && recipients[0] === ALLOWED;
-}
+
 const event = (received_for, extra = {}) => ({type:'email.received',data:{received_for,...extra}});
 const cases = [
   ['direct delivery',event([ALLOWED],{to:[ALLOWED]}),true],
@@ -26,3 +23,7 @@ const cases = [
   ['other event',{type:'email.sent',data:{received_for:[ALLOWED]}},false],
 ];
 for (const [name,input,expected] of cases) test(name,()=>assert.equal(eligible(input),expected));
+
+// Minimal, anonymized field projection of the two observed provider events.
+test('observed QA-045-BCC event (CC/To, not proven BCC)',()=>assert.equal(eligible(event([ALLOWED],{to:[ALLOWED],cc:[ALLOWED],bcc:[]})),true));
+test('observed QA-045-EXCLUDE event',()=>assert.equal(eligible(event(['correo@christianarleo.com'],{to:['correo@christianarleo.com'],cc:[],bcc:[]})),false));
