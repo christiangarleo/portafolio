@@ -1,5 +1,6 @@
 // REVIEW ONLY: not deployed. Shadow inspection, no change to scan_status.
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
+import { classifyScannerResponse } from "./scanner-contract.mjs";
 const url="https://cga-mail-scanner.onrender.com/v1/scan";
 const max=5*1024*1024, maxResponse=256*1024;
 const enc=new TextEncoder();
@@ -49,12 +50,8 @@ Deno.serve(async(req)=>{
     Authorization:"Bearer "+token,"Content-Type":"application/octet-stream","X-Content-SHA256":hash},body:bytes});
    if(!res.ok){await res.body?.cancel();throw Error("scanner_http");}
    const r=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await readBounded(res,maxResponse)));
-   if(r?.sha256!==hash||r?.version!=="0.1.0-pilot"||!Array.isArray(r.matches))throw Error("invalid_response");
-   if(r.status==="match"&&r.matches.length>0&&r.matches.every((m:unknown)=>typeof (m as {identifier?:unknown})?.identifier==="string")){
-    state="match";resultSha=hash;
-   }else if(r.status==="no_match"&&r.matches.length===0){state="no_match";resultSha=hash;}
-   else if(r.status==="incomplete"){state="incomplete";}
-   else throw Error("invalid_verdict");
+   const verdict=classifyScannerResponse(r,hash);
+   state=verdict.state;resultSha=verdict.resultSha;
   }
  }catch{/* retry without logging sensitive input */}finally{clearTimeout(timer);}
  const f=await db.rpc("finish_portfolio_crm_remote_scan",{p_file:job.file_id,p_lease:job.lease_id,p_state:state,p_sha:resultSha});
