@@ -14,7 +14,7 @@ const random=(n:number)=>crypto.getRandomValues(new Uint8Array(n));
 const db=createClient(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
 async function stateKey(){
  const base=await crypto.subtle.importKey("raw",enc.encode(env("CGA_GMAIL_CLIENT_SECRET")),"HKDF",false,["deriveKey"]);
- return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:enc.encode(EXPECTED_REDIRECT),info:enc.encode("cga-gmail-oauth-qa-state-v1")},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+ return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:enc.encode(EXPECTED_REDIRECT),info:enc.encode("cga-gmail-oauth-qa-state-v2")},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
 }
 type State={actor:string;email:string;verifier:string;exp:number};
 async function seal(s:State){
@@ -41,6 +41,52 @@ async function token(form:Record<string,string>){
 async function revoke(value:string){
  try{const r=await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token:value}),redirect:"error",signal:AbortSignal.timeout(10000)});return r.ok;}catch{return false;}
 }
+
+// Fixed synthetic fixture only; no user-supplied query or message ID.
+const FIXTURE="CGA-MAIL-QA-20261130-02";
+const FIXTURE_NAME=FIXTURE+".txt";
+const FIXTURE_SHA="8d5f85bacbda15c9c6676a74fe2faa8d87cd9f47394c338ae1975c86b24d142e";
+async function gmailGet(path:string,access:string,limit=131072){
+ const r=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/"+path,{headers:{Authorization:"Bearer "+access},redirect:"error",signal:AbortSignal.timeout(10000)});
+ if(!r.ok||!r.body)throw Error("gmail_read");
+ const reader=r.body.getReader();const chunks:Uint8Array[]=[];let size=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error("response_limit");}chunks.push(value);}}finally{reader.releaseLock();}
+ const data=new Uint8Array(size);let offset=0;for(const c of chunks){data.set(c,offset);offset+=c.length;}
+ return JSON.parse(dec.decode(data));
+}
+const validId=(x:unknown):x is string=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,512}$/.test(x);
+async function fixtureProbe(access:string,expectedEmail:string){
+ const query=new URLSearchParams({q:'in:inbox -in:sent subject:"'+FIXTURE+'" newer_than:2d',maxResults:"2",fields:"messages(id,threadId),nextPageToken"});
+ const list=await gmailGet("messages?"+query,access,4096);
+ if(!Array.isArray(list.messages)||!list.messages.length)return "fixture_missing";
+ if(list.messages.length!==1||list.nextPageToken)return "fixture_ambiguous";
+ const id=list.messages[0].id;if(!validId(id))return "fixture_invalid";
+ const params=new URLSearchParams({format:"metadata",fields:"id,threadId,labelIds,payload(headers)",metadataHeaders:"Subject"});params.append("metadataHeaders","To");
+ const m=await gmailGet("messages/"+id+"?"+params,access,8192);
+ const hdr=(name:string)=>m.payload?.headers?.filter((h:any)=>String(h.name).toLowerCase()===name).map((h:any)=>h.value)||[];
+ const to=hdr("to");
+ if(m.id!==id||!validId(m.threadId)||!m.labelIds?.includes("INBOX")||m.labelIds?.some((x:string)=>["SPAM","TRASH","SENT"].includes(x))||hdr("subject").length!==1||hdr("subject")[0]!==FIXTURE||to.length!==1||!to[0].toLowerCase().includes(expectedEmail))return "fixture_invalid";
+ // Fetch MIME structure for the one exact fixture. No content exposed or saved.
+ const msg=await gmailGet("messages/"+id+"?format=full",access);
+ if(msg.id!==id||msg.threadId!==m.threadId||!msg.labelIds?.includes("INBOX")||msg.labelIds?.some((x:string)=>["SPAM","TRASH","SENT"].includes(x)))return "fixture_invalid";
+ let nodes=0;const files:any[]=[];
+ function visit(p:any,depth:number){if(!p||depth>8||++nodes>64)throw Error("mime_limit");if(p.filename)files.push(p);for(const child of p.parts||[])visit(child,depth+1);}
+ visit(msg.payload,0);
+ if(files.length!==1)return "fixture_attachment_invalid";
+ const part=files[0];if(part.filename!==FIXTURE_NAME||!["text/plain","application/octet-stream"].includes(part.mimeType)||part.body?.size!==61)return "fixture_attachment_invalid";
+ let encoded=part.body.data;
+ if(validId(part.body.attachmentId)){
+  const a=await gmailGet("messages/"+id+"/attachments/"+part.body.attachmentId,access,4096);
+  if(a.size!==61)return "fixture_attachment_invalid";encoded=a.data;
+ }
+ if(typeof encoded!=="string"||encoded.length>128||!/^[A-Za-z0-9_-]+={0,2}$/.test(encoded))return "fixture_attachment_invalid";
+ const bytes=un64(encoded);
+ if(bytes.length!==61)return "fixture_attachment_invalid";
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+ if(hash!==FIXTURE_SHA)return "fixture_hash_mismatch";
+ return "fixture_pass";
+}
+
 Deno.serve(async req=>{
  const origin=req.headers.get("origin")||"";
  const headers:Record<string,string>={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Content-Type":"application/json","Vary":"Origin"};
@@ -73,7 +119,7 @@ Deno.serve(async req=>{
  let s:State;
  try{s=await open(state);if(!await admin(s.actor))return reply(403,{status:"forbidden"});}catch{return reply(400,{status:"invalid_or_expired_state"});}
  // OAuth codes are single-use; PKCE verifier is encrypted inside short-lived state.
- // This QA keeps no persistent grant and does not read messages or attachments.
+ // This QA reads only the named synthetic fixture and keeps no persistent grant.
  let grant:any=null,refresh:any=null,result="qa_failed";
  let revoked=false;
  try{
@@ -85,7 +131,7 @@ Deno.serve(async req=>{
    if(typeof refresh.access_token!=="string"||(refresh.scope&&refresh.scope.trim()!==SCOPE))throw Error("refresh");
    const r=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile",{headers:{Authorization:"Bearer "+refresh.access_token},redirect:"error",signal:AbortSignal.timeout(10000)});
    if(!r.ok){result="gmail_profile_failed";}
-   else{const p=await r.json();result=typeof p.emailAddress==="string"&&p.emailAddress.toLowerCase()===s.email?"qa_pass":"account_mismatch";}
+   else{const p=await r.json();if(typeof p.emailAddress!=="string"||p.emailAddress.toLowerCase()!==s.email){result="account_mismatch";}else{try{result=await fixtureProbe(refresh.access_token,s.email);}catch{result="fixture_read_failed";}}}
   }
  }catch{result="exchange_or_refresh_failed";}
  finally{
@@ -94,5 +140,5 @@ Deno.serve(async req=>{
   if(typeof refresh?.access_token==="string"&&!revoked)await revoke(refresh.access_token);
   grant=null;refresh=null;
  }
- return reply(result==="qa_pass"&&revoked?200:400,{status:result,grant_revoked:revoked,mail_imported:false,token_persisted:false});
+ return reply(result==="fixture_pass"&&revoked?200:400,{status:result,grant_revoked:revoked,fixture_sha_verified:result==="fixture_pass",mail_imported:false,token_persisted:false,release_authorized:false});
 });
