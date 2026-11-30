@@ -2,7 +2,7 @@
    Upload the *real* EN PDF to the reserved filename; do not substitute the Spanish PDF. */
 (() => {
   "use strict";
-  const bucket="https://gprhevdotoykofrxbufv.supabase.co/storage/v1/object/public/portafolio/";
+  const bucket="/public-media/portafolio/";
   const config={
     es:{
       file:"Christian_Arleo_Portafolio.pdf",

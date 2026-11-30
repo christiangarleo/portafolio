@@ -8,7 +8,7 @@
   const SOURCE_PDF=manifest.url;
   // Cache-busting per visit prevents older PDFs being reused after a replacement.
   // Keep the nonce constant within the current visit, allowing page-to-page reuse.
-  const CACHE_NONCE = String(Date.now());
+  const CACHE_NONCE = "20261129-assets-v1";
   // The reader always consumes A4; an independent A3 edition is used for download when available.
   // Download is retrieved with no-store, then passed directly to PDF.js.
   const VIEW_URL = SOURCE_PDF + "?download=" + encodeURIComponent(manifest.filename) + "&cacheNonce=" + CACHE_NONCE;
@@ -161,6 +161,7 @@
     if(!downloadLink)return;
     const available=a3Available||a4Available;
     downloadLink.href=a3Available?A3_URL:a4Available?VIEW_URL:"#";
+    downloadLink.download=a3Available?manifest.downloadFile:manifest.filename;
     downloadLink.textContent=locale==="en"?(a3Available?"Download portfolio PDF · A3":a4Available?"Download portfolio PDF · A4 (reading edition)":"Download portfolio PDF"):(a3Available?"Descargar portafolio PDF · A3":a4Available?"Descargar portafolio PDF · A4 (edición de lectura)":"Descargar portafolio PDF");
     if(available)downloadLink.removeAttribute("aria-disabled");
     else downloadLink.setAttribute("aria-disabled","true");
@@ -168,7 +169,7 @@
   async function checkA3(){
     if(!A3_URL)return;
     try{
-      const r=await fetch(A3_URL,{method:"HEAD",cache:"no-store",credentials:"omit"});
+      const r=await fetch(A3_URL,{method:"HEAD",cache:"default",credentials:"omit"});
       a3Available=r.ok&&/application\/pdf/i.test(r.headers.get("content-type")||"");
     }catch{a3Available=false;}
     syncDownloadLink();
@@ -674,7 +675,7 @@
       // Fetching the same URL used for the confirmed-correct download
       // avoids serving an older cached PDF from the plain public URL.
       setLoading(locale==="en"?"Downloading PDF":"Descargando PDF",true,"download");
-      const response = await fetch(VIEW_URL, { cache: "no-store", credentials: "omit" });
+      const response = await fetch(VIEW_URL, { cache: "default", credentials: "omit" });
       if (!response.ok) throw new Error("HTTP " + response.status + " al descargar el PDF");
       const pdfBytes = await readPdfBytes(response);
       if (pdfBytes.byteLength < 1024) throw new Error("Respuesta PDF vacía o incompleta");
