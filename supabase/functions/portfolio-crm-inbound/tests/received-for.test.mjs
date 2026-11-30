@@ -27,3 +27,5 @@ for (const [name,input,expected] of cases) test(name,()=>assert.equal(eligible(i
 // Minimal, anonymized field projection of the two observed provider events.
 test('observed QA-045-BCC event (CC/To, not proven BCC)',()=>assert.equal(eligible(event([ALLOWED],{to:[ALLOWED],cc:[ALLOWED],bcc:[]})),true));
 test('observed QA-045-EXCLUDE event',()=>assert.equal(eligible(event(['correo@christianarleo.com'],{to:['correo@christianarleo.com'],cc:[],bcc:[]})),false));
+
+test('observed QA-045-BCC-FINAL event',()=>assert.equal(eligible(event([ALLOWED],{to:[ALLOWED],cc:[],bcc:[ALLOWED]})),true));
