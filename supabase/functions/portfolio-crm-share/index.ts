@@ -43,10 +43,13 @@ Deno.serve(async req=>{
   if(action==="redeem"){
    if(!enabled)return reply(503,{status:"disabled"});
    const x=await input(req,512);if(!validToken(x?.token))return reply(404,{status:"unavailable"});
-   const r=await db.from(TABLE).select("id,owner_id,filename,expires_at").eq("token_hash",await tokenHash(x.token)).eq("status","ready").gt("expires_at",new Date().toISOString()).maybeSingle();
+   const r=await db.from(TABLE).select("id,owner_id,filename,expires_at,redemptions").eq("token_hash",await tokenHash(x.token)).eq("status","ready").gt("expires_at",new Date().toISOString()).maybeSingle();
    if(r.error||!r.data)return reply(404,{status:"unavailable"});
-   const row=r.data,seconds=Math.min(60,Math.floor((Date.parse(row.expires_at)-Date.now())/1000));
-   if(seconds<1||!uuid.test(row.id)||!uuid.test(row.owner_id))return reply(404,{status:"unavailable"});
+   const row=r.data,seconds=Math.min(30,Math.floor((Date.parse(row.expires_at)-Date.now())/1000));
+   if(seconds<1||!uuid.test(row.id)||!uuid.test(row.owner_id)||!Number.isInteger(row.redemptions)||row.redemptions<0||row.redemptions>=10)return reply(404,{status:"unavailable"});
+   // Reserve issuance atomically before signing. Concurrent or failed reservations fail closed.
+   const reserved=await db.from(TABLE).update({redemptions:row.redemptions+1}).eq("id",row.id).eq("owner_id",row.owner_id).eq("status","ready").eq("redemptions",row.redemptions).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
+   if(reserved.error||!reserved.data)return reply(404,{status:"unavailable"});
    const signed=await db.storage.from(BUCKET).createSignedUrl(row.owner_id+"/"+row.id,seconds,{download:row.filename});
    if(signed.error||!signed.data?.signedUrl)return reply(404,{status:"unavailable"});
    return reply(200,{status:"ready",url:signed.data.signedUrl});
@@ -54,7 +57,7 @@ Deno.serve(async req=>{
   if(!["create","list","revoke"].includes(action||""))return reply(400,{status:"invalid"});
   const owner=await actor(req);if(!owner)return reply(403,{status:"forbidden"});
   if(action==="list"){
-   const r=await db.from(TABLE).select("id,filename,size,expires_at,status,created_at").eq("owner_id",owner).not("slot","is",null).order("created_at",{ascending:false}).limit(5);
+   const r=await db.from(TABLE).select("id,filename,size,expires_at,status,created_at,redemptions").eq("owner_id",owner).not("slot","is",null).order("created_at",{ascending:false}).limit(5);
    if(r.error)return reply(503,{status:"unavailable"});
    return reply(200,{status:"ok",enabled,items:r.data||[]});
   }
