@@ -23,7 +23,10 @@ async function readBounded(stream:ReadableStream<Uint8Array>|null,max:number){
 }
 Deno.serve(async req=>{
  if(req.method!=="POST")return reply(405,{status:"method"});
- if(!service||!await same(req.headers.get("Authorization")||"","Bearer "+service))return reply(403,{status:"forbidden"});
+ const qaToken=env("CGA_MAIL_FORWARD_QA_TEST_TOKEN");
+ const serviceAuthorized=!!service&&await same(req.headers.get("Authorization")||"","Bearer "+service);
+ const qaAuthorized=qaToken.length>=32&&qaToken.length<=256&&await same(req.headers.get("x-cga-qa-token")||"",qaToken);
+ if(!serviceAuthorized&&!qaAuthorized)return reply(403,{status:"forbidden"});
  let action;try{action=(await readBounded(req.body,512)).action;}catch{return reply(400,{status:"invalid"});}
  if(!["status","inspect","run"].includes(action))return reply(400,{status:"invalid_action"});
  const config={enabled:env("CGA_MAIL_FORWARD_QA_ENABLED")==="true",approvedEmailId:env("CGA_MAIL_FORWARD_QA_EMAIL_ID"),destination:env("CGA_MAIL_FORWARD_QA_DESTINATION"),sender:"hola@christianarleo.com",readKey:env("RESEND_CRM_INBOUND_API_KEY"),sendKey:env("RESEND_CRM_API_KEY"),downloadHosts:env("RESEND_CRM_ATTACHMENT_DOWNLOAD_HOSTS").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean)};
