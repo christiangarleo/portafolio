@@ -15,3 +15,6 @@ Acceptance gates:
 7. Separate decision for replacing ClamAV and allowing downloads; no automatic clean mapping.
 
 Rollback: disable shadow flag and unschedule job; preserve ledger/history; remove worker only after review. No deletion of production objects or current scanner. This review does not authorize a security downgrade.
+
+## Controlled worker deployment
+Real processing hard-disabled in this build (in addition to environment flag). JWT required; synthetic/status routes require existing dedicated probe token, never job token. Fixed control + EICAR and local invalid-SHA check share scanBytes with future worker. No real object access or database writes in test routes. SQL transaction QA passed in isolated schema with rollback verified; no production queue created. Synthetic HTTP test does not constitute integrated real queue/storage test; that gate remains outstanding. No cron installed. Remove test route or rotate dedicated probe token before live activation.
