@@ -504,6 +504,13 @@ async function loadMailbox(){
  if(generation!==mailboxGeneration||!isAdmin)return;
  if(error){status.textContent="No se pudo consultar el correo.";return;}
  status.textContent=(count??0)+" mensajes";
+ const handoffs=new Map();
+ const handoffIds=!sent?(data||[]).filter(m=>m.attachment_count>0&&(m.recipients||[]).includes("hola@christianarleo.com")).map(m=>m.id):[];
+ if(handoffIds.length){
+  const result=await sb.from("cga_mail_gmail_handoffs").select("inbound_id,status").in("inbound_id",handoffIds);
+  if(generation!==mailboxGeneration||!isAdmin)return;
+  if(!result.error)for(const h of result.data||[])handoffs.set(h.inbound_id,h.status);
+ }
  for(const m of data||[]){
   const card=node("article",undefined,"crmMailItem crmConversationItem");card.dataset.direction=sent?"out":"in";card.dataset.unread=String(!sent&&!m.read_at);
   card.append(node("strong",m.subject||"Sin asunto"),node("p",(sent?"De: "+m.sender+" · Para: "+m.recipient:"De: "+m.sender+" · Para: "+(m.recipients||[]).join(", "))),node("small",new Date(sent?m.created_at:m.received_at).toLocaleString("es-PE")+" · "+(sent?m.status:m.read_at?"Leído":"Nuevo")));
@@ -513,6 +520,13 @@ async function loadMailbox(){
    card.append(node("small",m.lead_id?"Solicitud asociada por ruta o correo coincidente. Identidad no verificada.":"Sin solicitud asociada. Identidad no verificada."));
    if(m.body_limited)card.append(node("p","Contenido parcial. Revisar el original en Resend."));
    if(m.attachment_count){
+    const handoff=handoffs.get(m.id);
+    if(handoff==="accepted"&&/^[a-f0-9-]{36}$/.test(m.id)){
+     const gmail=node("a","Abrir adjuntos en Gmail");gmail.href="https://mail.google.com/mail/#search/"+encodeURIComponent('in:inbox subject:"CGA-ADJUNTOS-'+m.id+'" from:hola@christianarleo.com');gmail.target="_blank";gmail.rel="noopener noreferrer";
+     card.append(gmail,node("small","Reenvío aceptado; confirmar recepción y avisos de Gmail antes de abrir. Usá la cuenta Gmail configurada."));
+    }else if(handoff==="claimed"||handoff==="send_uncertain"){
+     card.append(node("small","Reenvío a Gmail no confirmado. No se reintentará automáticamente."));
+    }
     const attachments=node("div"),load=node("button","Ver adjuntos ("+m.attachment_count+")");load.type="button";attachments.append(load);card.append(attachments);
     load.onclick=async()=>{
      const actor=currentUser?.id,active=()=>isAdmin&&currentUser?.id===actor&&generation===mailboxGeneration&&attachments.isConnected;
@@ -574,7 +588,7 @@ async function openMailboxComposer(root,message=null){
  const cancel=tool("Descartar correo","×","cgaComposerDiscard");close.onclick=()=>{form.dataset.minimized="true";min.setAttribute("aria-expanded","false");void flushDraft();};
  const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"");status.setAttribute("role","status");
  const format=attachMailFormat(body,{richVersion:2,assetLibrary:mailLibrary,signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
- const composerBody=node("div",undefined,"cgaComposerBody"),footer=node("div",undefined,"cgaComposerFooter");composerBody.append(field("De",sender),field("Para",to),field("Asunto",subject),format.element,body);footer.append(submit,cancel,status);form.append(header,composerBody,footer);
+ const composerBody=node("div",undefined,"cgaComposerBody"),footer=node("div",undefined,"cgaComposerFooter");const shareLink=node("a","Crear enlace de descarga (PDF propio)");shareLink.href="/admin/share/";shareLink.target="_blank";shareLink.rel="noopener noreferrer";composerBody.append(field("De",sender),field("Para",to),field("Asunto",subject),shareLink,format.element,body);footer.append(submit,cancel,status);form.append(header,composerBody,footer);
  let attemptId=saved?.attempt||null,recoveredAttempt=Boolean(attemptId),sending=false,disposed=false,queue=Promise.resolve(),lastState="",saveError=false;
  const draftStatus=node("small","","cgaDraftStatus");header.insertBefore(draftStatus,tools);
  if(saved){if(!locked)sender.value=saved.sender;sender.dispatchEvent(new Event("change"));if(!message)to.value=saved.to;subject.value=saved.subject;if(!format.restoreDraft(saved))status.textContent="La firma anterior ya no está disponible; revisala antes de enviar.";}
