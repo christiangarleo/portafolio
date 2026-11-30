@@ -70,8 +70,9 @@ async function readStorage(base:string,key:string,bucket:string,path:string,sign
 }
 const qaBucket="cga-mail-scanner-qa",qaPath="control.txt";
 const qaId="00000000-0000-4000-8000-000000000001",qaSha="45367f50af6646a3fb1f1992e2b5803203552094b6071c74e548ad8c20920b2b";
-async function storageQa(req:Request){
- if(!(await authorized(req,"CGA_SCANNER_PROBE_TOKEN","X-CGA-Probe-Token")))return reply(401,{status:"unauthorized"});
+async function storageQa(req:Request,scheduled=false){
+ const fixtureId=scheduled?"00000000-0000-4000-8000-000000000003":qaId;
+ if(!scheduled&&!(await authorized(req,"CGA_SCANNER_PROBE_TOKEN","X-CGA-Probe-Token")))return reply(401,{status:"unauthorized"});
  const base=Deno.env.get("SUPABASE_URL")||"",key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"",token=Deno.env.get("CGA_SCANNER_TOKEN")||"";
  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(base)||!key||token.length<32)return reply(503,{status:"not_configured"});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),115000);
@@ -79,9 +80,17 @@ async function storageQa(req:Request){
  const results=[];let lease:string|null=null,finished=false;
  const out=(code:number,status:string)=>reply(code,{status,mode:"storage_qa",real_processing:false,results});
  try{
+  if(scheduled){
+   const raw=await readBounded(new Response(req.body),256);let input;
+   try{input=JSON.parse(new TextDecoder().decode(raw));}catch{return out(400,"invalid_ticket");}
+   if(typeof input?.ticket!=="string"||! /^[a-f0-9]{64}$/.test(input.ticket))return out(401,"unauthorized");
+   const consumed=await db.rpc("consume_portfolio_crm_scanner_dispatch",{p_ticket:input.ticket});
+   if(consumed.error||consumed.data!==true)return out(401,"unauthorized");
+   results.push({test:"one_time_dispatch",pass:true});
+  }
   const fixture=enc.encode("CGA synthetic control");
   if(fixture.length!==21||hex(await digest(fixture))!==qaSha)return out(500,"fixture_invalid");
-  const prior=await db.from("portfolio_crm_remote_scan_jobs").select("state,kind,result_sha").eq("file_id",qaId).maybeSingle();
+  const prior=await db.from("portfolio_crm_remote_scan_jobs").select("state,kind,result_sha").eq("file_id",fixtureId).maybeSingle();
   if(prior.error)return out(503,"queue_read_failed");
   if(prior.data?.kind==="qa"&&prior.data.state==="no_match"&&prior.data.result_sha===qaSha)return out(200,"already_passed");
   if(prior.data&&!["leased","retry"].includes(prior.data.state))return out(409,"fixture_terminal");
@@ -98,29 +107,29 @@ async function storageQa(req:Request){
   const before=await readStorage(base,key,qaBucket,qaPath,controller.signal,1024);
   if(before.length!==fixture.length||hex(await digest(before))!==qaSha)return out(409,"fixture_mismatch");
   results.push({test:"storage_upload_or_verified_existing",pass:true,created:!upload.error});
-  const c=await db.rpc("claim_portfolio_crm_remote_scan_qa");
+  const c=await db.rpc(scheduled?"claim_portfolio_crm_remote_scan_cron_qa":"claim_portfolio_crm_remote_scan_qa");
   if(c.error||!Array.isArray(c.data)||c.data.length>1)return out(503,"claim_error");
   if(!c.data.length)return out(409,"fixture_not_eligible");
   const job=c.data[0];
-  if(job.file_id!==qaId||job.sha!==qaSha||job.size!==21||!uuid.test(job.lease_id))return out(503,"invalid_claim");
+  if(job.file_id!==fixtureId||job.sha!==qaSha||job.size!==21||!uuid.test(job.lease_id))return out(503,"invalid_claim");
   lease=job.lease_id;
   results.push({test:"queue_claim",pass:true});
-  const duplicate=await db.rpc("claim_portfolio_crm_remote_scan_qa");
+  const duplicate=await db.rpc(scheduled?"claim_portfolio_crm_remote_scan_cron_qa":"claim_portfolio_crm_remote_scan_qa");
   if(duplicate.error||!Array.isArray(duplicate.data)||duplicate.data.length!==0)throw Error("duplicate_claim");
   results.push({test:"duplicate_claim_rejected",pass:true});
   const bytes=await readStorage(base,key,qaBucket,qaPath,controller.signal,1024);
   const verdict=await scanBytes(bytes,job.size,job.sha,token,controller.signal);
   const pass=verdict.state==="no_match"&&verdict.integrity&&verdict.resultSha===qaSha;
   results.push({test:"storage_to_render",pass,integrity:verdict.integrity,verdict:verdict.state});
-  const fin=await db.rpc("finish_portfolio_crm_remote_scan",{p_file:qaId,p_lease:lease,p_state:verdict.state,p_sha:verdict.resultSha});
+  const fin=await db.rpc("finish_portfolio_crm_remote_scan",{p_file:fixtureId,p_lease:lease,p_state:verdict.state,p_sha:verdict.resultSha});
   if(fin.error||fin.data!==true)return out(503,"finish_error");
   finished=true;
-  const stored=await db.from("portfolio_crm_remote_scan_jobs").select("kind,state,result_sha,attempts,source_file_id").eq("file_id",qaId).single();
+  const stored=await db.from("portfolio_crm_remote_scan_jobs").select("kind,state,result_sha,attempts,source_file_id").eq("file_id",fixtureId).single();
   const recorded=!stored.error&&stored.data?.kind==="qa"&&stored.data?.source_file_id===null&&stored.data?.state==="no_match"&&stored.data?.result_sha===qaSha;
   results.push({test:"persistent_result",pass:recorded,attempts:stored.data?.attempts});
   return out(pass&&recorded?200:502,pass&&recorded?"pass":"fail");
  }catch{
-  if(lease&&!finished&&!controller.signal.aborted)await db.rpc("finish_portfolio_crm_remote_scan",{p_file:qaId,p_lease:lease,p_state:"retry",p_sha:null}).catch(()=>{});
+  if(lease&&!finished&&!controller.signal.aborted)await db.rpc("finish_portfolio_crm_remote_scan",{p_file:fixtureId,p_lease:lease,p_state:"retry",p_sha:null}).catch(()=>{});
   return out(502,controller.signal.aborted?"timeout":"qa_error");
  }finally{clearTimeout(timer);}
 }
@@ -128,6 +137,7 @@ async function storageQa(req:Request){
 Deno.serve(async(req)=>{
  if(req.method!=="POST")return reply(405,{status:"method_not_allowed"});
  const mode=req.headers.get("X-CGA-Mode");
+ if(mode==="cron_qa")return storageQa(req,true);
  if(mode==="storage_qa")return storageQa(req);
  if(mode==="synthetic"||mode==="status")return synthetic(req);
  if(!(await authorized(req)))return reply(401,{status:"unauthorized"});
