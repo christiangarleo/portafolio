@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {forwardGmail} from '../supabase/functions/portfolio-crm-inbound/forward-gmail.mjs';
-import {validUpload,validToken,validDays} from '../supabase/functions/portfolio-crm-share/share-policy.mjs';
+import {validUpload,validToken,validDays,planRedemption} from '../supabase/functions/portfolio-crm-share/share-policy.mjs';
 const id='11111111-1111-4111-8111-111111111111',ref='22222222-2222-4222-8222-222222222222',aid='33333333-3333-4333-8333-333333333333';
 function setup(){
  const row={id:ref,attachment_count:1},event={type:'email.received',data:{email_id:id,received_for:['hola@christianarleo.com'],subject:'Documento',from:'test@example.com'}};
@@ -15,3 +15,11 @@ for(const [name,change,expected,sends=0] of [
 test('duplicate',async()=>{const s=setup();assert.equal(await forwardGmail(s.args),'accepted');assert.equal(await forwardGmail(s.args),'already_claimed');assert.equal(s.sends(),1);});
 const sample={own:true,days:7,filename:'CV.pdf',b64:'JVBERi0='};
 for(const [name,actual,expected] of [['valid PDF request',validUpload(sample),true],['not owner',validUpload({...sample,own:false}),false],['exe',validUpload({...sample,filename:'CV.exe'}),false],['days 8',validUpload({...sample,days:8}),false],['days 0',validUpload({...sample,days:0}),false],['invalid base64',validUpload({...sample,b64:'!!!?'}),false],['token length correct',validToken('A'.repeat(43)),true],['short token',validToken('A'.repeat(42)),false],['invalid token',validToken('A'.repeat(43)+'!'),false],['one day',validDays(1),true],['fractional day',validDays(1.5),false]])test(name,()=>assert.equal(actual,expected));
+const now=Date.parse('2026-11-30T12:00:00Z'),expiry=new Date(now+60000).toISOString();
+test('first redemption',()=>assert.deepEqual(planRedemption(0,expiry,now),{next:1,seconds:30}));
+test('tenth redemption',()=>assert.deepEqual(planRedemption(9,expiry,now),{next:10,seconds:30}));
+test('eleventh blocked',()=>assert.equal(planRedemption(10,expiry,now),null));
+test('invalid count blocked',()=>assert.equal(planRedemption(-1,expiry,now),null));
+test('invalid expiry blocked',()=>assert.equal(planRedemption(0,'invalid',now),null));
+test('expired blocked',()=>assert.equal(planRedemption(0,new Date(now).toISOString(),now),null));
+test('short expiry',()=>assert.deepEqual(planRedemption(0,new Date(now+5000).toISOString(),now),{next:1,seconds:5}));
