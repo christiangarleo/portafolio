@@ -62,9 +62,73 @@ async function synthetic(req:Request){
  finally{clearTimeout(timer);}
 }
 
+async function readStorage(base:string,key:string,bucket:string,path:string,signal:AbortSignal,limit:number){
+ const object=await fetch(base+"/storage/v1/object/authenticated/"+bucket+"/"+path,{
+  headers:{apikey:key,Authorization:"Bearer "+key},redirect:"error",signal});
+ if(!object.ok){await object.body?.cancel().catch(()=>{});throw Error("storage_error");}
+ return readBounded(object,limit);
+}
+const qaBucket="cga-mail-scanner-qa",qaPath="control.txt";
+const qaId="00000000-0000-4000-8000-000000000001",qaSha="45367f50af6646a3fb1f1992e2b5803203552094b6071c74e548ad8c20920b2b";
+async function storageQa(req:Request){
+ if(!(await authorized(req,"CGA_SCANNER_PROBE_TOKEN","X-CGA-Probe-Token")))return reply(401,{status:"unauthorized"});
+ const base=Deno.env.get("SUPABASE_URL")||"",key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"",token=Deno.env.get("CGA_SCANNER_TOKEN")||"";
+ if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(base)||!key||token.length<32)return reply(503,{status:"not_configured"});
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),115000);
+ const db=createClient(base,key,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(input,init)=>fetch(input,{...init,signal:controller.signal,redirect:"error"})}});
+ const results=[];let lease:string|null=null,finished=false;
+ const out=(code:number,status:string)=>reply(code,{status,mode:"storage_qa",real_processing:false,results});
+ try{
+  const fixture=enc.encode("CGA synthetic control");
+  if(fixture.length!==21||hex(await digest(fixture))!==qaSha)return out(500,"fixture_invalid");
+  const prior=await db.from("portfolio_crm_remote_scan_jobs").select("state,kind,result_sha").eq("file_id",qaId).maybeSingle();
+  if(prior.error)return out(503,"queue_read_failed");
+  if(prior.data?.kind==="qa"&&prior.data.state==="no_match"&&prior.data.result_sha===qaSha)return out(200,"already_passed");
+  if(prior.data&&!["leased","retry"].includes(prior.data.state))return out(409,"fixture_terminal");
+  let b=await db.storage.getBucket(qaBucket);
+  if(b.error){
+   const created=await db.storage.createBucket(qaBucket,{public:false,fileSizeLimit:1024,allowedMimeTypes:["text/plain"]});
+   if(created.error)return out(503,"bucket_create_failed");
+   b=await db.storage.getBucket(qaBucket);
+  }
+  if(b.error||!b.data||b.data.id!==qaBucket||b.data.public!==false)return out(503,"bucket_invalid");
+  results.push({test:"private_bucket",pass:true});
+  // Never overwrite. If the fixed fixture already exists, verify its bytes before use.
+  const upload=await db.storage.from(qaBucket).upload(qaPath,fixture,{contentType:"text/plain",upsert:false});
+  const before=await readStorage(base,key,qaBucket,qaPath,controller.signal,1024);
+  if(before.length!==fixture.length||hex(await digest(before))!==qaSha)return out(409,"fixture_mismatch");
+  results.push({test:"storage_upload_or_verified_existing",pass:true,created:!upload.error});
+  const c=await db.rpc("claim_portfolio_crm_remote_scan_qa");
+  if(c.error||!Array.isArray(c.data)||c.data.length>1)return out(503,"claim_error");
+  if(!c.data.length)return out(409,"fixture_not_eligible");
+  const job=c.data[0];
+  if(job.file_id!==qaId||job.sha!==qaSha||job.size!==21||!uuid.test(job.lease_id))return out(503,"invalid_claim");
+  lease=job.lease_id;
+  results.push({test:"queue_claim",pass:true});
+  const duplicate=await db.rpc("claim_portfolio_crm_remote_scan_qa");
+  if(duplicate.error||!Array.isArray(duplicate.data)||duplicate.data.length!==0)throw Error("duplicate_claim");
+  results.push({test:"duplicate_claim_rejected",pass:true});
+  const bytes=await readStorage(base,key,qaBucket,qaPath,controller.signal,1024);
+  const verdict=await scanBytes(bytes,job.size,job.sha,token,controller.signal);
+  const pass=verdict.state==="no_match"&&verdict.integrity&&verdict.resultSha===qaSha;
+  results.push({test:"storage_to_render",pass,integrity:verdict.integrity,verdict:verdict.state});
+  const fin=await db.rpc("finish_portfolio_crm_remote_scan",{p_file:qaId,p_lease:lease,p_state:verdict.state,p_sha:verdict.resultSha});
+  if(fin.error||fin.data!==true)return out(503,"finish_error");
+  finished=true;
+  const stored=await db.from("portfolio_crm_remote_scan_jobs").select("kind,state,result_sha,attempts,source_file_id").eq("file_id",qaId).single();
+  const recorded=!stored.error&&stored.data?.kind==="qa"&&stored.data?.source_file_id===null&&stored.data?.state==="no_match"&&stored.data?.result_sha===qaSha;
+  results.push({test:"persistent_result",pass:recorded,attempts:stored.data?.attempts});
+  return out(pass&&recorded?200:502,pass&&recorded?"pass":"fail");
+ }catch{
+  if(lease&&!finished&&!controller.signal.aborted)await db.rpc("finish_portfolio_crm_remote_scan",{p_file:qaId,p_lease:lease,p_state:"retry",p_sha:null}).catch(()=>{});
+  return out(502,controller.signal.aborted?"timeout":"qa_error");
+ }finally{clearTimeout(timer);}
+}
+
 Deno.serve(async(req)=>{
  if(req.method!=="POST")return reply(405,{status:"method_not_allowed"});
  const mode=req.headers.get("X-CGA-Mode");
+ if(mode==="storage_qa")return storageQa(req);
  if(mode==="synthetic"||mode==="status")return synthetic(req);
  if(!(await authorized(req)))return reply(401,{status:"unauthorized"});
  // Two independent gates. This build cannot process real data even if a secret is set.
@@ -80,10 +144,7 @@ Deno.serve(async(req)=>{
  let state="retry",resultSha:string|null=null;
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),115000);
  try{
-  const object=await fetch(base+"/storage/v1/object/authenticated/cga-mail-files/"+job.user_id+"/"+job.file_id,{
-   headers:{apikey:key,Authorization:"Bearer "+key},redirect:"error",signal:controller.signal});
-  if(!object.ok){await object.body?.cancel();throw Error("storage_error");}
-  const bytes=await readBounded(object,max);
+  const bytes=await readStorage(base,key,"cga-mail-files",job.user_id+"/"+job.file_id,controller.signal,max);
   const verdict=await scanBytes(bytes,job.size,job.sha,token,controller.signal);
   state=verdict.state;resultSha=verdict.resultSha;
  }catch{/* retry without logging sensitive input */}finally{clearTimeout(timer);}
