@@ -14,7 +14,7 @@ const random=(n:number)=>crypto.getRandomValues(new Uint8Array(n));
 const db=createClient(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
 async function stateKey(){
  const base=await crypto.subtle.importKey("raw",enc.encode(env("CGA_GMAIL_CLIENT_SECRET")),"HKDF",false,["deriveKey"]);
- return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:enc.encode(EXPECTED_REDIRECT),info:enc.encode("cga-gmail-oauth-qa-state-v2")},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+ return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:enc.encode(EXPECTED_REDIRECT),info:enc.encode("cga-gmail-oauth-qa-state-v3-forward")},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
 }
 type State={actor:string;email:string;verifier:string;exp:number};
 async function seal(s:State){
@@ -43,9 +43,9 @@ async function revoke(value:string){
 }
 
 // Fixed synthetic fixture only; no user-supplied query or message ID.
-const FIXTURE="CGA-MAIL-QA-20261130-02";
-const FIXTURE_NAME=FIXTURE+".txt";
-const FIXTURE_SHA="8d5f85bacbda15c9c6676a74fe2faa8d87cd9f47394c338ae1975c86b24d142e";
+const FIXTURE="CGA-MAIL-QA-047-RECEIVED";
+const FIXTURE_NAME="CGA-MAIL-QA-045.txt";
+const FIXTURE_SHA="6b740c2d8fa50310f362d8135657d4bcbfd94f33dd8b667a973163963dad7247";
 async function gmailGet(path:string,access:string,limit=131072){
  const r=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/"+path,{headers:{Authorization:"Bearer "+access},redirect:"error",signal:AbortSignal.timeout(10000)});
  if(!r.ok||!r.body)throw Error("gmail_read");
@@ -56,16 +56,17 @@ async function gmailGet(path:string,access:string,limit=131072){
 }
 const validId=(x:unknown):x is string=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,512}$/.test(x);
 async function fixtureProbe(access:string,expectedEmail:string){
- const query=new URLSearchParams({q:'in:inbox -in:sent subject:"'+FIXTURE+'" newer_than:2d',maxResults:"2",fields:"messages(id,threadId),nextPageToken"});
+ const query=new URLSearchParams({q:'in:inbox -in:sent from:hola@christianarleo.com subject:"'+FIXTURE+'" newer_than:2d',maxResults:"2",fields:"messages(id,threadId),nextPageToken"});
  const list=await gmailGet("messages?"+query,access,4096);
  if(!Array.isArray(list.messages)||!list.messages.length)return "fixture_missing";
  if(list.messages.length!==1||list.nextPageToken)return "fixture_ambiguous";
  const id=list.messages[0].id;if(!validId(id))return "fixture_invalid";
- const params=new URLSearchParams({format:"metadata",fields:"id,threadId,labelIds,payload(headers)",metadataHeaders:"Subject"});params.append("metadataHeaders","To");
+ const params=new URLSearchParams({format:"metadata",fields:"id,threadId,labelIds,payload(headers)",metadataHeaders:"Subject"});params.append("metadataHeaders","To");params.append("metadataHeaders","From");
  const m=await gmailGet("messages/"+id+"?"+params,access,8192);
  const hdr=(name:string)=>m.payload?.headers?.filter((h:any)=>String(h.name).toLowerCase()===name).map((h:any)=>h.value)||[];
- const to=hdr("to");
- if(m.id!==id||!validId(m.threadId)||!m.labelIds?.includes("INBOX")||m.labelIds?.some((x:string)=>["SPAM","TRASH","SENT"].includes(x))||hdr("subject").length!==1||hdr("subject")[0]!==FIXTURE||to.length!==1||!to[0].toLowerCase().includes(expectedEmail))return "fixture_invalid";
+ const to=hdr("to"),from=hdr("from");
+ const mailbox=(v:unknown)=>typeof v==="string"?(v.trim().match(/<([^<>]+)>$/)?.[1]||v.trim()).toLowerCase():"";
+ if(m.id!==id||!validId(m.threadId)||!m.labelIds?.includes("INBOX")||m.labelIds?.some((x:string)=>["SPAM","TRASH","SENT"].includes(x))||hdr("subject").length!==1||hdr("subject")[0]!==FIXTURE||to.length!==1||mailbox(to[0])!==expectedEmail||from.length!==1||mailbox(from[0])!=="hola@christianarleo.com")return "fixture_invalid";
  // Fetch MIME structure for the one exact fixture. No content exposed or saved.
  const msg=await gmailGet("messages/"+id+"?format=full",access);
  if(msg.id!==id||msg.threadId!==m.threadId||!msg.labelIds?.includes("INBOX")||msg.labelIds?.some((x:string)=>["SPAM","TRASH","SENT"].includes(x)))return "fixture_invalid";
@@ -73,15 +74,15 @@ async function fixtureProbe(access:string,expectedEmail:string){
  function visit(p:any,depth:number){if(!p||depth>8||++nodes>64)throw Error("mime_limit");if(p.filename)files.push(p);for(const child of p.parts||[])visit(child,depth+1);}
  visit(msg.payload,0);
  if(files.length!==1)return "fixture_attachment_invalid";
- const part=files[0];if(part.filename!==FIXTURE_NAME||!["text/plain","application/octet-stream"].includes(part.mimeType)||part.body?.size!==61)return "fixture_attachment_invalid";
+ const part=files[0];if(part.filename!==FIXTURE_NAME||!["text/plain","application/octet-stream"].includes(part.mimeType)||part.body?.size!==60)return "fixture_attachment_invalid";
  let encoded=part.body.data;
  if(validId(part.body.attachmentId)){
   const a=await gmailGet("messages/"+id+"/attachments/"+part.body.attachmentId,access,4096);
-  if(a.size!==61)return "fixture_attachment_invalid";encoded=a.data;
+  if(a.size!==60)return "fixture_attachment_invalid";encoded=a.data;
  }
  if(typeof encoded!=="string"||encoded.length>128||!/^[A-Za-z0-9_-]+={0,2}$/.test(encoded))return "fixture_attachment_invalid";
  const bytes=un64(encoded);
- if(bytes.length!==61)return "fixture_attachment_invalid";
+ if(bytes.length!==60)return "fixture_attachment_invalid";
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
  if(hash!==FIXTURE_SHA)return "fixture_hash_mismatch";
  return "fixture_pass";
@@ -103,7 +104,9 @@ Deno.serve(async req=>{
    if(error||!user?.email||!await admin(user.id,user.email))return reply(403,{status:"forbidden"});
    const raw=await req.text();if(raw.length>512)return reply(413,{status:"invalid"});
    const input=JSON.parse(raw);const email=String(input.email||"").trim().toLowerCase();
-   if(!/^[a-z0-9.+_-]{1,64}@gmail\.com$/.test(email))return reply(400,{status:"invalid_test_account"});
+   if(!/^[a-z0-9.+_-]{1,64}@gmail\.com$/.test(email)||email!==env("CGA_MAIL_FORWARD_QA_DESTINATION").trim().toLowerCase())return reply(400,{status:"invalid_test_account"});
+   const claim=await db.from("cga_mail_forward_qa_claims").select("outcome").eq("pilot","MAIL-04.7").eq("provider_email_id",env("CGA_MAIL_FORWARD_QA_EMAIL_ID")).maybeSingle();
+   if(claim.error||claim.data?.outcome!=="accepted")return reply(403,{status:"forward_not_verified"});
    const verifier=b64(random(32)),challenge=b64(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(verifier))));
    const state=await seal({actor:user.id,email,verifier,exp:Date.now()+600000});
    const auth=new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -117,7 +120,7 @@ Deno.serve(async req=>{
  const code=q.get("code"),state=q.get("state");
  if(!code||code.length>2048||!state)return reply(400,{status:"missing_callback"});
  let s:State;
- try{s=await open(state);if(!await admin(s.actor))return reply(403,{status:"forbidden"});}catch{return reply(400,{status:"invalid_or_expired_state"});}
+ try{s=await open(state);if(!await admin(s.actor)||s.email!==env("CGA_MAIL_FORWARD_QA_DESTINATION").trim().toLowerCase())return reply(403,{status:"forbidden"});}catch{return reply(400,{status:"invalid_or_expired_state"});}
  // OAuth codes are single-use; PKCE verifier is encrypted inside short-lived state.
  // This QA reads only the named synthetic fixture and keeps no persistent grant.
  let grant:any=null,refresh:any=null,result="qa_failed";
