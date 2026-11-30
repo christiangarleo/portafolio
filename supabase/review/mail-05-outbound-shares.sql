@@ -7,6 +7,7 @@ create table public.cga_mail_outbound_shares (
  size integer not null check (size between 1 and 5242880),
  sha text not null check (sha ~ '^[a-f0-9]{64}$'),
  token_hash text not null unique check (token_hash ~ '^[a-f0-9]{64}$'),
+ redemptions smallint not null default 0 check (redemptions between 0 and 10),
  status text not null default 'pending' check (status in ('pending','ready','revoked')),
  created_at timestamptz not null default now(),
  expires_at timestamptz not null,
