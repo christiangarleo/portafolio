@@ -22,7 +22,7 @@ a{color:#09b3dc}#status{min-height:2em;overflow-wrap:anywhere} :focus-visible{ou
 </head>
 <body><main>
 <small>CGA MAIL / QA TEMPORAL</small><h1>Conectar Gmail</h1>
-<p>Prueba de autorización de solo lectura. No importa mensajes, no descarga adjuntos ni conserva tokens de Gmail.</p>
+<p>Prueba de solo lectura de un único correo sintético (CGA-MAIL-QA-20261130-02). Comprueba su archivo TXT en memoria y revoca la autorización. No conserva correos, adjuntos ni tokens.</p>
 <label for="email">Cuenta Gmail de prueba</label>
 <input id="email" type="email" autocomplete="off" placeholder="cuenta@gmail.com" maxlength="74" required>
 <button id="connect" type="button" disabled>Conectar Gmail</button>
@@ -41,7 +41,7 @@ try{
   const approved=await sb.from("portfolio_cv_admins").select("user_id").eq("user_id",user.id).maybeSingle();
   if(approved.error||!approved.data){status.textContent="No se pudo verificar el permiso de administrador.";}
   else{
-   button.disabled=false;status.textContent="Sesión verificada. Ingresá la cuenta Gmail autorizada.";
+   button.disabled=false;status.textContent="Sesión verificada. Ingresá la cuenta Gmail autorizada que recibió el archivo de prueba.";
    button.addEventListener("click",async()=>{
     if(!email.reportValidity()||!/^[a-z0-9.+_-]{1,64}@gmail\.com$/i.test(email.value.trim())){status.textContent="Ingresá una dirección Gmail válida.";return;}
     button.disabled=true;status.textContent="Solicitando autorización…";
