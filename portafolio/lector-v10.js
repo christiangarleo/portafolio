@@ -6,11 +6,10 @@
   if (!manifest) throw Error("Portfolio language manifest missing");
   const t=value=>window.CGALang?.t(value) ?? value;
   const SOURCE_PDF=manifest.url;
-  // Cache-busting per visit prevents older PDFs being reused after a replacement.
-  // Keep the nonce constant within the current visit, allowing page-to-page reuse.
+  // Stable asset version allows browser cache reuse. Bump when public PDFs change.
   const CACHE_NONCE = "20261129-assets-v1";
   // The reader always consumes A4; an independent A3 edition is used for download when available.
-  // Download is retrieved with no-store, then passed directly to PDF.js.
+  // Download uses the versioned URL, then is passed directly to PDF.js.
   const VIEW_URL = SOURCE_PDF + "?download=" + encodeURIComponent(manifest.filename) + "&cacheNonce=" + CACHE_NONCE;
   const A3_URL=manifest.downloadUrl?manifest.downloadUrl+"?download="+encodeURIComponent(manifest.downloadFile)+"&cacheNonce="+CACHE_NONCE:null;
   let a3Available=false,a4Available=false;
@@ -672,8 +671,7 @@
         document.head.appendChild(script);
       });
       library.GlobalWorkerOptions.workerSrc = PDFJS_CDN + "pdf.worker.min.js";
-      // Fetching the same URL used for the confirmed-correct download
-      // avoids serving an older cached PDF from the plain public URL.
+      // Fetch the versioned reading edition, reusing the browser cache when valid.
       setLoading(locale==="en"?"Downloading PDF":"Descargando PDF",true,"download");
       const response = await fetch(VIEW_URL, { cache: "default", credentials: "omit" });
       if (!response.ok) throw new Error("HTTP " + response.status + " al descargar el PDF");
