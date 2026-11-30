@@ -31,4 +31,3 @@ test('observed QA-045-EXCLUDE event',()=>assert.equal(eligible(event(['correo@ch
 test('observed QA-045-BCC-FINAL event',()=>assert.equal(eligible(event([ALLOWED],{to:[ALLOWED],cc:[],bcc:[ALLOWED]})),true));
 
 
-test('observed QA-045-BCC-FINAL event',()=>assert.equal(eligible(event([ALLOWED],{to:[ALLOWED],cc:[],bcc:[ALLOWED]})),true));
