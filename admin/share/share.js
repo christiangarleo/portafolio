@@ -14,7 +14,7 @@ async function refresh(){
  const d=await api("list");form.hidden=!d.enabled;list.replaceChildren();
  for(const item of d.items||[]){
   const card=document.createElement("article"),label=document.createElement("strong"),info=document.createElement("p"),button=document.createElement("button");
-  label.textContent=item.filename;info.textContent=({ready:"Disponible",pending:"Carga pendiente",revoked:"Revocado"}[item.status]||"No disponible")+" · Vence: "+new Date(item.expires_at).toLocaleString("es-PE");
+  label.textContent=item.filename;info.textContent=({ready:"Disponible",pending:"Carga pendiente",revoked:"Revocado"}[item.status]||"No disponible")+" · Vence: "+new Date(item.expires_at).toLocaleString("es-PE")+" · Solicitudes: "+item.redemptions+"/10";
   button.type="button";button.textContent=item.status==="revoked"?"Reintentar limpieza":"Revocar y eliminar copia";
   button.onclick=async()=>{if(busy||!confirm("¿Revocar este enlace y eliminar únicamente su copia de intercambio?"))return;busy=true;button.disabled=true;try{await api("revoke",{id:item.id});el("result").hidden=true;el("link").value="";status.textContent="Enlace revocado.";await refresh();}catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;}};
   card.append(label,info,button);list.append(card);
