@@ -10,9 +10,9 @@ const reply = (status: number, data: object) =>
 
 async function authorized(req: Request): Promise<boolean> {
   const key = Deno.env.get("CGA_SCANNER_PROBE_TOKEN");
-  if (!key || !/^[0-9a-f]{64}$/.test(key)) return false;
+  if (!key || !/^[a-z0-9]{64}$/.test(key)) return false;
   const presented = req.headers.get("X-CGA-Probe-Token") ?? "";
-  if (!/^[0-9a-f]{64}$/.test(presented)) return false;
+  if (!/^[a-z0-9]{64}$/.test(presented)) return false;
   const [a,b] = await Promise.all([
     digest(encoder.encode(presented)), digest(encoder.encode(key)),
   ]);
