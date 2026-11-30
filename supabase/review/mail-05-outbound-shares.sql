@@ -19,4 +19,6 @@ revoke all on table public.cga_mail_outbound_shares from public,anon,authenticat
 grant select,insert,update on table public.cga_mail_outbound_shares to service_role;
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values ('cga-mail-outbound-share','cga-mail-outbound-share',false,5242880,array['application/pdf']);
--- No browser storage policies for this bucket; service role only.
+-- Explicit restrictive guard also blocks accidental future permissive policies.
+create policy "CGA outbound share service only" on storage.objects as restrictive for all to anon, authenticated
+using (bucket_id <> 'cga-mail-outbound-share') with check (bucket_id <> 'cga-mail-outbound-share');
