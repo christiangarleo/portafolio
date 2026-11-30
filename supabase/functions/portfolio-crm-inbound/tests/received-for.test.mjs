@@ -29,3 +29,5 @@ test('observed QA-045-BCC event (CC/To, not proven BCC)',()=>assert.equal(eligib
 test('observed QA-045-EXCLUDE event',()=>assert.equal(eligible(event(['correo@christianarleo.com'],{to:['correo@christianarleo.com'],cc:[],bcc:[]})),false));
 
 test('observed QA-045-BCC-FINAL event',()=>assert.equal(eligible(event([ALLOWED],{to:[ALLOWED],cc:[],bcc:[ALLOWED]})),true));
+
+test('observed QA-045-BCC-FINAL event',()=>assert.equal(eligible(event([ALLOWED],{to:[ALLOWED],cc:[],bcc:[ALLOWED]})),true));
