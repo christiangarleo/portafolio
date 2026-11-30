@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const successVideoSources=Object.freeze({
-    es:"https://gprhevdotoykofrxbufv.supabase.co/storage/v1/object/public/portafolio-videos/confirmacion-solicitud-es.mp4"
+    es:"/public-media/portafolio-videos/confirmacion-solicitud-es.mp4"
   });
   // Presentation only: never throw into the submission flow after CRM has accepted the lead.
   function mount({locale="es",submitted=false}={}){

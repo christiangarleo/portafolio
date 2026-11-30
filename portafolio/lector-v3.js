@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const PDF_URL = "https://gprhevdotoykofrxbufv.supabase.co/storage/v1/object/public/portafolio/Christian_Arleo_Portafolio.pdf";
+  const PDF_URL = "/public-media/portafolio/Christian_Arleo_Portafolio.pdf";
   const BASE_URL = "https://christianarleo.com/portafolio/";
   const TITLE = "Portafolio profesional de Christian Gabriel Arleo";
   const PDFJS_CDN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";

@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const SOURCE_PDF = "https://gprhevdotoykofrxbufv.supabase.co/storage/v1/object/public/portafolio/Christian_Arleo_Portafolio.pdf";
+  const SOURCE_PDF = "/public-media/portafolio/Christian_Arleo_Portafolio.pdf";
   // Cache-busting per visit prevents older PDFs being reused after a replacement.
   // Keep the nonce constant within the current visit, allowing page-to-page reuse.
   const CACHE_NONCE = String(Date.now());
