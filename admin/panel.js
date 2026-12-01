@@ -5,7 +5,7 @@ import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
 import { createMailLibrary } from "./mail-library.js?v=3";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
-import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=22-crm-multiaccounts";
+import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=23-crm-limit90s";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const el=id=>document.getElementById(id);
 const status=el("status");
@@ -614,7 +614,7 @@ async function openMailboxComposer(root,message=null){
    const {data,error}=await sb.functions.invoke("portfolio-crm-mail",{body:{id:attemptId,context:"general",recipient:to.value,subject:subject.value,...mailPayload,sender:from,in_reply_to:message?.id||null}});
    if(!isAdmin||currentUser?.id!==composeActor||!form.isConnected)return;if(error)throw error;
    if(data?.status==="accepted"){try{await store.remove();}catch{notice("Correo aceptado. El borrador se reconciliará al volver a abrirlo.",true);}dispose();notice("Correo aceptado por Resend.",false,{success:true});mailboxMode="sent";mailboxAccount=from;mailboxPage=0;await loadMailbox();return;}
-   const labels={files_not_configured:"El envío con archivos aún no está habilitado.",invalid_files:"Revisá los archivos adjuntos o imágenes.",invalid_sender:"Seleccioná una cuenta autorizada. Actualizá el CRM si es necesario.",sender_mismatch:"La cuenta no coincide con el correo original.",conflict:"El intento no coincide con el envío registrado.",contact_blocked:"Contacto no autorizado.",decision_changed:"Revisá la decisión de la solicitud.",limit:"Límite de 10 intentos de CRM por 24 horas.",duplicate:"Ya se envió un mensaje idéntico recientemente.",uncertain_previous:"Existe un envío sin confirmar. Consultá Enviados.",failed:"El proveedor rechazó el envío.",invalid_reply:"El destinatario no coincide con el mensaje.",sender_not_configured:"Remitente no habilitado."};
+   const labels={files_not_configured:"El envío con archivos aún no está habilitado.",invalid_files:"Revisá los archivos adjuntos o imágenes.",invalid_sender:"Seleccioná una cuenta autorizada. Actualizá el CRM si es necesario.",sender_mismatch:"La cuenta no coincide con el correo original.",conflict:"El intento no coincide con el envío registrado.",contact_blocked:"Contacto no autorizado.",decision_changed:"Revisá la decisión de la solicitud.",limit:"Límite de 90 intentos de CRM por 24 horas.",duplicate:"Ya se envió un mensaje idéntico recientemente.",uncertain_previous:"Existe un envío sin confirmar. Consultá Enviados.",failed:"El proveedor rechazó el envío.",invalid_reply:"El destinatario no coincide con el mensaje.",sender_not_configured:"Remitente no habilitado."};
    status.textContent=labels[data?.status]||"Resultado no confirmado. Consultá Enviados antes de repetir.";
    if(["files_not_configured","invalid_files","contact_blocked","decision_changed","limit","duplicate","failed","invalid_reply","sender_not_configured","invalid_sender","sender_mismatch"].includes(data?.status)){attemptId=null;sender.disabled=locked;to.disabled=false;subject.disabled=false;body.disabled=false;format.lock(false);await flushDraft(true);}
   }catch{status.textContent="Resultado no confirmado. Consultá Enviados antes de repetir."; }
