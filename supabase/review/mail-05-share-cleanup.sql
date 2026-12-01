@@ -3,6 +3,7 @@
 -- Never print the token or the contents of vault.decrypted_secrets.
 create table public.cga_mail_share_cleanup_control (
  id boolean primary key default true check(id),
+ enabled boolean not null default false,
  token_hash text not null check(token_hash ~ '^[a-f0-9]{64}$')
 );
 alter table public.cga_mail_share_cleanup_control enable row level security;
