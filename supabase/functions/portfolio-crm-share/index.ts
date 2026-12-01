@@ -31,6 +31,19 @@ async function revoke(id:string,owner:string){
  const release=await db.from(TABLE).update({slot:null}).eq("id",id).eq("owner_id",owner).eq("status","revoked");
  return !release.error;
 }
+// Bounded cleanup only touches this dedicated outbound bucket and reserved rows.
+// On normal admin activity, expired/revoked copies are removed without a separate scheduler.
+async function cleanupExpired(owner:string){
+ const now=new Date().toISOString(),stale=new Date(Date.now()-3600000).toISOString();
+ const rows=await db.from(TABLE).select("id,owner_id,status,created_at,expires_at").eq("owner_id",owner).not("slot","is",null).or("status.eq.revoked,expires_at.lte."+now+",and(status.eq.pending,created_at.lte."+stale+")").limit(5);
+ if(rows.error)return false;
+ let ok=true;
+ for(const row of rows.data||[]){
+  if(!uuid.test(row.id)||row.owner_id!==owner){ok=false;continue;}
+  try{if(!await revoke(row.id,owner))ok=false;}catch{ok=false;}
+ }
+ return ok;
+}
 Deno.serve(async req=>{
  const origin=req.headers.get("origin")||"";
  const headers:Record<string,string>={"Content-Type":"application/json","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Vary":"Origin"};
@@ -56,10 +69,11 @@ Deno.serve(async req=>{
   }
   if(!["create","list","revoke"].includes(action||""))return reply(400,{status:"invalid"});
   const owner=await actor(req);if(!owner)return reply(403,{status:"forbidden"});
+  const cleanup_ok=action==="list"||(action==="create"&&enabled)?await cleanupExpired(owner):true;
   if(action==="list"){
    const r=await db.from(TABLE).select("id,filename,size,expires_at,status,created_at,redemptions").eq("owner_id",owner).not("slot","is",null).order("created_at",{ascending:false}).limit(5);
    if(r.error)return reply(503,{status:"unavailable"});
-   return reply(200,{status:"ok",enabled,items:r.data||[]});
+   return reply(200,{status:"ok",enabled,cleanup_ok,items:r.data||[]});
   }
   if(action==="revoke"){
    const x=await input(req,512);if(!uuid.test(x?.id||""))return reply(400,{status:"invalid"});
