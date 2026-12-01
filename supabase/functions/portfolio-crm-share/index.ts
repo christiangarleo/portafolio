@@ -95,7 +95,7 @@ Deno.serve(async req=>{
    if(signed.error||!signed.data?.signedUrl)return reply(404,{status:"unavailable"});
    return reply(200,{status:"ready",url:signed.data.signedUrl});
   }
-  if(!["create","list","revoke"].includes(action||""))return reply(400,{status:"invalid"});
+  if(!["create","list","revoke","rotate"].includes(action||""))return reply(400,{status:"invalid"});
   const owner=await actor(req);if(!owner)return reply(403,{status:"forbidden"});
   const mode=await sharingState(),enabled=mode.available;
   const cleanup_ok=action==="list"||(action==="create"&&enabled)?await cleanupExpired(owner):true;
@@ -103,6 +103,20 @@ Deno.serve(async req=>{
    const r=await db.from(TABLE).select("id,filename,size,expires_at,status,created_at,redemptions").eq("owner_id",owner).not("slot","is",null).order("created_at",{ascending:false}).limit(5);
    if(r.error)return reply(503,{status:"unavailable"});
    return reply(200,{status:"ok",enabled,test_mode:!mode.general&&enabled,cleanup_ok,items:r.data||[]});
+  }
+  if(action==="rotate"){
+   if(!enabled)return reply(503,{status:"disabled"});
+   const x=await input(req,512);if(!uuid.test(x?.id||""))return reply(400,{status:"invalid"});
+   const now=new Date().toISOString();
+   const r=await db.from(TABLE).select("id,token_hash,filename,sha,size,expires_at,redemptions").eq("id",x.id).eq("owner_id",owner).eq("status","ready").gt("expires_at",now).lt("redemptions",10).maybeSingle();
+   if(r.error||!r.data)return reply(404,{status:"unavailable"});
+   const row=r.data;
+   if(!mode.general&&(row.filename!=="CGA-MAIL-05.3-QA.pdf"||row.size!==603||row.sha!=="911f89ed76c92f76995e49ba31b5649d52483a01f97ccaf022bd9a8e6bd9c628"))return reply(404,{status:"unavailable"});
+   const token=makeToken(),hash=await tokenHash(token);
+   // Replace only the token hash. Preserve expiry, reservations, bytes, and quota.
+   const rotated=await db.from(TABLE).update({token_hash:hash}).eq("id",row.id).eq("owner_id",owner).eq("status","ready").eq("token_hash",row.token_hash).gt("expires_at",new Date().toISOString()).lt("redemptions",10).select("expires_at").maybeSingle();
+   if(rotated.error||!rotated.data)return reply(409,{status:"unavailable"});
+   return reply(200,{status:"ready",link:"https://christianarleo.com/descargar/#t="+token,expires_at:rotated.data.expires_at});
   }
   if(action==="revoke"){
    const x=await input(req,512);if(!uuid.test(x?.id||""))return reply(400,{status:"invalid"});
