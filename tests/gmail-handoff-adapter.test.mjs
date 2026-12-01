@@ -12,7 +12,7 @@ async function scenario(options={}){
  const row={id:ref,attachment_count:1};
  const a={id:aid,filename:'fixture.txt',content_type:'text/plain',size:3,download_url:'https://cdn.example.test/fixture',expires_at:'2099-01-01T00:00:00Z',...options.attachment};
  const received={id:emailId,received_for:['hola@christianarleo.com'],attachments:[{id:aid,filename:'fixture.txt'}],text:'NOT FORWARDED',...options.received};
- const db={from(table){
+ const db={rpc:async(name,args)=>{assert.equal(name,'reserve_cga_mail_gmail_handoff');assert.deepEqual({...args},{p_ref:ref,p_provider:emailId});events.push('claim');if(options.full)return {data:'quota_deferred',error:null};if(state.claim)return {data:'already_claimed',error:null};state.claim={status:'claimed'};return {data:'claimed',error:null};},from(table){
   if(table==='portfolio_crm_inbound_attachments')return {select:()=>({eq:()=>({limit:async()=>({data:options.infected?[{file_id:aid}]:[],error:null})})})};
   if(table==='portfolio_crm_files')return {select:()=>({in:async()=>({data:[{scan_status:'infected'}],error:null})})};
   assert.equal(table,'cga_mail_gmail_handoffs');
