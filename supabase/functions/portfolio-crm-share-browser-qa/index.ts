@@ -1,0 +1,95 @@
+// QA-only derivative of ccbc275b18909a6a4fff2f10fcff03cbdb866082; fixed synthetic PDF, one reservation, no production access.
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import {createClient} from "npm:@supabase/supabase-js@2.57.0";
+import {fileName,checkFileBytes,fileDigest} from "../portfolio-crm-mail/mail-format.js";
+import {validToken,validUpload,planRedemption} from "./share-policy.mjs";
+const env=(k:string)=>Deno.env.get(k)||"";
+const db=createClient(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
+const TABLE="cga_mail_share_browser_qa",BUCKET="cga-mail-share-qa",MAX=603;
+const origins=new Set(["https://christianarleo.com","https://www.christianarleo.com"]);
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const enc=new TextEncoder();
+const tokenHash=async(t:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(t))),b=>b.toString(16).padStart(2,"0")).join("");
+const makeToken=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function input(req:Request,max:number){
+ if(!req.body)throw Error("invalid");
+ const reader=req.body.getReader(),chunks:Uint8Array[]=[];let n=0;
+ try{for(;;){const {value,done}=await reader.read();if(done)break;n+=value.length;if(n>max){await reader.cancel();throw Error("too_large");}chunks.push(value);}}finally{reader.releaseLock();}
+ const bytes=new Uint8Array(n);let p=0;for(const c of chunks){bytes.set(c,p);p+=c.length;}
+ return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+}
+async function actor(req:Request){
+ const jwt=req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];if(!jwt||jwt.length>8192)return null;
+ const {data:{user},error}=await db.auth.getUser(jwt);if(error||!user?.email||!uuid.test(user.id))return null;
+ const r=await db.from("portfolio_cv_admins").select("approved_email").eq("user_id",user.id).maybeSingle();
+ return !r.error&&r.data?.approved_email?.toLowerCase()===user.email.toLowerCase()?user.id:null;
+}
+async function revoke(id:string,owner:string){
+ const row=await db.from(TABLE).update({status:"revoked"}).eq("id",id).eq("owner_id",owner).select("id").maybeSingle();
+ if(row.error||!row.data)return false;
+ const removed=await db.storage.from(BUCKET).remove([owner+"/"+id]);
+ if(removed.error)return false; // revoked but slot retained for retry
+ // Keep the one-shot reservation even after cleanup.
+ return true;
+}
+Deno.serve(async req=>{
+ const origin=req.headers.get("origin")||"";
+ const headers:Record<string,string>={"Content-Type":"application/json","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Vary":"Origin"};
+ if(origins.has(origin)){headers["Access-Control-Allow-Origin"]=origin;headers["Access-Control-Allow-Headers"]="authorization,apikey,content-type,x-client-info";headers["Access-Control-Allow-Methods"]="POST, OPTIONS";}
+ const reply=(status:number,data:object)=>new Response(JSON.stringify(data),{status,headers});
+ if(req.method==="OPTIONS")return new Response(null,{status:origins.has(origin)?204:403,headers});
+ if(req.method!=="POST"||!origins.has(origin))return reply(403,{status:"forbidden"});
+ const action=new URL(req.url).searchParams.get("action"),enabled=Date.now()<Date.parse("2026-12-02T05:00:00Z");
+ try{
+  if(action==="redeem"){
+   if(!enabled)return reply(503,{status:"disabled"});
+   const x=await input(req,512);if(!validToken(x?.token))return reply(404,{status:"unavailable"});
+   const r=await db.from(TABLE).select("id,owner_id,filename,expires_at,redemptions").eq("token_hash",await tokenHash(x.token)).eq("status","ready").gt("expires_at",new Date().toISOString()).maybeSingle();
+   if(r.error||!r.data)return reply(404,{status:"unavailable"});
+   const row=r.data,plan=planRedemption(row.redemptions,row.expires_at,Date.now());
+   if(!plan||!uuid.test(row.id)||!uuid.test(row.owner_id))return reply(404,{status:"unavailable"});
+   // Reserve issuance atomically before signing. Concurrent or failed reservations fail closed.
+   const reserved=await db.from(TABLE).update({redemptions:plan.next}).eq("id",row.id).eq("owner_id",row.owner_id).eq("status","ready").eq("redemptions",row.redemptions).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
+   if(reserved.error||!reserved.data)return reply(404,{status:"unavailable"});
+   const signed=await db.storage.from(BUCKET).createSignedUrl(row.owner_id+"/"+row.id,plan.seconds,{download:row.filename});
+   if(signed.error||!signed.data?.signedUrl)return reply(404,{status:"unavailable"});
+   return reply(200,{status:"ready",url:signed.data.signedUrl});
+  }
+  if(!["create","list","revoke"].includes(action||""))return reply(400,{status:"invalid"});
+  const owner=await actor(req);if(!owner)return reply(403,{status:"forbidden"});
+  if(action==="list"){
+   const r=await db.from(TABLE).select("id,filename,size,expires_at,status,created_at,redemptions").eq("owner_id",owner).not("slot","is",null).order("created_at",{ascending:false}).limit(5);
+   if(r.error)return reply(503,{status:"unavailable"});
+   return reply(200,{status:"ok",enabled,items:r.data||[]});
+  }
+  if(action==="revoke"){
+   const x=await input(req,512);if(!uuid.test(x?.id||""))return reply(400,{status:"invalid"});
+   const r=await db.from(TABLE).select("status,created_at").eq("id",x.id).eq("owner_id",owner).maybeSingle();
+   if(r.error||!r.data)return reply(404,{status:"unavailable"});
+   if(r.data.status==="pending"&&Date.now()-Date.parse(r.data.created_at)<900000)return reply(409,{status:"upload_in_progress"});
+   const done=await revoke(x.id,owner);return reply(done?200:503,{status:done?"revoked":"cleanup_pending"});
+  }
+  if(!enabled)return reply(503,{status:"disabled"});
+  const x=await input(req,4096);
+  if(!validUpload(x)||x.days!==1||x.filename!=="CGA-MAIL-05.3-QA.pdf")return reply(400,{status:"invalid"});
+  let filename:string,bytes:Uint8Array;
+  try{
+   const f=fileName(x.filename);if(f.mime!=="application/pdf")throw Error("type");filename=f.name;
+   bytes=Uint8Array.from(atob(x.b64),c=>c.charCodeAt(0));
+   if(bytes.length!==MAX||!checkFileBytes(bytes,"application/pdf")||await fileDigest(bytes)!=="911f89ed76c92f76995e49ba31b5649d52483a01f97ccaf022bd9a8e6bd9c628")throw Error("bytes");
+  }catch{return reply(400,{status:"invalid_pdf"});}
+  const id=crypto.randomUUID(),token=makeToken(),sha=await fileDigest(bytes),expires_at=new Date(Date.now()+900000).toISOString(),token_hash=await tokenHash(token);
+  let reserved=false;
+  for(let slot=1;slot<=1;slot++){
+   const r=await db.from(TABLE).insert({id,owner_id:owner,slot,filename,size:bytes.length,sha,token_hash,expires_at});
+   if(!r.error){reserved=true;break;}
+   if(r.error.code!=="23505")return reply(503,{status:"unavailable"});
+  }
+  if(!reserved)return reply(409,{status:"share_limit"});
+  const upload=await db.storage.from(BUCKET).upload(owner+"/"+id,new Blob([bytes],{type:"application/pdf"}),{contentType:"application/pdf",upsert:false,cacheControl:"0"});
+  if(upload.error){await revoke(id,owner);return reply(503,{status:"upload_failed"});}
+  const ready=await db.from(TABLE).update({status:"ready"}).eq("id",id).eq("owner_id",owner).eq("status","pending").select("id").maybeSingle();
+  if(ready.error||!ready.data){await revoke(id,owner);return reply(503,{status:"upload_failed"});}
+  return reply(200,{status:"ready",link:"https://christianarleo.com/descargar-qa/#t="+token,expires_at});
+ }catch{return reply(503,{status:"unavailable"});}
+});
