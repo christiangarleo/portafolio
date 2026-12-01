@@ -38,14 +38,9 @@ export async function handoffGmail({db,event,row,boundedBody}){
    return boundedBody(r.body,a.size);
   },
   claim:async(ref,id)=>{
-   const day=new Date().toISOString().slice(0,10);
-   for(let slot=1;slot<=5;slot++){
-    const r=await db.from(TABLE).insert({inbound_id:ref,provider_email_id:id,day,slot});
-    if(!r.error)return "claimed";
-    if(r.error.code!=="23505")throw Error("handoff_claim");
-    if(await existing(ref))return "already_claimed";
-   }
-   return "quota_deferred";
+   const r=await db.rpc("reserve_cga_mail_gmail_handoff",{p_ref:ref,p_provider:id});
+   if(r.error||!["claimed","already_claimed","quota_deferred","blocked_route"].includes(r.data))throw Error("handoff_claim");
+   return r.data;
   },
   send:async p=>{
    const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+sendKey,"Content-Type":"application/json","Idempotency-Key":p.idempotencyKey},body:JSON.stringify({from:"hola@christianarleo.com",to:[dest],subject:p.subject,text:"Adjuntos de un correo recibido en CGA Mail. Gmail aporta filtros de seguridad, no certifica ausencia de malware. Abrir únicamente si se esperaba el documento. No responder a este mensaje.",attachments:p.attachments}),redirect:"error",signal:AbortSignal.timeout(10000)});
