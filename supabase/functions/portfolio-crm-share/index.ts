@@ -47,9 +47,12 @@ async function cleanupExpired(owner?:string){
  return ok;
 }
 // Single administrative switch; no new manually configured secret.
-async function sharingEnabled(){
- const r=await db.from("cga_mail_share_cleanup_control").select("enabled").eq("id",true).maybeSingle();
- return !r.error&&r.data?.enabled===true;
+async function sharingState(){
+ const r=await db.from("cga_mail_share_cleanup_control").select("enabled,test_until").eq("id",true).maybeSingle();
+ if(r.error||!r.data)return {general:false,testUntil:0,available:false};
+ const general=r.data.enabled===true,until=Date.parse(r.data.test_until||"");
+ const testUntil=Number.isFinite(until)&&until>Date.now()?until:0;
+ return {general,testUntil,available:general||testUntil>0};
 }
 async function cleanupAuthorized(req:Request){
  const token=req.headers.get("x-cga-cleanup-token")||"";
@@ -79,10 +82,11 @@ Deno.serve(async req=>{
  try{
   if(action==="redeem"){
    const x=await input(req,512);if(!validToken(x?.token))return reply(404,{status:"unavailable"});
-   if(!await sharingEnabled())return reply(503,{status:"disabled"});
-   const r=await db.from(TABLE).select("id,owner_id,filename,expires_at,redemptions").eq("token_hash",await tokenHash(x.token)).eq("status","ready").gt("expires_at",new Date().toISOString()).maybeSingle();
+   const mode=await sharingState();if(!mode.available)return reply(503,{status:"disabled"});
+   const r=await db.from(TABLE).select("id,owner_id,filename,expires_at,redemptions,sha,size").eq("token_hash",await tokenHash(x.token)).eq("status","ready").gt("expires_at",new Date().toISOString()).maybeSingle();
    if(r.error||!r.data)return reply(404,{status:"unavailable"});
-   const row=r.data,plan=planRedemption(row.redemptions,row.expires_at,Date.now());
+   const row=r.data;if(!mode.general&&(row.sha!=="911f89ed76c92f76995e49ba31b5649d52483a01f97ccaf022bd9a8e6bd9c628"||row.size!==603))return reply(404,{status:"unavailable"});
+   const plan=planRedemption(row.redemptions,row.expires_at,Date.now());
    if(!plan||!uuid.test(row.id)||!uuid.test(row.owner_id))return reply(404,{status:"unavailable"});
    // Reserve issuance atomically before signing. Concurrent or failed reservations fail closed.
    const reserved=await db.rpc("reserve_cga_mail_share_download",{p_id:row.id,p_owner:row.owner_id,p_token_hash:await tokenHash(x.token),p_expected:row.redemptions});
@@ -93,12 +97,12 @@ Deno.serve(async req=>{
   }
   if(!["create","list","revoke"].includes(action||""))return reply(400,{status:"invalid"});
   const owner=await actor(req);if(!owner)return reply(403,{status:"forbidden"});
-  const enabled=await sharingEnabled();
+  const mode=await sharingState(),enabled=mode.available;
   const cleanup_ok=action==="list"||(action==="create"&&enabled)?await cleanupExpired(owner):true;
   if(action==="list"){
    const r=await db.from(TABLE).select("id,filename,size,expires_at,status,created_at,redemptions").eq("owner_id",owner).not("slot","is",null).order("created_at",{ascending:false}).limit(5);
    if(r.error)return reply(503,{status:"unavailable"});
-   return reply(200,{status:"ok",enabled,cleanup_ok,items:r.data||[]});
+   return reply(200,{status:"ok",enabled,test_mode:!mode.general&&enabled,cleanup_ok,items:r.data||[]});
   }
   if(action==="revoke"){
    const x=await input(req,512);if(!uuid.test(x?.id||""))return reply(400,{status:"invalid"});
@@ -108,7 +112,7 @@ Deno.serve(async req=>{
    const done=await revoke(x.id,owner);return reply(done?200:503,{status:done?"revoked":"cleanup_pending"});
   }
   if(!enabled)return reply(503,{status:"disabled"});
-  const x=await input(req,7000000);
+  const x=await input(req,mode.general?7000000:4096);
   if(!validUpload(x))return reply(400,{status:"invalid"});
   let filename:string,bytes:Uint8Array;
   try{
@@ -116,11 +120,14 @@ Deno.serve(async req=>{
    bytes=Uint8Array.from(atob(x.b64),c=>c.charCodeAt(0));
    if(bytes.length>MAX||!checkFileBytes(bytes,"application/pdf"))throw Error("bytes");
   }catch{return reply(400,{status:"invalid_pdf"});}
-  const id=crypto.randomUUID(),token=makeToken(),sha=await fileDigest(bytes),expires_at=new Date(Date.now()+x.days*86400000).toISOString(),token_hash=await tokenHash(token);
+  const sha=await fileDigest(bytes);
+  if(!mode.general&&(filename!=="CGA-MAIL-05.3-QA.pdf"||bytes.length!==603||sha!=="911f89ed76c92f76995e49ba31b5649d52483a01f97ccaf022bd9a8e6bd9c628"))return reply(400,{status:"invalid_pdf"});
+  const id=crypto.randomUUID(),token=makeToken(),expires_at=new Date(mode.general?Date.now()+x.days*86400000:Math.min(Date.now()+899000,mode.testUntil)).toISOString(),token_hash=await tokenHash(token);
   let reserved=false;
   for(let slot=1;slot<=5;slot++){
    const r=await db.from(TABLE).insert({id,owner_id:owner,slot,filename,size:bytes.length,sha,token_hash,expires_at});
    if(!r.error){reserved=true;break;}
+   if(r.error.code==="23514"&&!mode.general)return reply(409,{status:"share_limit"});
    if(r.error.code!=="23505")return reply(503,{status:"unavailable"});
   }
   if(!reserved)return reply(409,{status:"share_limit"});
