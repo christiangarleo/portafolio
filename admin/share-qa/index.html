@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src https://gprhevdotoykofrxbufv.supabase.co https://cdn.jsdelivr.net; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>CGA Mail | Enlaces de descarga</title>
+<style>:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#161616;color:#f4f4f4}body{margin:0;padding:24px;display:grid;place-items:center}main{width:min(100%,620px);box-sizing:border-box;padding:24px;background:#222;border:1px solid #444;border-radius:16px}h1{margin:.5rem 0;font-size:1.6rem}p,label{line-height:1.55;color:#ddd}a{color:#63d5ed}input,select,button{font:inherit;box-sizing:border-box;padding:10px;margin:6px 0;border:1px solid #777;border-radius:8px}input:not([type=checkbox]),select{width:100%;background:#161616;color:inherit}button{background:#09b3dc;color:#161616;font-weight:700;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}label{display:block;margin-top:12px}article{padding:12px 0;border-top:1px solid #555;overflow-wrap:anywhere}small{color:#ccc}#status{min-height:1.5em}input[readonly]{overflow:hidden}section[hidden],form[hidden]{display:none}:focus-visible{outline:3px solid #f6db0e;outline-offset:3px}</style>
+</head>
+<body><main>
+<small>CGA MAIL / PRUEBA AISLADA</small><h1>Prueba de enlaces de descarga</h1>
+<p>Generá un enlace temporal para el PDF sintético de 603 bytes. Probalo en una ventana privada sin iniciar sesión y luego revocalo. No uses documentos personales.</p>
+<p><strong>No subas documentos recibidos que estén en cuarentena.</strong> Esta prueba permite una única generación, 15 minutos de vigencia y hasta diez solicitudes de descarga.</p>
+<form id="form" hidden><p>Archivo de prueba incluido: CGA-MAIL-05.3-QA.pdf</p>
+
+<label><input id="own" type="checkbox" required> Confirmo la prueba con el documento sintético.</label>
+<button id="create" type="submit">Crear enlace de prueba</button></form>
+<p id="status" role="status" aria-live="polite">Comprobando sesión…</p>
+<section id="result" hidden><label for="link">Enlace generado (copialo ahora)</label><input id="link" readonly><button id="copy" type="button">Copiar enlace</button><p id="expiry"></p></section>
+<h2>Copias compartidas</h2><div id="list"></div>
+<p><a href="/admin/">Volver a CGA Mail</a></p>
+</main><script type="module" src="./share.js"></script></body></html>
