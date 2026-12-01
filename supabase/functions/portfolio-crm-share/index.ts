@@ -46,6 +46,11 @@ async function cleanupExpired(owner?:string){
  }
  return ok;
 }
+// Single administrative switch; no new manually configured secret.
+async function sharingEnabled(){
+ const r=await db.from("cga_mail_share_cleanup_control").select("enabled").eq("id",true).maybeSingle();
+ return !r.error&&r.data?.enabled===true;
+}
 async function cleanupAuthorized(req:Request){
  const token=req.headers.get("x-cga-cleanup-token")||"";
  if(!/^[a-f0-9]{64}$/.test(token))return false;
@@ -60,7 +65,7 @@ Deno.serve(async req=>{
  const headers:Record<string,string>={"Content-Type":"application/json","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Vary":"Origin"};
  if(origins.has(origin)){headers["Access-Control-Allow-Origin"]=origin;headers["Access-Control-Allow-Headers"]="authorization,apikey,content-type,x-client-info";headers["Access-Control-Allow-Methods"]="POST, OPTIONS";}
  const reply=(status:number,data:object)=>new Response(JSON.stringify(data),{status,headers});
- const action=new URL(req.url).searchParams.get("action"),enabled=env("CGA_MAIL_SHARE_ENABLED")==="true";
+ const action=new URL(req.url).searchParams.get("action");
  if(action==="cleanup"){
   if(req.method!=="POST"||origin)return reply(403,{status:"forbidden"});
   try{
@@ -73,8 +78,8 @@ Deno.serve(async req=>{
  if(req.method!=="POST"||!origins.has(origin))return reply(403,{status:"forbidden"});
  try{
   if(action==="redeem"){
-   if(!enabled)return reply(503,{status:"disabled"});
    const x=await input(req,512);if(!validToken(x?.token))return reply(404,{status:"unavailable"});
+   if(!await sharingEnabled())return reply(503,{status:"disabled"});
    const r=await db.from(TABLE).select("id,owner_id,filename,expires_at,redemptions").eq("token_hash",await tokenHash(x.token)).eq("status","ready").gt("expires_at",new Date().toISOString()).maybeSingle();
    if(r.error||!r.data)return reply(404,{status:"unavailable"});
    const row=r.data,plan=planRedemption(row.redemptions,row.expires_at,Date.now());
@@ -88,6 +93,7 @@ Deno.serve(async req=>{
   }
   if(!["create","list","revoke"].includes(action||""))return reply(400,{status:"invalid"});
   const owner=await actor(req);if(!owner)return reply(403,{status:"forbidden"});
+  const enabled=await sharingEnabled();
   const cleanup_ok=action==="list"||(action==="create"&&enabled)?await cleanupExpired(owner):true;
   if(action==="list"){
    const r=await db.from(TABLE).select("id,filename,size,expires_at,status,created_at,redemptions").eq("owner_id",owner).not("slot","is",null).order("created_at",{ascending:false}).limit(5);
