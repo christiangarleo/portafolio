@@ -46,9 +46,21 @@ async function storeAttachments(emailId:string,row:{id:string,attachment_count:n
 }
 async function finishInbound(emailId:string,row:{id:string,attachment_count:number},duplicate:boolean,event:unknown){
  const stored=await storeAttachments(emailId,row,duplicate);
- if(stored.status!==200||Deno.env.get("CGA_MAIL_GMAIL_HANDOFF_ENABLED")!=="true")return stored;
- try{await handoffGmail({db,event,row,boundedBody});return stored;}
- catch{console.warn("crm_gmail_handoff_retry");return reply(503,"gmail_handoff_retry");}
+ if(stored.status!==200||row.attachment_count===0||Deno.env.get("CGA_MAIL_GMAIL_HANDOFF_ENABLED")!=="true")return stored;
+ // Only new signed events after explicit activation; never backfill old mail.
+ const cutoff=Date.parse(Deno.env.get("CGA_MAIL_GMAIL_HANDOFF_NOT_BEFORE")||"");
+ const eventTime=Date.parse((event as {created_at?:string})?.created_at||"");
+ if(!Number.isFinite(cutoff)||!Number.isFinite(eventTime)||eventTime<cutoff||eventTime>Date.now()+300000)return stored;
+ let outcome:string;
+ try{outcome=await handoffGmail({db,event,row,boundedBody});}
+ catch{outcome="failed_preflight";console.warn("crm_gmail_handoff_review");}
+ const terminal=["excluded","blocked_limits","blocked_route","blocked_metadata","blocked_content","blocked_known_infected","quota_deferred","failed_preflight"];
+ if(terminal.includes(outcome)){
+  // Never overwrite a concurrent claim or a provider outcome.
+  const state=await db.from("cga_mail_gmail_handoffs").upsert({inbound_id:row.id,provider_email_id:emailId,status:outcome},{onConflict:"inbound_id",ignoreDuplicates:true});
+  if(state.error)return reply(503,"gmail_handoff_status_retry");
+ }
+ return stored;
 }
 Deno.serve(async req=>{
  if(req.method!=="POST")return reply(405,"method");
