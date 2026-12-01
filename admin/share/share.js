@@ -17,7 +17,17 @@ async function refresh(){
   label.textContent=item.filename;info.textContent=(item.status==="ready"&&Date.parse(item.expires_at)<=Date.now()?"Vencido":({ready:"Disponible",pending:"Carga pendiente",revoked:"Revocado"}[item.status]||"No disponible"))+" · Vence: "+new Date(item.expires_at).toLocaleString("es-PE")+" · Solicitudes: "+item.redemptions+"/10";
   button.type="button";button.textContent=item.status==="revoked"?"Reintentar limpieza":"Revocar y eliminar copia";
   button.onclick=async()=>{if(busy||!confirm("¿Revocar este enlace y eliminar únicamente su copia de intercambio?"))return;busy=true;button.disabled=true;try{await api("revoke",{id:item.id});el("result").hidden=true;el("link").value="";status.textContent="Enlace revocado.";await refresh();}catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;}};
-  card.append(label,info,button);list.append(card);
+  card.append(label,info);
+  if(d.enabled&&item.status==="ready"&&Date.parse(item.expires_at)>Date.now()&&item.redemptions<10){
+   const rotate=document.createElement("button");rotate.type="button";rotate.textContent="Generar nuevo enlace";
+   rotate.onclick=async()=>{if(busy||!confirm("¿Generar un enlace nuevo? El anterior dejará de servir. No cambia el vencimiento ni el cupo."))return;busy=true;rotate.disabled=true;
+    try{const result=await api("rotate",{id:item.id});
+     if(!/^https:\/\/christianarleo\.com\/descargar\/#t=[A-Za-z0-9_-]{43}$/.test(result.link))throw Error("Respuesta inválida.");
+     el("link").value=result.link;el("expiry").textContent="Vence: "+new Date(result.expires_at).toLocaleString("es-PE");el("result").hidden=false;status.textContent="Nuevo enlace generado. Copialo ahora.";el("link").scrollIntoView({block:"center"});el("link").focus();el("link").select();
+    }catch(e){status.textContent=e.message;}finally{busy=false;rotate.disabled=false;}
+   };card.append(rotate,document.createTextNode(" "));
+  }
+  card.append(button);list.append(card);
  }
  if(!d.items?.length)list.textContent="Sin copias compartidas.";
  if(d.cleanup_ok===false){const warning=document.createElement("p");warning.textContent="Hay copias vencidas pendientes de limpieza; se volverá a intentar.";list.append(warning);}
