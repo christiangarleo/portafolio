@@ -48,8 +48,8 @@ Deno.serve(async req=>{
    const row=r.data,plan=planRedemption(row.redemptions,row.expires_at,Date.now());
    if(!plan||!uuid.test(row.id)||!uuid.test(row.owner_id))return reply(404,{status:"unavailable"});
    // Reserve issuance atomically before signing. Concurrent or failed reservations fail closed.
-   const reserved=await db.from(TABLE).update({redemptions:plan.next}).eq("id",row.id).eq("owner_id",row.owner_id).eq("status","ready").eq("redemptions",row.redemptions).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
-   if(reserved.error||!reserved.data)return reply(404,{status:"unavailable"});
+   const reserved=await db.rpc("reserve_cga_mail_share_download",{p_id:row.id,p_owner:row.owner_id,p_token_hash:await tokenHash(x.token),p_expected:row.redemptions});
+   if(reserved.error||reserved.data!==true)return reply(404,{status:"unavailable"});
    const signed=await db.storage.from(BUCKET).createSignedUrl(row.owner_id+"/"+row.id,plan.seconds,{download:row.filename});
    if(signed.error||!signed.data?.signedUrl)return reply(404,{status:"unavailable"});
    return reply(200,{status:"ready",url:signed.data.signedUrl});
