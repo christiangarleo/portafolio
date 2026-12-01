@@ -33,25 +33,44 @@ async function revoke(id:string,owner:string){
 }
 // Bounded cleanup only touches this dedicated outbound bucket and reserved rows.
 // On normal admin activity, expired/revoked copies are removed without a separate scheduler.
-async function cleanupExpired(owner:string){
+async function cleanupExpired(owner?:string){
  const now=new Date().toISOString(),stale=new Date(Date.now()-3600000).toISOString();
- const rows=await db.from(TABLE).select("id,owner_id,status,created_at,expires_at").eq("owner_id",owner).not("slot","is",null).or("status.eq.revoked,expires_at.lte."+now+",and(status.eq.pending,created_at.lte."+stale+")").limit(5);
+ let query=db.from(TABLE).select("id,owner_id,status,created_at,expires_at").not("slot","is",null).or("status.eq.revoked,expires_at.lte."+now+",and(status.eq.pending,created_at.lte."+stale+")");
+ if(owner)query=query.eq("owner_id",owner);
+ const rows=await query.order("created_at",{ascending:true}).limit(owner?5:20);
  if(rows.error)return false;
  let ok=true;
  for(const row of rows.data||[]){
-  if(!uuid.test(row.id)||row.owner_id!==owner){ok=false;continue;}
-  try{if(!await revoke(row.id,owner))ok=false;}catch{ok=false;}
+  if(!uuid.test(row.id)||!uuid.test(row.owner_id)||(owner&&row.owner_id!==owner)){ok=false;continue;}
+  try{if(!await revoke(row.id,row.owner_id))ok=false;}catch{ok=false;}
  }
  return ok;
+}
+async function cleanupAuthorized(req:Request){
+ const token=req.headers.get("x-cga-cleanup-token")||"";
+ if(!/^[a-f0-9]{64}$/.test(token))return false;
+ const r=await db.from("cga_mail_share_cleanup_control").select("token_hash").eq("id",true).maybeSingle();
+ if(r.error||!r.data||! /^[a-f0-9]{64}$/.test(r.data.token_hash))return false;
+ const expected=r.data.token_hash,actual=await tokenHash(token);
+ let diff=0;for(let i=0;i<64;i++)diff|=actual.charCodeAt(i)^expected.charCodeAt(i);
+ return diff===0;
 }
 Deno.serve(async req=>{
  const origin=req.headers.get("origin")||"";
  const headers:Record<string,string>={"Content-Type":"application/json","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Vary":"Origin"};
  if(origins.has(origin)){headers["Access-Control-Allow-Origin"]=origin;headers["Access-Control-Allow-Headers"]="authorization,apikey,content-type,x-client-info";headers["Access-Control-Allow-Methods"]="POST, OPTIONS";}
  const reply=(status:number,data:object)=>new Response(JSON.stringify(data),{status,headers});
+ const action=new URL(req.url).searchParams.get("action"),enabled=env("CGA_MAIL_SHARE_ENABLED")==="true";
+ if(action==="cleanup"){
+  if(req.method!=="POST"||origin)return reply(403,{status:"forbidden"});
+  try{
+   if(!await cleanupAuthorized(req))return reply(403,{status:"forbidden"});
+   const done=await cleanupExpired();
+   return reply(done?200:503,{status:done?"cleanup_complete":"cleanup_pending"});
+  }catch{return reply(503,{status:"cleanup_pending"});}
+ }
  if(req.method==="OPTIONS")return new Response(null,{status:origins.has(origin)?204:403,headers});
  if(req.method!=="POST"||!origins.has(origin))return reply(403,{status:"forbidden"});
- const action=new URL(req.url).searchParams.get("action"),enabled=env("CGA_MAIL_SHARE_ENABLED")==="true";
  try{
   if(action==="redeem"){
    if(!enabled)return reply(503,{status:"disabled"});
