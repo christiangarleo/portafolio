@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=10";
+import { attachMailFormat } from "./mail-format-ui.js?v=11-share-menu";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
 import { createMailLibrary } from "./mail-library.js?v=3";
@@ -573,8 +573,8 @@ async function openMailboxComposer(root,message=null){
  const submit=node("button","Enviar","cgaComposerSend");submit.type="submit";
  const cancel=tool("Descartar correo","×","cgaComposerDiscard");close.onclick=()=>{form.dataset.minimized="true";min.setAttribute("aria-expanded","false");void flushDraft();};
  const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"");status.setAttribute("role","status");
- const format=attachMailFormat(body,{richVersion:2,assetLibrary:mailLibrary,signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
- const composerBody=node("div",undefined,"cgaComposerBody"),footer=node("div",undefined,"cgaComposerFooter");const shareLink=node("a","Crear enlace de descarga (PDF propio)");shareLink.href="/admin/share/";shareLink.target="_blank";shareLink.rel="noopener noreferrer";shareLink.title="Abrir el generador de enlaces sin cerrar este borrador";composerBody.append(field("De",sender),field("Para",to),field("Asunto",subject),shareLink,format.element,body);footer.append(submit,cancel,status);form.append(header,composerBody,footer);
+ const format=attachMailFormat(body,{richVersion:2,assetLibrary:mailLibrary,shareDownloads:true,signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
+ const composerBody=node("div",undefined,"cgaComposerBody"),footer=node("div",undefined,"cgaComposerFooter");composerBody.append(field("De",sender),field("Para",to),field("Asunto",subject),format.element,body);footer.append(submit,cancel,status);form.append(header,composerBody,footer);
  let attemptId=saved?.attempt||null,recoveredAttempt=Boolean(attemptId),sending=false,disposed=false,queue=Promise.resolve(),lastState="",saveError=false;
  const draftStatus=node("small","","cgaDraftStatus");header.insertBefore(draftStatus,tools);
  if(saved){if(!locked)sender.value=saved.sender;sender.dispatchEvent(new Event("change"));if(!message)to.value=saved.to;subject.value=saved.subject;if(!format.restoreDraft(saved))status.textContent="La firma anterior ya no está disponible; revisala antes de enviar.";}
