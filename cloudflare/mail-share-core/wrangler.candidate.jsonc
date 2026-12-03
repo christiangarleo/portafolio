@@ -5,7 +5,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "vars": {
-    "SHARE_ENABLED": "false"
+    "SHARE_ENABLED": "false",
+    "SHARE_MODE": "synthetic"
   },
   "durable_objects": {
     "bindings": [

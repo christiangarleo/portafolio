@@ -7,7 +7,7 @@ function preview(){const s=normalizeSlug(el("slug").value);el("slug-preview").te
 el("slug").oninput=preview;el("pdf").onchange=()=>{if(!el("slug").value&&el("pdf").files[0])el("slug").value=normalizeSlug(el("pdf").files[0].name.replace(/\.pdf$/i,""));preview();};preview();
 function clear(){el("result").hidden=true;el("link").value="";el("expiry").textContent="";}
 async function api(action,body={},headers={"Content-Type":"application/json"}){
- const r=await fetch("/api/admin/"+action,{method:"POST",credentials:"same-origin",headers,body:headers["Content-Type"]==="application/pdf"?body:JSON.stringify(body),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000)});
+ const r=await fetch("/admin/share/api/"+action,{method:"POST",credentials:"same-origin",headers,body:headers["Content-Type"]==="application/pdf"?body:JSON.stringify(body),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000)});
  if(!r.ok){let d={};try{d=await r.json();}catch{}throw Error(message[d.status]||"No se pudo completar la operación.");}
  return r.json();
 }

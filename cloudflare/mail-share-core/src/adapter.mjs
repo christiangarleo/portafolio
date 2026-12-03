@@ -5,7 +5,9 @@ const reply=(status,body)=>Response.json(body,{status,headers:H});
 const bad=()=>reply(400,{status:"invalid"});
 const unavailable=()=>reply(404,{status:"unavailable"});
 const blocked=()=>reply(503,{status:"disabled"});
-const routes=new Set(["/api/admin/create","/api/admin/list","/api/admin/rotate","/api/admin/revoke","/api/redeem"]);
+const fixtureHashes=new Map([[1024,"2bed9156aba1b147f6b0bb56d1bb3acea649ee3f2c234c9e50607bfea9c9f699"],[1048576,"3d76ea533c587bae5827279ee6c5dfe1278e0a81e260609333f11637b791df50"],[5242880,"04b1662e8d8158118e684bee917e9004e6e543524cfa52d96ec589156f793816"]]);
+const modeOk=env=>env.SHARE_MODE==="synthetic"||env.SHARE_MODE==="own";
+const routes=new Set(["/admin/share/api/create","/admin/share/api/list","/admin/share/api/rotate","/admin/share/api/revoke","/api/redeem"]);
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 const random=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const hash=async t=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t))));
@@ -16,7 +18,7 @@ const exact=(o,keys)=>isObject(o)&&Object.keys(o).length===keys.length&&keys.eve
 function origin(env){try{const u=new URL(env.SHARE_ORIGIN);return u.protocol==="https:"&&u.origin===env.SHARE_ORIGIN?u.origin:null;}catch{return null;}}
 function route(req,env){
  const expected=origin(env),u=new URL(req.url);
- if(env.SHARE_ENABLED!=="true"||!expected)return {error:blocked()};
+ if(env.SHARE_ENABLED!=="true"||!modeOk(env)||!expected)return {error:blocked()};
  if(u.origin!==expected||u.search||req.method!=="POST"||!routes.has(u.pathname))return {error:unavailable()};
  // Same-origin POST only: no CORS, cookies alone cannot authorize cross-site actions.
  if(req.headers.get("Origin")!==expected)return {error:unavailable()};
@@ -50,7 +52,7 @@ export class ShareVault {
   if(path==="/api/redeem"&&!this.allowPublic(now))return reply(429,{status:"unavailable"});
   let input;
   try{
-   if(path==="/api/admin/create"){
+   if(path==="/admin/share/api/create"){
     if(req.headers.get("Content-Type")!=="application/pdf"||req.headers.get("X-Own-Document")!=="true")return bad();
     const filename=req.headers.get("X-Filename"),slug=req.headers.get("X-Document-Slug"),days=req.headers.get("X-Expiry-Days");
     if(!filename||filename.length>120||!slugOk(slug)||!["1","3","7"].includes(days))return bad();
@@ -58,15 +60,19 @@ export class ShareVault {
    }else input=await readJson(req);
   }catch{return bad();}
   try{
-   if(path==="/api/admin/create"){
+   if(path==="/admin/share/api/create"){
     // Schedule before storing any data. Do not overwrite an earlier scheduled cleanup.
+    if(this.env.SHARE_MODE==="synthetic"){
+     const expectedHash=fixtureHashes.get(input.bytes.length);
+     if(!expectedHash||hex(new Uint8Array(await crypto.subtle.digest("SHA-256",input.bytes)))!==expectedHash)return bad();
+    }
     const alarm=await this.storage.getAlarm();if(alarm===null||alarm>now+interval)await this.storage.setAlarm(now+interval);
     const token=random(32),id=random(16),created=await this.core.create({...input,id,hash:await hash(token),now});
     return created.status==="ready"?reply(201,{...created,link:link(expected,input.slug,token)}):result(created);
    }
-   if(path==="/api/admin/list"){if(!exact(input,[]))return bad();return result(await this.core.list(now));}
-   if(path==="/api/admin/revoke"){if(!exact(input,["id"]))return bad();return result(await this.core.revoke({id:input.id,now}));}
-   if(path==="/api/admin/rotate"){
+   if(path==="/admin/share/api/list"){if(!exact(input,[]))return bad();return result(await this.core.list(now));}
+   if(path==="/admin/share/api/revoke"){if(!exact(input,["id"]))return bad();return result(await this.core.revoke({id:input.id,now}));}
+   if(path==="/admin/share/api/rotate"){
     if(!exact(input,["id","slug"])||!slugOk(input.slug))return bad();
     const token=random(32),rotated=await this.core.rotate({id:input.id,slug:input.slug,hash:await hash(token),now});
     return rotated.status==="ready"?reply(200,{...rotated,link:link(expected,input.slug,token)}):result(rotated);
@@ -82,7 +88,7 @@ export class ShareVault {
 const staticPaths=new Map([["/ui/client.mjs","text/javascript; charset=utf-8"],["/ui/admin/share.mjs","text/javascript; charset=utf-8"],["/ui/admin/slug-policy.mjs","text/javascript; charset=utf-8"],["/ui/download/header.js","text/javascript; charset=utf-8"],["/ui/download/download.mjs","text/javascript; charset=utf-8"],["/theme/theme.css","text/css; charset=utf-8"],["/theme/theme.js","text/javascript; charset=utf-8"],["/assets/download/portrait-editorial.webp","image/webp"]]);
 async function page(req,env){
  const u=new URL(req.url),expected=origin(env);
- if(env.SHARE_ENABLED!=="true"||!expected)return blocked();
+ if(env.SHARE_ENABLED!=="true"||!modeOk(env)||!expected)return blocked();
  if(u.origin!==expected)return unavailable();
  let path=u.pathname,type=staticPaths.get(path);
  if(path==="/admin/share/"){

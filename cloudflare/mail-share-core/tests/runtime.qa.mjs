@@ -12,15 +12,15 @@ const require=createRequire(join(tools,"package.json"));
 const {chromium,request}=require("playwright");
 const bin=join(tools,"node_modules",".bin","wrangler");
 const dir=await mkdtemp(join(tmpdir(),"cga-share-runtime-"));
-const origin="https://127.0.0.1:8787",issuer="https://qa.cloudflareaccess.com",aud="synthetic-qa",sub="synthetic-owner";
+const origin="https://127.0.0.1:8787",issuer="https://qa.cloudflareaccess.com",aud="synthetic-qa",sub="synthetic-owner",email="owner@example.invalid";
 const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048});
 const jwk={...publicKey.export({format:"jwk"}),kid:"ephemeral-qa"};
 const b64=o=>Buffer.from(JSON.stringify(o)).toString("base64url");
-const now=Math.floor(Date.now()/1000),data=b64({alg:"RS256",kid:jwk.kid})+"."+b64({iss:issuer,aud:[aud],sub,iat:now,exp:now+600});
+const now=Math.floor(Date.now()/1000),data=b64({alg:"RS256",kid:jwk.kid})+"."+b64({iss:issuer,aud:[aud],sub,email,iat:now,exp:now+600});
 const assertion=data+"."+sign("RSA-SHA256",Buffer.from(data),privateKey).toString("base64url");
 const configPath="wrangler.local.qa.generated.jsonc";
 const config=JSON.parse(await readFile("wrangler.candidate.jsonc","utf8"));
-config.name="cga-mail-share-local-ci";config.vars={SHARE_ENABLED:"true",SHARE_ORIGIN:origin,ACCESS_ISSUER:issuer,ACCESS_AUD:aud,ACCESS_SUB:sub,ACCESS_JWK:JSON.stringify(jwk)};
+config.name="cga-mail-share-local-ci";config.vars={SHARE_ENABLED:"true",SHARE_ORIGIN:origin,ACCESS_ISSUER:issuer,ACCESS_AUD:aud,SHARE_MODE:"synthetic",ACCESS_EMAIL:email,ACCESS_SUB:sub,ACCESS_JWKS:JSON.stringify({keys:[jwk]})};
 assert.equal(config.workers_dev,false);assert.ok(!config.routes);
 const digest=b=>createHash("sha256").update(b).digest("hex");
 // Valid single-page PDF with padding in a comment inside a content stream;
@@ -47,7 +47,7 @@ try{
  assert.equal((await api.get("/ui/admin/index.html")).status(),404);
  assert.equal((await api.get("/assets/not-shared.pdf")).status(),404);
  const post=(path,body,admin=false)=>api.post(path,{headers:{Origin:origin,"Content-Type":"application/json",...(admin?{"Cf-Access-Jwt-Assertion":assertion}:{})},data:body,maxRedirects:0});
- assert.equal((await post("/api/admin/list",{})).status(),403);
+ assert.equal((await post("/admin/share/api/list",{})).status(),403);
  browser=await chromium.launch({headless:true});
  operator=await browser.newContext({ignoreHTTPSErrors:true,acceptDownloads:true,extraHTTPHeaders:{"Cf-Access-Jwt-Assertion":assertion}});
  recipient=await browser.newContext({ignoreHTTPSErrors:true,acceptDownloads:true});
@@ -62,7 +62,7 @@ try{
   await page.locator("#create").waitFor({state:"visible"});await page.waitForFunction(()=>!document.getElementById("create").disabled);
   await page.locator("#pdf").setInputFiles({name:"QA-"+(i+1)+".pdf",mimeType:"application/pdf",buffer:bytes});
   await page.locator("#slug").fill(slug);await page.locator("#own").check();
-  const createResponse=page.waitForResponse(r=>r.url()===origin+"/api/admin/create"&&r.request().method()==="POST");
+  const createResponse=page.waitForResponse(r=>r.url()===origin+"/admin/share/api/create"&&r.request().method()==="POST");
   await page.locator("#create").click();
   const created=await createResponse;assert.equal(created.status(),201,"upload size "+size);
   await page.locator("#result").waitFor({state:"visible"});const link=await page.locator("#link").inputValue();
@@ -76,15 +76,15 @@ try{
   assert.equal(await downloadPage.locator("#contact-options").isVisible(),false);
   assert.equal(await downloadPage.locator(".portrait img").evaluate(img=>img.complete&&img.naturalWidth>0),true);
   hashes.push(size);
-  const listing=await (await post("/api/admin/list",{},true)).json();const item=listing.items.find(x=>x.slug===slug);assert.ok(item);assert.equal(item.requests,1);
-  assert.equal((await post("/api/admin/revoke",{id:item.id},true)).status(),200);
+  const listing=await (await post("/admin/share/api/list",{},true)).json();const item=listing.items.find(x=>x.slug===slug);assert.ok(item);assert.equal(item.requests,1);
+  assert.equal((await post("/admin/share/api/revoke",{id:item.id},true)).status(),200);
   assert.equal((await post("/api/redeem",{slug,token:new URL(link).hash.slice(3)})).status(),404);
   const retryResponse=downloadPage.waitForResponse(r=>r.url()===origin+"/api/redeem"&&r.request().method()==="POST");
   await downloadPage.goto(link);assert.equal((await retryResponse).status(),404);await downloadPage.locator("#contact-options").waitFor({state:"visible"});assert.equal(await downloadPage.locator("#title").textContent(),"Enlace no disponible.");assert.equal(await downloadPage.locator("#fallback").isVisible(),false);assert.equal(await downloadPage.locator("#followup").isVisible(),false);assert.equal(new URL(downloadPage.url()).hash,"");
   console.log("PASS local Worker + Chromium PDF roundtrip/revoke: "+size+" bytes");
  }
- const oversized=await api.post("/api/admin/create",{headers:{Origin:origin,"Content-Type":"application/pdf","Cf-Access-Jwt-Assertion":assertion,"X-Own-Document":"true","X-Filename":"oversize.pdf","X-Document-Slug":"oversize","X-Expiry-Days":"1"},data:Buffer.alloc(5242881),maxRedirects:0});assert.equal(oversized.status(),400);
- assert.deepEqual((await (await post("/api/admin/list",{},true)).json()).items,[]);
+ const oversized=await api.post("/admin/share/api/create",{headers:{Origin:origin,"Content-Type":"application/pdf","Cf-Access-Jwt-Assertion":assertion,"X-Own-Document":"true","X-Filename":"oversize.pdf","X-Document-Slug":"oversize","X-Expiry-Days":"1"},data:Buffer.alloc(5242881),maxRedirects:0});assert.equal(oversized.status(),400);
+ assert.deepEqual((await (await post("/admin/share/api/list",{},true)).json()).items,[]);
  assert.equal(errors.length,0);assert.equal(hashes.length,3);
  console.log("PASS route/auth denial, oversize rejection, empty vault and no page errors");
 }catch(e){console.error("Local runtime QA failed: "+String(e?.message||"error").replaceAll(assertion,"[redacted]").replace(/#t=[a-f0-9]{64}/g,"#t=[redacted]"));console.error(cleanLog().replace(/#t=[a-f0-9]{64}/g,"#t=[redacted]"));process.exitCode=1;}
