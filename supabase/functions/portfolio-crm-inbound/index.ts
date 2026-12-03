@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { importFromResend } from "./attachments-store.js";
+import { handoffGmail } from "./forward-gmail-store.mjs";
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const routePattern=/^reply-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@respuestas\.christianarleo\.com$/;
@@ -35,13 +36,31 @@ function routes(value:unknown){return addresses(value).filter(x=>routePattern.te
 const fixed=new Set(["hola@christianarleo.com","correo@christianarleo.com","hola@respuestas.christianarleo.com","correo@respuestas.christianarleo.com"]);
 const reply=(status:number,result:string)=>new Response(JSON.stringify({status:result}),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 // Default off. Enable only after the provider contract, owner and host allowlist are validated.
-async function finishInbound(emailId:string,row:{id:string,attachment_count:number},duplicate:boolean){
+async function storeAttachments(emailId:string,row:{id:string,attachment_count:number},duplicate:boolean){
  if(Deno.env.get("RESEND_CRM_INBOUND_ATTACHMENTS_ENABLED")!=="true"||row.attachment_count===0)return reply(200,duplicate?"duplicate":"stored");
  const ownerId=Deno.env.get("CGA_MAIL_INBOUND_OWNER_ID")||"",downloadHosts=(Deno.env.get("RESEND_CRM_ATTACHMENT_DOWNLOAD_HOSTS")||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
  try{
   const result=await importFromResend({db,emailId,messageId:row.id,expectedCount:row.attachment_count,apiKey:Deno.env.get("RESEND_CRM_INBOUND_API_KEY")||"",ownerId,downloadHosts,boundedBody});
   return reply(200,result.rejected?"stored_partial":"stored");
  }catch{console.warn("crm_inbound_attachment_import_retry");return reply(503,"attachment_import_retry");}
+}
+async function finishInbound(emailId:string,row:{id:string,attachment_count:number},duplicate:boolean,event:unknown){
+ const stored=await storeAttachments(emailId,row,duplicate);
+ if(stored.status!==200||row.attachment_count===0||Deno.env.get("CGA_MAIL_GMAIL_HANDOFF_ENABLED")!=="true")return stored;
+ // Only new signed events after explicit activation; never backfill old mail.
+ const cutoff=Date.parse(Deno.env.get("CGA_MAIL_GMAIL_HANDOFF_NOT_BEFORE")||"");
+ const eventTime=Date.parse((event as {created_at?:string})?.created_at||"");
+ if(!Number.isFinite(cutoff)||!Number.isFinite(eventTime)||eventTime<cutoff||eventTime>Date.now()+300000)return stored;
+ let outcome:string;
+ try{outcome=await handoffGmail({db,event,row,boundedBody});}
+ catch{outcome="failed_preflight";console.warn("crm_gmail_handoff_review");}
+ const terminal=["excluded","blocked_limits","blocked_route","blocked_metadata","blocked_content","blocked_known_infected","quota_deferred","failed_preflight"];
+ if(terminal.includes(outcome)){
+  // Never overwrite a concurrent claim or a provider outcome.
+  const state=await db.from("cga_mail_gmail_handoffs").upsert({inbound_id:row.id,provider_email_id:emailId,status:outcome},{onConflict:"inbound_id",ignoreDuplicates:true});
+  if(state.error)return reply(503,"gmail_handoff_status_retry");
+ }
+ return stored;
 }
 Deno.serve(async req=>{
  if(req.method!=="POST")return reply(405,"method");
@@ -57,7 +76,7 @@ Deno.serve(async req=>{
  if(route.length===0&&direct.length===0)return reply(200,"unmatched");
  const existing=await db.from("portfolio_crm_inbound").select("id,attachment_count").eq("provider_email_id",emailId).maybeSingle();
  if(existing.error)return reply(503,"storage_unavailable");
- if(existing.data)return finishInbound(emailId,existing.data,true);
+ if(existing.data)return finishInbound(emailId,existing.data,true,event);
  let outboundId:string|null=null,leadId:string|null=null;
  if(route.length===1){
   const out=await db.from("portfolio_crm_mail").select("id,lead_id,recipient,status").eq("reply_address",route[0]).maybeSingle();
@@ -91,9 +110,9 @@ Deno.serve(async req=>{
  if(inserted.error?.code==="23505"){
   const prior=await db.from("portfolio_crm_inbound").select("id,attachment_count").eq("provider_email_id",emailId).maybeSingle();
   if(prior.error||!prior.data)return reply(503,"storage_unavailable");
-  return finishInbound(emailId,prior.data,true);
+  return finishInbound(emailId,prior.data,true,event);
  }
  if(inserted.error){console.warn("crm_inbound_store_failed");return reply(503,"storage_unavailable");}
  if(!inserted.data)return reply(503,"storage_unavailable");
- return finishInbound(emailId,inserted.data,false);
+ return finishInbound(emailId,inserted.data,false,event);
 });

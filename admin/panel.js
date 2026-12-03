@@ -504,6 +504,13 @@ async function loadMailbox(){
  if(generation!==mailboxGeneration||!isAdmin)return;
  if(error){status.textContent="No se pudo consultar el correo.";return;}
  status.textContent=(count??0)+" mensajes";
+ const handoffs=new Map();let handoffLookupFailed=false;
+ const handoffIds=!sent?(data||[]).filter(m=>m.attachment_count>0).map(m=>m.id):[];
+ if(handoffIds.length){
+  const result=await sb.from("cga_mail_gmail_handoffs").select("inbound_id,status").in("inbound_id",handoffIds);
+  if(generation!==mailboxGeneration||!isAdmin)return;
+  handoffLookupFailed=Boolean(result.error);if(!result.error)for(const h of result.data||[])handoffs.set(h.inbound_id,h.status);
+ }
  for(const m of data||[]){
   const card=node("article",undefined,"crmMailItem crmConversationItem");card.dataset.direction=sent?"out":"in";card.dataset.unread=String(!sent&&!m.read_at);
   card.append(node("strong",m.subject||"Sin asunto"),node("p",(sent?"De: "+m.sender+" · Para: "+m.recipient:"De: "+m.sender+" · Para: "+(m.recipients||[]).join(", "))),node("small",new Date(sent?m.created_at:m.received_at).toLocaleString("es-PE")+" · "+(sent?m.status:m.read_at?"Leído":"Nuevo")));
@@ -513,6 +520,18 @@ async function loadMailbox(){
    card.append(node("small",m.lead_id?"Solicitud asociada por ruta o correo coincidente. Identidad no verificada.":"Sin solicitud asociada. Identidad no verificada."));
    if(m.body_limited)card.append(node("p","Contenido parcial. Revisar el original en Resend."));
    if(m.attachment_count){
+    const handoff=handoffs.get(m.id);
+    if(handoff==="accepted"&&/^[a-f0-9-]{36}$/.test(m.id)){
+     const gmail=node("a","Abrir adjuntos en Gmail");gmail.href="https://mail.google.com/mail/#search/"+encodeURIComponent('in:inbox subject:"CGA-ADJUNTOS-'+m.id+'" from:hola@christianarleo.com');gmail.target="_blank";gmail.rel="noopener noreferrer";
+     card.append(gmail,node("small","Reenvío aceptado; confirmar recepción y avisos de Gmail antes de abrir. Usá la cuenta Gmail configurada."));
+    }else if(handoff==="claimed"||handoff==="send_uncertain"){
+     card.append(node("small","Reenvío a Gmail no confirmado. Buscá el mensaje en Gmail antes de realizar cualquier nuevo envío; no se reintentará automáticamente."));
+    }else{
+     const reasons={excluded:"No elegible para el reenvío selectivo.",blocked_limits:"Cantidad o tamaño de adjuntos excedido.",blocked_route:"Ruta de recepción no autorizada.",blocked_metadata:"Formato o metadatos no admitidos.",blocked_content:"Contenido no válido.",blocked_known_infected:"Archivo bloqueado por detección previa.",quota_deferred:"Cupo de reenvíos agotado.",failed_preflight:"No se pudo preparar el reenvío."};
+     const why=handoffLookupFailed?"No se pudo consultar el estado del reenvío.":reasons[handoff]||"Sin reenvío registrado (mensaje anterior o función no activa).";
+     card.append(node("small",why+" La cuarentena sigue vigente."));
+     if(handoff&&handoff!=="blocked_known_infected")card.append(node("small","Si necesitás el documento, pedile al remitente conocido un nuevo envío compatible. No descargues archivos sin verificar."));
+    }
     const attachments=node("div"),load=node("button","Ver adjuntos ("+m.attachment_count+")");load.type="button";attachments.append(load);card.append(attachments);
     load.onclick=async()=>{
      const actor=currentUser?.id,active=()=>isAdmin&&currentUser?.id===actor&&generation===mailboxGeneration&&attachments.isConnected;
