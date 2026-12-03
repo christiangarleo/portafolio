@@ -1,0 +1,20 @@
+name: CGA Mail private share candidate QA
+on:
+  push:
+    branches: ['pilot/cloudflare-mail-share-core']
+    paths: ['cloudflare/mail-share-core/**', '.github/workflows/mail-share-core-qa.yml']
+permissions:
+  contents: read
+jobs:
+  isolated-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test storage and HTTP adapter with synthetic identities
+        run: node --test cloudflare/mail-share-core/tests/*.test.mjs
