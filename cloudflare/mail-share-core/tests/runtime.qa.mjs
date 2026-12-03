@@ -59,6 +59,7 @@ try{
  const hashes=[];
  for(const [i,size] of [1024,1048576,5242880].entries()){
   const bytes=fixture(size),slug="qa-"+(i+1);
+  await page.locator("#create").waitFor({state:"visible"});await page.waitForFunction(()=>!document.getElementById("create").disabled);
   await page.locator("#pdf").setInputFiles({name:"QA-"+(i+1)+".pdf",mimeType:"application/pdf",buffer:bytes});
   await page.locator("#slug").fill(slug);await page.locator("#own").check();
   const createResponse=page.waitForResponse(r=>r.url()===origin+"/api/admin/create"&&r.request().method()==="POST");
@@ -78,7 +79,8 @@ try{
   const listing=await (await post("/api/admin/list",{},true)).json();const item=listing.items.find(x=>x.slug===slug);assert.ok(item);assert.equal(item.requests,1);
   assert.equal((await post("/api/admin/revoke",{id:item.id},true)).status(),200);
   assert.equal((await post("/api/redeem",{slug,token:new URL(link).hash.slice(3)})).status(),404);
-  await downloadPage.goto(link);await downloadPage.locator("#contact-options").waitFor({state:"visible"});assert.equal(await downloadPage.locator("#title").textContent(),"Enlace no disponible.");
+  const retryResponse=downloadPage.waitForResponse(r=>r.url()===origin+"/api/redeem"&&r.request().method()==="POST");
+  await downloadPage.goto(link);assert.equal((await retryResponse).status(),404);await downloadPage.locator("#contact-options").waitFor({state:"visible"});assert.equal(await downloadPage.locator("#title").textContent(),"Enlace no disponible.");assert.equal(await downloadPage.locator("#fallback").isVisible(),false);assert.equal(await downloadPage.locator("#followup").isVisible(),false);assert.equal(new URL(downloadPage.url()).hash,"");
   console.log("PASS local Worker + Chromium PDF roundtrip/revoke: "+size+" bytes");
  }
  const oversized=await api.post("/api/admin/create",{headers:{Origin:origin,"Content-Type":"application/pdf","Cf-Access-Jwt-Assertion":assertion,"X-Own-Document":"true","X-Filename":"oversize.pdf","X-Document-Slug":"oversize","X-Expiry-Days":"1"},data:Buffer.alloc(5242881),maxRedirects:0});assert.equal(oversized.status(),400);
