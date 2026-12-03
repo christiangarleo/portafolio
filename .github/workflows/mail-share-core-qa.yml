@@ -41,6 +41,7 @@ jobs:
         working-directory: cloudflare/mail-share-core
         run: |
           "$RUNNER_TEMP/cga-share-tools/node_modules/.bin/wrangler" deploy --config wrangler.candidate.jsonc --dry-run --outdir "$RUNNER_TEMP/cga-share-build"
+          "$RUNNER_TEMP/cga-share-tools/node_modules/.bin/wrangler" deploy --config wrangler.ui-qa.jsonc --dry-run --outdir "$RUNNER_TEMP/cga-share-ui-qa-build"
       - name: Local SQLite Durable Object and Chromium integration
         working-directory: cloudflare/mail-share-core
         run: node tests/runtime.qa.mjs
