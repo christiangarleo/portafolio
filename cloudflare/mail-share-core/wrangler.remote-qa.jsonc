@@ -1,0 +1,26 @@
+{
+  "name": "cga-mail-share-remote-qa",
+  "main": "remote/index.mjs",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "QA_ENABLED": "false"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REMOTE_VAULT",
+        "class_name": "RemoteVault"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "RemoteVault"
+      ]
+    }
+  ]
+}
