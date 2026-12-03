@@ -179,12 +179,11 @@ h1{font-size:clamp(27px,4vw,39px);letter-spacing:-.045em;line-height:1.12;margin
 .support p{margin:0}
 .thanks{margin:18px 0 0;font-size:13px;color:var(--cga-text)}
 .portrait{position:relative;margin:0;min-width:0;align-self:center;text-align:center}
-.portrait-frame{width:min(100%,300px);height:clamp(320px,47vw,480px);margin:0 auto;overflow:hidden;mask-image:linear-gradient(#000 0%,#000 84%,transparent 100%)}
-.portrait img{display:block;width:175.75%;max-width:none;height:auto;transform:translateX(-27.17%);animation:portrait-in .5s ease both}
-.portrait figcaption{font-size:12px;color:var(--cga-muted);margin:6px 0 0}
+.portrait-frame{width:min(100%,340px);margin:0 auto}
+.portrait img{display:block;width:100%;max-width:100%;height:auto;object-fit:contain;animation:portrait-in .5s ease both}
 @keyframes portrait-in{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
 @media(max-width:900px){header{padding:15px 22px}:root body>header .cgaThemeSwitch{--theme-size:44px;--theme-inset:5px}}
-@media(max-width:700px){main.download-layout{width:min(460px,calc(100% - 44px));grid-template-columns:minmax(0,1fr);gap:28px;padding:30px 0 18px}.portrait-frame{width:min(58%,200px);height:260px}.portrait figcaption{margin-top:3px}}
+@media(max-width:700px){main.download-layout{width:min(460px,calc(100% - 44px));grid-template-columns:minmax(0,1fr);gap:28px;padding:30px 0 18px}.portrait-frame{width:min(82%,280px)}}
 @media(max-width:360px){main.download-layout{width:calc(100% - 32px)}.download-card{padding:23px}}
 @media(prefers-reduced-motion:reduce){.loading span,.portrait img{animation:none}.loading span{width:100%}}
 @media(forced-colors:active){#fallback{border-color:ButtonText}.loading{border:1px solid ButtonText}.loading span{background:Highlight}}
