@@ -1,6 +1,6 @@
 // Run only inside isolated CI; uses ephemeral synthetic identity and local Worker.
 import assert from "node:assert/strict";
-import {generateKeyPairSync,sign,createHash} from "node:crypto";
+import {randomBytes,createHash} from "node:crypto";
 import {spawn} from "node:child_process";
 import {readFile,writeFile,rm,mkdtemp} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -12,15 +12,10 @@ const require=createRequire(join(tools,"package.json"));
 const {chromium,request}=require("playwright");
 const bin=join(tools,"node_modules",".bin","wrangler");
 const dir=await mkdtemp(join(tmpdir(),"cga-share-runtime-"));
-const origin="https://127.0.0.1:8787",issuer="https://qa.cloudflareaccess.com",aud="synthetic-qa",sub="synthetic-owner",email="owner@example.invalid";
-const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048});
-const jwk={...publicKey.export({format:"jwk"}),kid:"ephemeral-qa"};
-const b64=o=>Buffer.from(JSON.stringify(o)).toString("base64url");
-const now=Math.floor(Date.now()/1000),data=b64({alg:"RS256",kid:jwk.kid})+"."+b64({iss:issuer,aud:[aud],sub,email,iat:now,exp:now+600});
-const assertion=data+"."+sign("RSA-SHA256",Buffer.from(data),privateKey).toString("base64url");
+const origin="https://127.0.0.1:8787",key=randomBytes(32).toString("hex");
 const configPath="wrangler.local.qa.generated.jsonc";
 const config=JSON.parse(await readFile("wrangler.candidate.jsonc","utf8"));
-config.name="cga-mail-share-local-ci";config.vars={SHARE_ENABLED:"true",SHARE_ORIGIN:origin,ACCESS_ISSUER:issuer,ACCESS_AUD:aud,SHARE_MODE:"synthetic",ACCESS_EMAIL:email,ACCESS_SUB:sub,ACCESS_JWKS:JSON.stringify({keys:[jwk]})};
+config.name="cga-mail-share-local-ci";config.vars={SHARE_ENABLED:"true",SHARE_ORIGIN:origin,SHARE_MODE:"synthetic",ADMIN_KEY:key};
 assert.equal(config.workers_dev,false);assert.ok(!config.routes);
 const digest=b=>createHash("sha256").update(b).digest("hex");
 // Valid single-page PDF with padding in a comment inside a content stream;
@@ -35,7 +30,7 @@ function fixture(target){
  let pad=0;for(let i=0;i<12;i++){const b=build(pad);if(b.length===target)return b;pad+=target-b.length;if(pad<0)throw Error("fixture target");}throw Error("fixture size");
 }
 let child,browser,api,operator,recipient;let runtimeLog="";
-const cleanLog=()=>runtimeLog.replaceAll(assertion,"[redacted]");
+const cleanLog=()=>runtimeLog.replaceAll(key,"[redacted]");
 try{
  await writeFile(configPath,JSON.stringify(config,null,2),{flag:"wx",mode:0o600});
  child=spawn(bin,["dev","--local","--config",configPath,"--ip","127.0.0.1","--port","8787","--local-protocol","https","--persist-to",join(dir,"do")],{env:{...process.env,WRANGLER_SEND_METRICS:"false"},stdio:["ignore","pipe","pipe"]});
@@ -43,19 +38,21 @@ try{
  api=await request.newContext({baseURL:origin,ignoreHTTPSErrors:true,timeout:30000});
  let ready=false;for(let i=0;i<60;i++){if(child.exitCode!==null)break;try{const r=await api.get("/descargar/qa",{timeout:1000});if(r.status()===200){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,500));}
  assert.ok(ready,"local worker readiness");
- assert.equal((await api.get("/admin/share/")).status(),403);
+ assert.equal((await api.get("/admin/share/")).status(),200);assert.match(await (await api.get("/admin/share/")).text(),/Acceso seguro/);
  assert.equal((await api.get("/ui/admin/index.html")).status(),404);
  assert.equal((await api.get("/assets/not-shared.pdf")).status(),404);
- const post=(path,body,admin=false)=>api.post(path,{headers:{Origin:origin,"Content-Type":"application/json",...(admin?{"Cf-Access-Jwt-Assertion":assertion}:{})},data:body,maxRedirects:0});
+ let session="";
+ const post=(path,body,admin=false)=>api.post(path,{headers:{Origin:origin,"Content-Type":"application/json",...(admin?{Cookie:session}:{})},data:body,maxRedirects:0});
  assert.equal((await post("/admin/share/api/list",{})).status(),403);
  browser=await chromium.launch({headless:true});
- operator=await browser.newContext({ignoreHTTPSErrors:true,acceptDownloads:true,extraHTTPHeaders:{"Cf-Access-Jwt-Assertion":assertion}});
+ operator=await browser.newContext({ignoreHTTPSErrors:true,acceptDownloads:true,});
  recipient=await browser.newContext({ignoreHTTPSErrors:true,acceptDownloads:true});
  // Disallow external requests, including navigation/analytics; synthetic assertion stays local.
  for(const ctx of [operator,recipient])await ctx.route("**/*",r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
  const page=await operator.newPage(),downloadPage=await recipient.newPage();
  const errors=[];for(const p of [page,downloadPage])p.on("pageerror",()=>errors.push("pageerror"));
- await page.goto(origin+"/admin/share/");await page.locator("#form").waitFor({state:"visible"});
+ await page.goto(origin+"/admin/share/");await page.locator("#key").fill(key);await page.locator("#submit").click();await page.locator("#form").waitFor({state:"visible"});
+ const cookies=await operator.cookies();const c=cookies.find(c=>c.name==="__Host-cga_share");assert.ok(c&&c.httpOnly&&c.secure&&c.sameSite==="Strict");session=c.name+"="+c.value;
  const hashes=[];
  for(const [i,size] of [1024,1048576,5242880].entries()){
   const bytes=fixture(size),slug="qa-"+(i+1);
@@ -83,11 +80,12 @@ try{
   await downloadPage.goto(link);assert.equal((await retryResponse).status(),404);await downloadPage.locator("#contact-options").waitFor({state:"visible"});assert.equal(await downloadPage.locator("#title").textContent(),"Enlace no disponible.");assert.equal(await downloadPage.locator("#fallback").isVisible(),false);assert.equal(await downloadPage.locator("#followup").isVisible(),false);assert.equal(new URL(downloadPage.url()).hash,"");
   console.log("PASS local Worker + Chromium PDF roundtrip/revoke: "+size+" bytes");
  }
- const oversized=await api.post("/admin/share/api/create",{headers:{Origin:origin,"Content-Type":"application/pdf","Cf-Access-Jwt-Assertion":assertion,"X-Own-Document":"true","X-Filename":"oversize.pdf","X-Document-Slug":"oversize","X-Expiry-Days":"1"},data:Buffer.alloc(5242881),maxRedirects:0});assert.equal(oversized.status(),400);
+ const oversized=await api.post("/admin/share/api/create",{headers:{Origin:origin,"Content-Type":"application/pdf",Cookie:session,"X-Own-Document":"true","X-Filename":"oversize.pdf","X-Document-Slug":"oversize","X-Expiry-Days":"1"},data:Buffer.alloc(5242881),maxRedirects:0});assert.equal(oversized.status(),400);
  assert.deepEqual((await (await post("/admin/share/api/list",{},true)).json()).items,[]);
  assert.equal(errors.length,0);assert.equal(hashes.length,3);
- console.log("PASS route/auth denial, oversize rejection, empty vault and no page errors");
-}catch(e){console.error("Local runtime QA failed: "+String(e?.message||"error").replaceAll(assertion,"[redacted]").replace(/#t=[a-f0-9]{64}/g,"#t=[redacted]"));console.error(cleanLog().replace(/#t=[a-f0-9]{64}/g,"#t=[redacted]"));process.exitCode=1;}
+ await page.locator("#logout").click();await page.locator("#key").waitFor({state:"visible"});assert.equal((await post("/admin/share/api/list",{},true)).status(),403);
+ console.log("PASS session login/logout, route/auth denial, oversize rejection, empty vault and no page errors");
+}catch(e){console.error("Local runtime QA failed: "+String(e?.message||"error").replaceAll(key,"[redacted]").replace(/#t=[a-f0-9]{64}/g,"#t=[redacted]"));console.error(cleanLog().replace(/#t=[a-f0-9]{64}/g,"#t=[redacted]"));process.exitCode=1;}
 finally{
  await operator?.close();await recipient?.close();await browser?.close();await api?.dispose();
  if(child&&child.exitCode===null){child.kill("SIGTERM");await new Promise(r=>{child.once("exit",r);setTimeout(r,2000).unref();});}

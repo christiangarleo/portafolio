@@ -1,13 +1,13 @@
 import {POLICY,ShareCore} from "./core.mjs";
-import {verifyOperator} from "./auth.mjs";
+import {verifyOperator,validKey,keyOk,newSession,digest,cookie,ttl} from "./auth.mjs";
 const H={"Cache-Control":"no-store, private","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow, noarchive","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","Cross-Origin-Resource-Policy":"same-origin"};
 const reply=(status,body)=>Response.json(body,{status,headers:H});
 const bad=()=>reply(400,{status:"invalid"});
 const unavailable=()=>reply(404,{status:"unavailable"});
 const blocked=()=>reply(503,{status:"disabled"});
 const fixtureHashes=new Map([[1024,"2bed9156aba1b147f6b0bb56d1bb3acea649ee3f2c234c9e50607bfea9c9f699"],[1048576,"3d76ea533c587bae5827279ee6c5dfe1278e0a81e260609333f11637b791df50"],[5242880,"04b1662e8d8158118e684bee917e9004e6e543524cfa52d96ec589156f793816"]]);
-const modeOk=env=>env.SHARE_MODE==="synthetic"||env.SHARE_MODE==="own";
-const routes=new Set(["/admin/share/api/create","/admin/share/api/list","/admin/share/api/rotate","/admin/share/api/revoke","/api/redeem"]);
+const modeOk=env=>(env.SHARE_MODE==="synthetic"||env.SHARE_MODE==="own")&&keyOk(env.ADMIN_KEY);
+const routes=new Set(["/admin/share/api/login","/admin/share/api/logout","/admin/share/api/create","/admin/share/api/list","/admin/share/api/rotate","/admin/share/api/revoke","/api/redeem"]);
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 const random=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const hash=async t=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t))));
@@ -47,8 +47,17 @@ export class ShareVault {
  // This candidate intentionally keeps 24 alarm invocations/day after first upload; review before production.
  async alarm(){await this.storage.setAlarm(Date.now()+interval);await this.core.cleanup(Date.now());}
  async fetch(req){
+  const u=new URL(req.url),expectedOrigin=origin(this.env);
+  if(this.env.SHARE_ENABLED!=="true"||!modeOk(this.env)||u.origin!==expectedOrigin||u.search)return blocked();
+  // Internal routes are never forwarded from the public entrypoint.
+  if(u.pathname==="/__session/start"&&req.method==="POST"){
+   const token=newSession(),now=Date.now();await this.storage.put("admin_session",{hash:await digest(token),keyHash:await digest(this.env.ADMIN_KEY),expires:now+ttl});
+   return Response.json({status:"ok"},{headers:{...H,"Set-Cookie":cookie(token)}});
+  }
+  if(u.pathname==="/__session/check"&&req.method==="GET")return new Response(null,{status:await verifyOperator(req,this.env,this.storage)?204:403,headers:H});
   const r=route(req,this.env);if(r.error)return r.error;const {path,expected}=r,now=Date.now();
-  if(path!=="/api/redeem"&&!await verifyOperator(req,this.env,now))return reply(403,{status:"forbidden"});
+  if(path==="/admin/share/api/login")return unavailable();
+  if(path!=="/api/redeem"&&!await verifyOperator(req,this.env,this.storage,now))return reply(403,{status:"forbidden"});
   if(path==="/api/redeem"&&!this.allowPublic(now))return reply(429,{status:"unavailable"});
   let input;
   try{
@@ -70,6 +79,7 @@ export class ShareVault {
     const token=random(32),id=random(16),created=await this.core.create({...input,id,hash:await hash(token),now});
     return created.status==="ready"?reply(201,{...created,link:link(expected,input.slug,token)}):result(created);
    }
+   if(path==="/admin/share/api/logout"){if(!exact(input,[]))return bad();await this.storage.delete("admin_session");return Response.json({status:"ok"},{headers:{...H,"Set-Cookie":cookie("",true)}});}
    if(path==="/admin/share/api/list"){if(!exact(input,[]))return bad();return result(await this.core.list(now));}
    if(path==="/admin/share/api/revoke"){if(!exact(input,["id"]))return bad();return result(await this.core.revoke({id:input.id,now}));}
    if(path==="/admin/share/api/rotate"){
@@ -85,15 +95,16 @@ export class ShareVault {
 }
 
 // Static assets are restricted to an explicit allowlist, never repository root.
-const staticPaths=new Map([["/ui/client.mjs","text/javascript; charset=utf-8"],["/ui/admin/share.mjs","text/javascript; charset=utf-8"],["/ui/admin/slug-policy.mjs","text/javascript; charset=utf-8"],["/ui/download/header.js","text/javascript; charset=utf-8"],["/ui/download/download.mjs","text/javascript; charset=utf-8"],["/theme/theme.css","text/css; charset=utf-8"],["/theme/theme.js","text/javascript; charset=utf-8"],["/assets/download/portrait-editorial.webp","image/webp"]]);
+const staticPaths=new Map([["/ui/client.mjs","text/javascript; charset=utf-8"],["/ui/admin/share.mjs","text/javascript; charset=utf-8"],["/ui/admin/login.mjs","text/javascript; charset=utf-8"],["/ui/admin/slug-policy.mjs","text/javascript; charset=utf-8"],["/ui/download/header.js","text/javascript; charset=utf-8"],["/ui/download/download.mjs","text/javascript; charset=utf-8"],["/theme/theme.css","text/css; charset=utf-8"],["/theme/theme.js","text/javascript; charset=utf-8"],["/assets/download/portrait-editorial.webp","image/webp"]]);
 async function page(req,env){
  const u=new URL(req.url),expected=origin(env);
  if(env.SHARE_ENABLED!=="true"||!modeOk(env)||!expected)return blocked();
  if(u.origin!==expected)return unavailable();
  let path=u.pathname,type=staticPaths.get(path);
  if(path==="/admin/share/"){
-  if(u.search||!await verifyOperator(req,env))return reply(403,{status:"forbidden"});
-  path="/ui/admin/index.html";type="text/html; charset=utf-8";
+  if(u.search)return unavailable();
+  const check=await vault(env).fetch(new Request(expected+"/__session/check",{headers:{Cookie:req.headers.get("Cookie")||""}}));
+  path=check.status===204?"/ui/admin/index.html":"/ui/admin/login.html";type="text/html; charset=utf-8";
  }else if(/^\/descargar\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)&&path.slice(11).length<=64&&!u.search){
   path="/ui/download/index.html";type="text/html; charset=utf-8";
  }
@@ -105,9 +116,15 @@ async function page(req,env){
  return new Response(asset.body,{status:200,headers:h});
 }
 
+const vault=env=>env.SHARE_VAULT.get(env.SHARE_VAULT.idFromName("private-vault-v1"));
 export default {async fetch(req,env){
  if(req.method==="GET")return page(req,env);
  const r=route(req,env);if(r.error)return r.error;
- // Durable Object is not externally addressable; it independently verifies the operator assertion.
- return env.SHARE_VAULT.get(env.SHARE_VAULT.idFromName("private-vault-v1")).fetch(req);
+ // Reject invalid login keys at edge before using the vault. No durable writes for guesses.
+ if(r.path==="/admin/share/api/login"){
+  let input;try{input=await readJson(req);}catch{return bad();}
+  if(!exact(input,["key"])||!await validKey(input.key,env))return reply(403,{status:"forbidden"});
+  return vault(env).fetch(new Request(r.expected+"/__session/start",{method:"POST"}));
+ }
+ return vault(env).fetch(req);
 }};
