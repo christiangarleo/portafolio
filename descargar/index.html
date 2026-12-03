@@ -153,7 +153,7 @@ body>header .homeSocialLink .homeSocialIcon,:root body .siteHeader :is(.siteNav,
 @media(forced-colors:active){:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink)::before{border:1px solid ButtonText}}
  
 
-main.download-layout{width:min(900px,calc(100% - 44px));margin:auto;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.85fr);align-items:center;gap:clamp(18px,5vw,52px);padding:38px 0}
+main.download-layout{width:min(1050px,calc(100% - 44px));margin:auto;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;gap:clamp(14px,3vw,30px);padding:38px 0}
 .download-card{position:relative;padding:clamp(27px,5vw,46px);border:1px solid var(--cga-border);border-radius:20px;background:var(--cga-surface);box-shadow:0 18px 60px var(--cga-shadow);overflow:hidden}
 .download-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--brand-gradient)}
 .file-icon{width:58px;height:58px;border:1px solid var(--cga-border);border-radius:15px;display:grid;place-items:center;color:var(--cga-focus);background:var(--cga-accent-soft);margin-bottom:24px}
@@ -179,11 +179,11 @@ h1{font-size:clamp(27px,4vw,39px);letter-spacing:-.045em;line-height:1.12;margin
 .support p{margin:0}
 .thanks{margin:18px 0 0;font-size:13px;color:var(--cga-text)}
 .portrait{position:relative;margin:0;min-width:0;align-self:center;text-align:center}
-.portrait-frame{width:min(100%,340px);margin:0 auto}
-.portrait img{display:block;width:100%;max-width:100%;height:auto;object-fit:contain;animation:portrait-in .5s ease both}
+.portrait-frame{width:min(100%,460px);margin:0 auto;position:relative;left:-4%}
+.portrait img{display:block;width:100%;max-width:100%;height:auto;object-fit:contain;-webkit-mask-image:linear-gradient(to bottom,#000 94%,transparent 100%);mask-image:linear-gradient(to bottom,#000 94%,transparent 100%);animation:portrait-in .5s ease both}
 @keyframes portrait-in{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
 @media(max-width:900px){header{padding:15px 22px}:root body>header .cgaThemeSwitch{--theme-size:44px;--theme-inset:5px}}
-@media(max-width:700px){main.download-layout{width:min(460px,calc(100% - 44px));grid-template-columns:minmax(0,1fr);gap:28px;padding:30px 0 18px}.portrait-frame{width:min(82%,280px)}}
+@media(max-width:780px){main.download-layout{width:min(460px,calc(100% - 44px));grid-template-columns:minmax(0,1fr);gap:12px;padding:30px 0 18px}.portrait-frame{width:min(100%,360px);left:-3%}}
 @media(max-width:360px){main.download-layout{width:calc(100% - 32px)}.download-card{padding:23px}}
 @media(prefers-reduced-motion:reduce){.loading span,.portrait img{animation:none}.loading span{width:100%}}
 @media(forced-colors:active){#fallback{border-color:ButtonText}.loading{border:1px solid ButtonText}.loading span{background:Highlight}}
