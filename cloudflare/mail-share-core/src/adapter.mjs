@@ -77,7 +77,30 @@ export class ShareVault {
   }catch{return reply(503,{status:"unavailable"});}
  }
 }
+
+// Static assets are restricted to an explicit allowlist, never repository root.
+const staticPaths=new Map([["/ui/client.mjs","text/javascript; charset=utf-8"],["/ui/admin/share.mjs","text/javascript; charset=utf-8"],["/ui/admin/slug-policy.mjs","text/javascript; charset=utf-8"],["/ui/download/header.js","text/javascript; charset=utf-8"],["/ui/download/download.mjs","text/javascript; charset=utf-8"],["/theme/theme.css","text/css; charset=utf-8"],["/theme/theme.js","text/javascript; charset=utf-8"],["/assets/download/portrait-editorial.webp","image/webp"]]);
+async function page(req,env){
+ const u=new URL(req.url),expected=origin(env);
+ if(env.SHARE_ENABLED!=="true"||!expected)return blocked();
+ if(u.origin!==expected)return unavailable();
+ let path=u.pathname,type=staticPaths.get(path);
+ if(path==="/admin/share/"){
+  if(u.search||!await verifyOperator(req,env))return reply(403,{status:"forbidden"});
+  path="/ui/admin/index.html";type="text/html; charset=utf-8";
+ }else if(/^\/descargar\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)&&path.slice(11).length<=64&&!u.search){
+  path="/ui/download/index.html";type="text/html; charset=utf-8";
+ }
+ if(!type||!env.ASSETS)return unavailable();
+ const asset=await env.ASSETS.fetch(new Request(expected+path,{method:"GET"}));
+ if(!asset.ok)return unavailable();
+ const h=new Headers(H);h.set("Content-Type",type);
+ h.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'");
+ return new Response(asset.body,{status:200,headers:h});
+}
+
 export default {async fetch(req,env){
+ if(req.method==="GET")return page(req,env);
  const r=route(req,env);if(r.error)return r.error;
  // Durable Object is not externally addressable; it independently verifies the operator assertion.
  return env.SHARE_VAULT.get(env.SHARE_VAULT.idFromName("private-vault-v1")).fetch(req);

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>CGA Mail | Enlaces de descarga</title>
+<style>:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#161616;color:#f4f4f4}body{margin:0;padding:24px;display:grid;place-items:center}main{width:min(100%,620px);box-sizing:border-box;padding:24px;background:#222;border:1px solid #444;border-radius:16px}h1{margin:.5rem 0;font-size:1.6rem}p,label{line-height:1.55;color:#ddd}a{color:#63d5ed}input,select,button{font:inherit;box-sizing:border-box;padding:10px;margin:6px 0;border:1px solid #777;border-radius:8px}input:not([type=checkbox]),select{width:100%;background:#161616;color:inherit}button{background:#09b3dc;color:#161616;font-weight:700;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}label{display:block;margin-top:12px}article{padding:12px 0;border-top:1px solid #555;overflow-wrap:anywhere}small{color:#ccc}#status{min-height:1.5em}input[readonly]{overflow:hidden}section[hidden],form[hidden]{display:none}:focus-visible{outline:3px solid #f6db0e;outline-offset:3px}</style>
+</head>
+<body><main>
+<small>CGA MAIL / CLOUDFLARE · CANDIDATO</small><h1>Enlaces privados de descarga</h1>
+<p>Compartí un PDF propio mediante un enlace que vence. El destinatario descarga al hacer clic; no necesita una cuenta. Cualquier persona con el enlace puede utilizarlo hasta su vencimiento, revocación o el límite de diez solicitudes de descarga.</p>
+<p><strong>No subas documentos recibidos que estén en cuarentena.</strong> No se certifica que el archivo esté libre de malware. Máximo 5 MiB por PDF, cinco copias de intercambio simultáneas y hasta diez solicitudes de descarga por enlace.</p>
+<form id="form" hidden><label for="pdf">PDF propio</label><input id="pdf" type="file" accept=".pdf,application/pdf" required>
+<label for="slug">Nombre personalizado del enlace</label><input id="slug" maxlength="96" placeholder="cv-marketing" autocomplete="off" required aria-describedby="slug-help slug-preview"><small id="slug-help">Usá un nombre público sin información confidencial. No reemplaza el token de seguridad.</small><p id="slug-preview" aria-live="polite"></p><label for="days">Vigencia del enlace</label><select id="days"><option value="1">1 día</option><option value="3">3 días</option><option value="7" selected>7 días</option></select>
+<label><input id="own" type="checkbox" required> Confirmo que es un documento propio autorizado para compartir y no procede de adjuntos en cuarentena.</label>
+<button id="create" type="submit">Crear enlace</button></form>
+<p id="status" role="status" aria-live="polite">Comprobando sesión…</p>
+<section id="result" hidden><label for="link">Enlace generado (copialo ahora)</label><input id="link" readonly><button id="copy" type="button">Copiar enlace</button><p id="expiry"></p></section>
+
+<h2>Copias compartidas</h2><div id="list"></div>
+<p><a href="https://christianarleo.com/admin/">Volver a CGA Mail</a></p>
+</main><script type="module" src="/ui/admin/share.mjs"></script></body></html>
