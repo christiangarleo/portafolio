@@ -5,56 +5,222 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://gprhevdotoykofrxbufv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src https://gprhevdotoykofrxbufv.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>CGA | Documento compartido</title>
+<meta name="theme-color" content="#d7d7d5">
+<script src="./header.js?v=1"></script>
+<link rel="stylesheet" href="/theme/theme.css?v=20261126-approved-yellow1">
 <style>
-:root{color-scheme:light dark;font-family:Arial,Helvetica,sans-serif;--bg:#d7d7d5;--card:#f5f5f3;--ink:#161616;--muted:#555;--line:#bdbdb9;--accent:#f6c928;--icon:#806600;--shadow:rgba(22,22,22,.09)}
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--cga-bg,#d7d7d5);color:var(--cga-text,#161616)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;min-height:100vh;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;background:var(--bg);color:var(--ink);padding:clamp(22px,5vw,56px)}
-header,footer{width:min(100%,960px);margin:0 auto}
-header{display:flex;align-items:center;gap:15px}
-.monogram{display:grid;place-items:center;width:43px;height:43px;border:1px solid var(--line);font-weight:700;letter-spacing:-.065em;font-size:17px;flex:none}
-.identity{display:grid;gap:4px}
-.identity strong{font:500 clamp(17px,3.5vw,22px)/1.15 "Bodoni MT","Bodoni 72",Didot,"Times New Roman",serif;letter-spacing:-.02em}
-.identity small{font-size:11px;color:var(--muted);letter-spacing:.05em}
-main{display:grid;place-items:center;padding:clamp(32px,7vw,76px) 0}
-.card{position:relative;width:min(100%,480px);padding:clamp(26px,6vw,46px);border:1px solid var(--line);border-radius:20px;background:var(--card);box-shadow:0 18px 60px var(--shadow);overflow:hidden}
-.card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#09b3dc,#e5007d 52%,#f6db0e)}
-.file-icon{width:64px;height:64px;border:1px solid var(--line);border-radius:16px;display:grid;place-items:center;color:var(--icon);background:color-mix(in srgb,var(--accent) 9%,var(--card));margin-bottom:24px}
-.eyebrow{font-size:10px;letter-spacing:.15em;text-transform:uppercase;font-weight:700;color:var(--muted);margin:0 0 9px}
-h1{font-size:clamp(27px,5vw,36px);letter-spacing:-.045em;line-height:1.1;margin:0 0 15px}
-#status{font-size:15px;line-height:1.65;color:var(--muted);margin:0 0 22px;overflow-wrap:anywhere}
-#fallback{display:flex;justify-content:center;align-items:center;gap:10px;text-decoration:none;min-height:50px;padding:13px 20px;background:var(--accent);color:#161616;font-weight:700;font-size:14px;border:1px solid transparent;border-radius:9px}
+body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:0;padding:20px max(22px,calc((100vw - 1050px)/2));font-weight:700;font-size:15px}
+footer{width:min(1050px,calc(100% - 44px));margin:0 auto;border-top:0;padding:20px 0 28px;color:var(--cga-muted,#666);font-size:12px;line-height:1.5}
+footer a{color:inherit}
+:root body>header .cgaThemeSwitch{--theme-size:40px}
+/* HOME only — glass name plaque, inspired by the supplied Uiverse component. */
+.homeNamePlaque{
+ --plaque-point:5px;--plaque-duration:.8s;
+ position:relative;flex:0 1 308px;width:308px;min-width:0;
+ padding:0 0 16px;isolation:isolate;font-weight:400;
+}
+.homePlaqueButton{
+ box-sizing:border-box;position:relative;display:block;width:100%;height:46px;
+ padding:0;background:transparent;border:0;border-radius:0;cursor:pointer;
+ color:var(--cga-text);font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+.homePlaqueFrame,.homePlaqueText{position:absolute;inset:0;pointer-events:none}
+.homePlaqueFrame{
+ border:1px solid color-mix(in srgb,var(--cga-text) 16%,transparent);
+ background:linear-gradient(145deg,rgba(255,255,255,.08),rgba(255,255,255,.015) 58%,rgba(255,255,255,.045));
+ box-shadow:inset 0 1px 2px rgba(255,255,255,.15);
+}
+:root[data-theme="light"] .homePlaqueFrame{background:linear-gradient(145deg,rgba(255,255,255,.38),rgba(255,255,255,.12) 58%,rgba(255,255,255,.23))}
+.homePlaquePoint{
+ position:absolute;width:var(--plaque-point);height:var(--plaque-point);
+ background:var(--cga-surface-2);border:1px solid var(--cga-border-strong);
+ border-radius:1px;
+}
+.homePlaquePoint--tl{top:-2px;left:-2px}.homePlaquePoint--tr{top:-2px;right:-2px}
+.homePlaquePoint--bl{bottom:-2px;left:-2px}.homePlaquePoint--br{bottom:-2px;right:-2px}
+.homePlaqueText{display:grid;place-items:center;overflow:hidden}
+.homePlaqueText::after{
+ content:"";position:absolute;inset:4px;pointer-events:none;
+ background:repeating-linear-gradient(45deg,transparent,color-mix(in srgb,var(--cga-accent) 13%,transparent) 15%,transparent 20%);
+ background-size:440%;opacity:.35;transition:background-size .4s ease;
+}
+.homePlaqueName,.homePlaqueEmail{
+ position:absolute;max-width:100%;padding:0 9px;text-align:center;white-space:nowrap;
+ transition:opacity .22s ease;
+}
+.homePlaqueName{
+ font-family:"Bodoni MT","Bodoni 72",Didot,"Times New Roman",serif;
+ font-size:clamp(19px,2.3vw,25px);font-weight:500;line-height:1.15;letter-spacing:-.025em;
+}
+.homePlaqueEmail{font:500 14px/1.3 Arial,Helvetica,sans-serif;opacity:0;color:var(--cga-text)}
+.homePlaqueHint{
+ position:absolute;left:0;right:0;bottom:0;text-align:center;
+ font:italic 400 10px/1.3 Arial,Helvetica,sans-serif;color:var(--cga-muted);opacity:.85;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.homeNamePlaque[data-revealed="true"] :is(.homePlaqueFrame,.homePlaqueText),
+.homePlaqueButton:focus-visible :is(.homePlaqueFrame,.homePlaqueText){animation:cgaPlaqueFold var(--plaque-duration) ease both}
+.homeNamePlaque[data-revealed="true"] .homePlaqueName,.homePlaqueButton:focus-visible .homePlaqueName{opacity:0}
+.homeNamePlaque[data-revealed="true"] .homePlaqueEmail,.homePlaqueButton:focus-visible .homePlaqueEmail{opacity:1;transition-delay:.4s}
+.homeNamePlaque[data-revealed="true"] .homePlaqueText::after,.homePlaqueButton:focus-visible .homePlaqueText::after{background-size:700%}
+.homeNamePlaque[data-copied="true"] .homePlaqueFrame{border-color:var(--cga-focus)}
+:root[data-theme="dark"] .homePlaqueHint{opacity:.72}
+.homeNamePlaque[data-copied="true"] .homePlaqueHint{color:var(--cga-focus);opacity:1}
+:root[data-theme="dark"] .homeNamePlaque[data-copied="true"] .homePlaqueHint{opacity:1}
+.homePlaqueButton:active .homePlaqueText{filter:brightness(1.15)}
+.homePlaqueButton:focus-visible{outline:2px solid var(--cga-focus);outline-offset:4px}
+@keyframes cgaPlaqueFold{0%,100%{inset:0}50%{inset:0 50%}}
+body>header .homeSocialLinks{margin-left:auto}
+/* The 16px hint reserve shifts the plaque centre upward by 8px.
+   Offset only the plaque group so its button shares the controls' centreline. */
+@media(min-width:601px){
+ .homeNamePlaque{top:8px}
+}
+@media(max-width:600px){
+ .homeNamePlaque{flex:1 0 100%;width:100%;max-width:none}
+ .homePlaqueName{font-size:23px}
+ .homePlaqueButton{height:44px}
+ body>header{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){
+ .homeNamePlaque *,.homePlaqueText::after{animation:none!important;transition:none!important}
+}
+@media(forced-colors:active){.homePlaqueFrame,.homePlaquePoint{border:1px solid ButtonText}}
+
+
+/* Contacto HOME y lector: cuadrados discretos; una sola microinteracción. */
+body>header .homeHeaderName{flex:1 1 auto;min-width:0;line-height:1.3;overflow-wrap:anywhere}
+body>header .homeSocialLinks{display:flex;align-items:center;flex:0 0 auto;gap:5px}
+.siteHeader .siteNav{gap:3px}
+.siteHeader .readerContactGrid{display:flex;flex-wrap:wrap;gap:3px;padding:6px 0 2px}
+:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink){
+ --contact-size:40px;--contact-icon:16px;--contact-inset:0px;
+ box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+ position:relative;isolation:isolate;flex:0 0 auto;
+ width:var(--contact-size);height:var(--contact-size);min-height:var(--contact-size);
+ padding:0;border:0;border-radius:0;overflow:hidden;text-decoration:none;
+ background:transparent;color:var(--cga-muted);box-shadow:none;
+ transition:color .3s ease,transform .3s ease;
+ touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink)::before{
+ content:"";position:absolute;inset:var(--contact-inset);z-index:-1;pointer-events:none;
+ border:1px solid color-mix(in srgb,var(--cga-text) 13%,transparent);
+ border-radius:0;background:color-mix(in srgb,var(--cga-text) 4%,transparent);
+ transition:background-color .3s ease,border-color .3s ease;
+}
+:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink{--contact-size:30px;--contact-icon:15px}
+body>header .homeSocialLink--linkedin,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink.cgaContactLink--linkedin{--contact-hover:#0072b1;--contact-ink:#fff}
+body>header .homeSocialLink--whatsapp,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink.cgaContactLink--whatsapp{--contact-hover:#128c7e;--contact-ink:#fff}
+:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink.cgaContactLink--email,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink.cgaContactLink--phone{--contact-hover:var(--cga-accent);--contact-ink:var(--brand-black)}
+:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink) :is(.homeSocialIcon,.cgaContactIcon){display:block;width:var(--contact-icon);height:var(--contact-icon);flex:0 0 auto;pointer-events:none}
+body>header .homeSocialLink .homeSocialIcon,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink:is(.cgaContactLink--linkedin,.cgaContactLink--whatsapp) .cgaContactIcon{fill:currentColor}
+:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink):is(:focus-visible,:active){color:var(--contact-ink);background:transparent}
+:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink):is(:focus-visible,:active)::before{background:var(--contact-hover);border-color:var(--contact-hover)}
+:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink):focus-visible{outline:2px solid var(--cga-focus);outline-offset:2px}
+:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink):focus-visible :is(.homeSocialIcon,.cgaContactIcon){animation:cgaHomeSocialSlideIn .3s both}
+@media(hover:hover) and (pointer:fine){
+ :is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink):hover{color:var(--contact-ink);background:transparent}
+ :is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink):hover::before{background:var(--contact-hover);border-color:var(--contact-hover)}
+ :is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink):hover :is(.homeSocialIcon,.cgaContactIcon){animation:cgaHomeSocialSlideIn .3s both}
+}
+:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink):active{transform:scale(.9)}
+@keyframes cgaHomeSocialSlideIn{
+ from{transform:translateY(-50px);opacity:0}
+ to{transform:translateY(0);opacity:1}
+}
+:root body .siteHeader .readerContactGrid a.cgaContactLink{--contact-size:44px;--contact-inset:5px;--contact-icon:16px}
+/* Tamaño del switch centralizado en theme.css. */
+@media(max-width:900px){
+ body>header{gap:6px}
+ body>header .homeSocialLinks{gap:2px}
+ body>header .homeSocialLink{--contact-size:44px;--contact-inset:5px;--contact-icon:16px}
+}
+@media(max-width:360px){
+ body>header .homeHeaderName{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+ :is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink),:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink)::before{transition:none}
+ :is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink):active{transform:none}
+ :is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink):is(:hover,:focus-visible) :is(.homeSocialIcon,.cgaContactIcon){animation:none}
+}
+@media(forced-colors:active){:is(body>header .homeSocialLink,:root body .siteHeader :is(.siteNav,.readerContactGrid) a.cgaContactLink)::before{border:1px solid ButtonText}}
+ 
+
+main.download-layout{width:min(900px,calc(100% - 44px));margin:auto;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.85fr);align-items:center;gap:clamp(18px,5vw,52px);padding:38px 0}
+.download-card{position:relative;padding:clamp(27px,5vw,46px);border:1px solid var(--cga-border);border-radius:20px;background:var(--cga-surface);box-shadow:0 18px 60px var(--cga-shadow);overflow:hidden}
+.download-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--brand-gradient)}
+.file-icon{width:58px;height:58px;border:1px solid var(--cga-border);border-radius:15px;display:grid;place-items:center;color:var(--cga-focus);background:var(--cga-accent-soft);margin-bottom:24px}
+.eyebrow{font-size:10px;letter-spacing:.15em;text-transform:uppercase;font-weight:700;color:var(--cga-muted);margin:0 0 9px}
+h1{font-size:clamp(27px,4vw,39px);letter-spacing:-.045em;line-height:1.12;margin:0 0 15px}
+#status{font-size:15px;line-height:1.65;color:var(--cga-muted);margin:0 0 22px;overflow-wrap:anywhere}
+.loading{height:6px;background:var(--cga-border);border-radius:99px;overflow:hidden;margin:0 0 24px}
+.loading span{display:block;height:100%;width:45%;border-radius:99px;background:var(--brand-gradient);animation:download-loading 1.35s ease-in-out infinite alternate}
+@keyframes download-loading{from{transform:translateX(-100%)}to{transform:translateX(225%)}}
+#fallback{display:flex;justify-content:center;align-items:center;gap:10px;text-decoration:none;min-height:50px;padding:13px 20px;background:var(--cga-primary);color:var(--cga-primary-text);font-weight:700;font-size:14px;border:1px solid transparent;border-radius:9px}
 #fallback:hover{filter:brightness(.94)}
-#fallback:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
-.support{border-top:1px solid var(--line);margin-top:25px;padding-top:18px;font-size:12px;line-height:1.6;color:var(--muted)}
+#fallback:focus-visible{outline:2px solid var(--cga-focus);outline-offset:4px}
+.support{border-top:1px solid var(--cga-border);margin-top:24px;padding-top:18px;font-size:12px;line-height:1.65;color:var(--cga-muted)}
 .support p{margin:0}
-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;color:var(--muted);font-size:11px;line-height:1.5}
-@media(prefers-color-scheme:dark){:root{--bg:#161616;--card:#242424;--ink:#ededeb;--muted:#b9b9b6;--line:#454545;--accent:#09b3dc;--icon:#09b3dc;--shadow:rgba(0,0,0,.22)}}
-@media(max-width:360px){body{padding:18px}.card{padding:23px}.identity small{letter-spacing:0}}
-@media(forced-colors:active){#fallback{border-color:ButtonText}}
+.thanks{margin:18px 0 0;font-size:13px;color:var(--cga-text)}
+.portrait{position:relative;margin:0;min-width:0;align-self:center;text-align:center}
+.portrait-frame{width:min(100%,300px);height:clamp(320px,47vw,480px);margin:0 auto;overflow:hidden;mask-image:linear-gradient(#000 0%,#000 84%,transparent 100%)}
+.portrait img{display:block;width:175.75%;max-width:none;height:auto;transform:translateX(-27.17%);animation:portrait-in .5s ease both}
+.portrait figcaption{font-size:12px;color:var(--cga-muted);margin:6px 0 0}
+@keyframes portrait-in{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
+@media(max-width:900px){header{padding:15px 22px}:root body>header .cgaThemeSwitch{--theme-size:44px;--theme-inset:5px}}
+@media(max-width:700px){main.download-layout{width:min(460px,calc(100% - 44px));grid-template-columns:minmax(0,1fr);gap:28px;padding:30px 0 18px}.portrait-frame{width:min(58%,200px);height:260px}.portrait figcaption{margin-top:3px}}
+@media(max-width:360px){main.download-layout{width:calc(100% - 32px)}.download-card{padding:23px}}
+@media(prefers-reduced-motion:reduce){.loading span,.portrait img{animation:none}.loading span{width:100%}}
+@media(forced-colors:active){#fallback{border-color:ButtonText}.loading{border:1px solid ButtonText}.loading span{background:Highlight}}
 </style>
 </head>
 <body>
 <header>
-  <span class="monogram" aria-hidden="true">CGA</span>
-  <div class="identity"><strong>Christian Gabriel Arleo</strong><small>christianarleo.com</small></div>
+  <div class="homeNamePlaque" id="homeNamePlaque">
+    <button class="homePlaqueButton" id="homePlaqueButton" type="button" aria-label="Christian Gabriel Arleo — copiar correo electrónico" aria-describedby="homePlaqueHint">
+      <span class="homePlaqueFrame" aria-hidden="true">
+        <span class="homePlaquePoint homePlaquePoint--tl"></span><span class="homePlaquePoint homePlaquePoint--tr"></span>
+        <span class="homePlaquePoint homePlaquePoint--bl"></span><span class="homePlaquePoint homePlaquePoint--br"></span>
+      </span>
+      <span class="homePlaqueText" aria-hidden="true">
+        <span class="homePlaqueName">Christian Gabriel Arleo</span>
+        <span class="homePlaqueEmail">hola@christianarleo.com</span>
+      </span>
+    </button>
+    <span class="homePlaqueHint" id="homePlaqueHint" aria-live="polite">Pasá el cursor para ver el correo</span>
+  </div>
+  <nav class="homeSocialLinks" aria-label="LinkedIn / WhatsApp">
+    <a class="homeSocialLink homeSocialLink--linkedin" href="https://www.linkedin.com/in/christianarleo/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn">
+      <svg class="homeSocialIcon" viewBox="0 0 448 512" aria-hidden="true" focusable="false"><path d="M100.28 448H7.4V148.9h92.88zM53.79 108.1C24.09 108.1 0 83.5 0 53.8a53.79 53.79 0 0 1 107.58 0c0 29.7-24.1 54.3-53.79 54.3zM447.9 448h-92.68V302.4c0-34.7-.7-79.2-48.29-79.2-48.29 0-55.69 37.7-55.69 76.7V448h-92.78V148.9h89.08v40.8h1.3c12.4-23.5 42.69-48.3 87.88-48.3 94 0 111.28 61.9 111.28 142.3V448z"/></svg>
+    </a>
+    <a class="homeSocialLink homeSocialLink--whatsapp" href="https://wa.me/51902163225?text=Hola%2C%20Christian.%20Vi%20tu%20portafolio%20y%20quisiera%20contactarte." target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp">
+      <svg class="homeSocialIcon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c0 1.399.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592zm3.615-4.934c-.197-.099-1.17-.578-1.353-.646-.182-.065-.315-.099-.445.099-.133.197-.513.646-.627.775-.114.133-.232.148-.43.05-.197-.1-.836-.308-1.592-.985-.59-.525-.985-1.175-1.103-1.372-.114-.198-.011-.304.088-.403.087-.088.197-.232.296-.346.1-.114.133-.198.198-.33.065-.134.034-.248-.015-.347-.05-.099-.445-1.076-.612-1.47-.16-.389-.323-.335-.445-.34-.114-.007-.247-.007-.38-.007a.729.729 0 0 0-.529.247c-.182.198-.691.677-.691 1.654 0 .977.71 1.916.81 2.049.098.133 1.394 2.132 3.383 2.992.47.205.84.326 1.129.418.475.152.904.129 1.246.08.38-.058 1.171-.48 1.338-.943.164-.464.164-.86.114-.943-.049-.084-.182-.133-.38-.232z"/></svg>
+    </a>
+  </nav>
 </header>
-<main>
-  <section class="card" aria-labelledby="title">
-    <div class="file-icon" aria-hidden="true">
-      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M7 3h12l6 6v20H7zM19 3v7h6M16 13v10m-4-4 4 4 4-4"/></svg>
-    </div>
-    <p class="eyebrow">Documento PDF</p>
-    <h1 id="title">Documento compartido</h1>
-    <p id="status" role="status" aria-live="polite">Preparando descarga…</p>
-    <a id="fallback" hidden rel="noreferrer" referrerpolicy="no-referrer"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>Descargar PDF</a>
-    <div class="support"><p>Este enlace es temporal y no requiere iniciar sesión. Si no está disponible, respondé al correo recibido para solicitar uno nuevo.</p></div>
-    <noscript><p class="support">Activá JavaScript para preparar la descarga.</p></noscript>
-  </section>
+<main class="download-layout">
+<section class="download-card" aria-labelledby="title">
+<div class="file-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M7 3h12l6 6v20H7zM19 3v7h6M16 13v10m-4-4 4 4 4-4"/></svg></div>
+<p class="eyebrow">Documento PDF</p>
+<h1 id="title">Preparando tu documento</h1>
+<p id="status" role="status" aria-live="polite">Preparando descarga…</p>
+<div id="loading" class="loading" role="progressbar" aria-label="Preparando el documento"><span></span></div>
+<a id="fallback" hidden rel="noreferrer" referrerpolicy="no-referrer"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>Descargar PDF</a>
+<div class="support"><p>Este enlace es temporal y no requiere iniciar sesión. Si no está disponible, respondé al correo recibido para solicitar uno nuevo.</p></div>
+<p class="thanks">Gracias por tu tiempo.</p>
+<noscript><style>#loading{display:none!important}</style><p class="support">Activá JavaScript para preparar la descarga.</p></noscript>
+</section>
+<figure class="portrait"><div class="portrait-frame"><img src="/assets/download/portrait.webp" alt="Retrato de quien comparte el documento" width="1638" height="2048" decoding="async"></div><figcaption>Compartido personalmente</figcaption></figure>
 </main>
-<footer><span>Christian Gabriel Arleo</span><span>Documentos compartidos · CGA</span></footer>
-<script src="./download.js" defer></script>
+<footer>Christian Gabriel Arleo · Lima, Perú · <a href="mailto:hola@christianarleo.com">hola@christianarleo.com</a></footer>
+<script src="/theme/theme.js?v=20261126-svg-morph2" defer></script>
+<script src="./download.js?v=20261202-personal1" defer></script>
 </body>
 </html>
