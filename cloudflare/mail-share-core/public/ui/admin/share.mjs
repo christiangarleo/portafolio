@@ -1,10 +1,19 @@
 import {normalizeSlug} from "/ui/admin/slug-policy.mjs";
 import {MAX,checkLink,fileName} from "/ui/client.mjs";
-const el=id=>document.getElementById(id),form=el("form"),status=el("status"),list=el("list"),button=el("create");
-let busy=false;
+const el=id=>document.getElementById(id),form=el("form"),status=el("status"),list=el("list"),button=el("create"),pdf=el("pdf"),drop=el("dropzone"),dialog=el("rotate-dialog");
+let busy=false,autoSlug="",rotation=null;
 const message={disabled:"Servicio deshabilitado.",forbidden:"Sesión no autorizada. Volvé a ingresar.",limit:"Límite operativo alcanzado.",invalid:"Documento o nombre inválido.",unavailable:"Operación no disponible."};
-function preview(){const s=normalizeSlug(el("slug").value);el("slug-preview").textContent=s?location.origin+"/descargar/"+s:"Ingresá un nombre para el enlace.";}
-el("slug").oninput=preview;el("pdf").onchange=()=>{if(!el("slug").value&&el("pdf").files[0])el("slug").value=normalizeSlug(el("pdf").files[0].name.replace(/\.pdf$/i,""));preview();};preview();
+function notify(text,error=false){status.textContent=text;status.dataset.error=String(error);}
+function preview(){const s=normalizeSlug(el("slug").value);el("slug-preview").textContent=s?"/descargar/"+s:"";}
+function fileDisplay(){const f=pdf.files[0];el("file-label").textContent=f?f.name:"Arrastrá tu PDF o seleccioná un archivo";el("file-meta").textContent=f?(f.size>=1048576?(f.size/1048576).toFixed(2)+" MiB":Math.ceil(f.size/1024)+" KiB")+" · Seleccioná otro para cambiar":"PDF únicamente";}
+function selected(){const f=pdf.files[0];if(f&&(!/\.pdf$/i.test(f.name)||f.size<16||f.size>MAX)){pdf.value="";fileDisplay();notify("Seleccioná un PDF válido de hasta 5 MiB.",true);return;}if(f&&(!el("slug").value||el("slug").value===autoSlug)){autoSlug=normalizeSlug(f.name.replace(/\.pdf$/i,""));el("slug").value=autoSlug;}fileDisplay();preview();}
+el("slug").oninput=preview;pdf.onchange=selected;preview();
+const hasFiles=e=>Array.from(e.dataTransfer?.types||[]).includes("Files");
+document.addEventListener("dragover",e=>{if(hasFiles(e))e.preventDefault();});
+document.addEventListener("drop",e=>{if(hasFiles(e))e.preventDefault();});
+drop.addEventListener("dragover",e=>{if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect=busy?"none":"copy";drop.dataset.drag="true";});
+drop.addEventListener("dragleave",e=>{if(!drop.contains(e.relatedTarget))delete drop.dataset.drag;});
+drop.addEventListener("drop",e=>{e.preventDefault();delete drop.dataset.drag;if(busy)return;const files=e.dataTransfer.files;if(files.length!==1){notify("Arrastrá un solo PDF.",true);return;}try{const dt=new DataTransfer();dt.items.add(files[0]);pdf.files=dt.files;selected();}catch{notify("Seleccioná el PDF con el botón de archivo.",true);}});
 function clear(){el("result").hidden=true;el("link").value="";el("expiry").textContent="";}
 async function api(action,body={},headers={"Content-Type":"application/json"}){
  const r=await fetch("/admin/share/api/"+action,{method:"POST",credentials:"same-origin",headers,body:headers["Content-Type"]==="application/pdf"?body:JSON.stringify(body),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000)});
@@ -13,19 +22,26 @@ async function api(action,body={},headers={"Content-Type":"application/json"}){
  return r.json();
 }
 function display(d,slug){const u=checkLink(d.link,location.origin,slug);el("link").value=u;el("expiry").textContent="Vence: "+new Date(d.item.expires).toLocaleString("es-PE");el("result").hidden=false;el("link").focus();el("link").select();}
+const ns="http://www.w3.org/2000/svg";
+function icon(path){const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");const p=document.createElementNS(ns,"path");p.setAttribute("d",path);svg.append(p);return svg;}
+function iconButton(text,path,danger=false){const b=document.createElement("button");b.type="button";b.className="icon"+(danger?" danger":"");b.title=text;b.setAttribute("aria-label",text);b.append(icon(path));return b;}
+const dateFormat=new Intl.DateTimeFormat("es-PE",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
 async function refresh(){
- const d=await api("list");if(d.status!=="ok"||!Array.isArray(d.items))throw Error("Respuesta inválida.");list.replaceChildren();form.hidden=false;
+ const d=await api("list");if(d.status!=="ok"||!Array.isArray(d.items))throw Error("Respuesta inválida.");list.replaceChildren();form.hidden=false;el("count").textContent=d.items.length+" / 5";el("table-head").hidden=!d.items.length;
  for(const item of d.items){
-  const card=document.createElement("article"),label=document.createElement("strong"),info=document.createElement("p"),revoke=document.createElement("button");
-  label.textContent=item.filename;info.textContent="Vence: "+new Date(item.expires).toLocaleString("es-PE")+" · Solicitudes: "+item.requests+"/10 · "+item.slug;card.append(label,info);
-  if(item.requests<10){const field=document.createElement("input"),caption=document.createElement("label"),rotate=document.createElement("button");field.value=item.slug;field.maxLength=96;caption.textContent="Nombre del nuevo enlace";caption.append(field);rotate.type="button";rotate.textContent="Generar nuevo enlace";rotate.onclick=()=>action(async()=>{const s=normalizeSlug(field.value);if(!s)throw Error("Nombre inválido.");if(!confirm("¿Invalidar el enlace anterior?"))return;display(await api("rotate",{id:item.id,slug:s}),s);status.textContent="Nuevo enlace creado.";await refresh();});card.append(caption,rotate,document.createTextNode(" "));}
-  revoke.type="button";revoke.textContent="Revocar y eliminar copia";revoke.onclick=()=>action(async()=>{if(!confirm("¿Revocar esta copia?"))return;await api("revoke",{id:item.id});clear();await refresh();status.textContent="Enlace revocado.";});card.append(revoke);list.append(card);
+  const card=document.createElement("article"),doc=document.createElement("div"),label=document.createElement("strong"),slug=document.createElement("small"),date=document.createElement("time"),uses=document.createElement("span"),actions=document.createElement("div");
+  card.className="share-row";doc.className="doc";label.textContent=item.filename;slug.textContent=item.slug;doc.append(label,slug);
+  const expires=new Date(item.expires);date.className="date";date.dateTime=expires.toISOString();date.textContent=dateFormat.format(expires);date.title=expires.toLocaleString("es-PE");uses.className="requests";uses.textContent=item.requests+"/10";uses.setAttribute("aria-label",item.requests+" de 10 solicitudes");actions.className="row-actions";
+  if(item.requests<10){const rotate=iconButton("Generar nuevo enlace","M20 4v6h-6m5.5 0A8 8 0 1 0 20 15");rotate.onclick=()=>{if(busy)return;rotation=item;el("rotate-slug").value=item.slug;dialog.showModal();el("rotate-slug").focus();el("rotate-slug").select();};actions.append(rotate);}
+  const revoke=iconButton("Revocar y eliminar copia","M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6",true);revoke.onclick=()=>action(async()=>{if(!confirm("¿Revocar esta copia?"))return;await api("revoke",{id:item.id});clear();await refresh();notify("Enlace revocado.");});actions.append(revoke);card.append(doc,date,uses,actions);list.append(card);
  }
- if(!d.items.length)list.textContent="Sin copias compartidas.";
+ if(!d.items.length){const empty=document.createElement("div"),caption=document.createElement("span");empty.className="empty";caption.textContent="Sin copias compartidas.";empty.append(icon("M6 3h9l4 4v14H6zM14 3v5h5M9 12h6m-6 4h6"),caption);list.append(empty);}
 }
-async function action(fn){if(busy)return;busy=true;button.disabled=true;try{await fn();}catch(e){status.textContent=e.message||"No disponible.";}finally{busy=false;button.disabled=false;}}
-form.onsubmit=e=>{e.preventDefault();action(async()=>{const f=el("pdf").files[0],s=normalizeSlug(el("slug").value),days=el("days").value;if(!f||f.size<16||f.size>MAX||!s||!el("own").checked)throw Error("Seleccioná un PDF propio de hasta 5 MiB y un nombre.");clear();status.textContent="Creando enlace…";const d=await api("create",f,{"Content-Type":"application/pdf","X-Own-Document":"true","X-Filename":fileName(f.name),"X-Document-Slug":s,"X-Expiry-Days":days});display(d,s);form.reset();preview();status.textContent="Enlace creado. Copialo ahora.";await refresh();});};
-el("copy").onclick=async()=>{try{await navigator.clipboard.writeText(el("link").value);status.textContent="Enlace copiado.";}catch{el("link").select();status.textContent="Copiá el enlace seleccionado.";}};addEventListener("pagehide",clear);
-action(async()=>{await refresh();status.textContent="Sesión verificada."});
-
+async function action(fn){if(busy)return;busy=true;button.disabled=true;el("rotate-submit").disabled=true;try{await fn();}catch(e){notify(e.message||"No disponible.",true);}finally{busy=false;button.disabled=false;el("rotate-submit").disabled=false;}}
+el("rotate-cancel").onclick=()=>dialog.close();dialog.addEventListener("close",()=>{rotation=null;});
+el("rotate-form").onsubmit=e=>{e.preventDefault();const item=rotation,s=normalizeSlug(el("rotate-slug").value);if(!item||!s){el("rotate-slug").setCustomValidity("Nombre inválido.");el("rotate-slug").reportValidity();return;}if(busy)return;dialog.close();action(async()=>{display(await api("rotate",{id:item.id,slug:s}),s);notify("Nuevo enlace creado.");await refresh();});};
+el("rotate-slug").oninput=()=>el("rotate-slug").setCustomValidity("");
+form.onsubmit=e=>{e.preventDefault();action(async()=>{const f=pdf.files[0],s=normalizeSlug(el("slug").value),days=el("days").value;if(!f||f.size<16||f.size>MAX||!s||!el("own").checked)throw Error("Seleccioná un PDF propio de hasta 5 MiB y un nombre.");clear();notify("Creando enlace…");const d=await api("create",f,{"Content-Type":"application/pdf","X-Own-Document":"true","X-Filename":fileName(f.name),"X-Document-Slug":s,"X-Expiry-Days":days});display(d,s);form.reset();autoSlug="";fileDisplay();preview();notify("Enlace creado. Copialo ahora.");await refresh();});};
+el("copy").onclick=async()=>{try{await navigator.clipboard.writeText(el("link").value);notify("Enlace copiado.");}catch{el("link").select();notify("Copiá el enlace seleccionado.");}};addEventListener("pagehide",clear);
+action(async()=>{await refresh();notify("Sesión verificada.");});
 el("logout").onclick=()=>action(async()=>{await api("logout");clear();location.replace("/admin/share/");});
