@@ -33,9 +33,9 @@ try{
  await page.locator("#companySection").waitFor({state:"visible"});assert.equal(new URL(page.url()).hash,"");
  assert(calls.some(b=>b.action==="resolve_private_cv"&&b.token===token&&b.ruc==="QA-B"));
  await page.locator("#vacancies button[data-cv-id]").click();await page.getByText("Descargar CV ahora",{exact:true}).waitFor();assert(calls.some(b=>b.action==="download_private_cv"&&b.id===id&&b.token===token));
- valid=false;await page.goto(origin+"/empresa/?ruc=QA-B#cv_access="+token);await page.getByText(/No pudimos cargar el portal/).waitFor();assert.equal(await page.locator("#companySection").isVisible(),false);
- valid=true;await page.goto(origin+"/empresa/?ruc=QA-A#cv_access="+token);await page.getByText(/No pudimos cargar el portal/).waitFor();assert.equal(await page.locator("#companySection").isVisible(),false);
- await page.goto(origin+"/empresa/?ruc=QA-B");await page.locator("#emptySection").waitFor({state:"visible"});assert.equal(await page.locator("#companySection").isVisible(),false);
+ valid=false;await page.goto('about:blank');await page.goto(origin+"/empresa/?ruc=QA-B#cv_access="+token);await page.getByText(/No pudimos cargar el portal/).waitFor();assert.equal(await page.locator("#companySection").isVisible(),false);
+ valid=true;await page.goto('about:blank');await page.goto(origin+"/empresa/?ruc=QA-A#cv_access="+token);await page.getByText(/No pudimos cargar el portal/).waitFor();assert.equal(await page.locator("#companySection").isVisible(),false);
+ await page.goto('about:blank'); await page.goto(origin+"/empresa/?ruc=QA-B");await page.locator("#emptySection").waitFor({state:"visible"});assert.equal(await page.locator("#companySection").isVisible(),false);
  assert(calls.some(b=>b.action==="resolve"&&!b.token));assert.deepEqual(errors,[]);
  console.log("PASS portal browser: scoped token, fragment cleanup, download, invalid/revoked and public intake");
 }finally{await browser.close();}
