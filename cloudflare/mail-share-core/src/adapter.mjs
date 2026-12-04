@@ -1,5 +1,5 @@
 import {POLICY,ShareCore,syncCleanupAlarm} from "./core.mjs";
-import {verifyOperator,validKey,credentialOk,passwordOk,passwordMode,credentialTag,newSession,digest,cookie,ttl,readCookie} from "./auth.mjs";
+import {verifyOperator,validKey,credentialOk,passwordOk,passwordMode,credentialTag,newSession,digest,equal,cookie,ttl,readCookie} from "./auth.mjs";
 const H={"Cache-Control":"no-store, private","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow, noarchive","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","Cross-Origin-Resource-Policy":"same-origin"};
 const reply=(status,body)=>Response.json(body,{status,headers:H});
 const bad=()=>reply(400,{status:"invalid"});
@@ -74,8 +74,9 @@ export class ShareVault {
   // Internal routes are never forwarded from the public entrypoint.
   if(u.pathname==="/__session/start"&&req.method==="POST"){
    let input;try{input=await readJson(req);}catch{return bad();}
-   if(!exact(input,["valid"])||typeof input.valid!=="boolean")return bad();
+   if(!exact(input,["valid","tag"])||typeof input.valid!=="boolean")return bad();
    const now=Date.now(),tag=await credentialTag(this.env),short=passwordMode(this.env),token=input.valid?newSession():null;
+   if(!equal(input.tag,tag))return reply(403,{status:"forbidden"});
    const session=token?{hash:await digest(token),keyHash:tag,expires:now+ttl}:null;
    const outcome=await this.storage.transaction(async tx=>{
     if(short){
@@ -171,7 +172,7 @@ export function createWorker(guard=createEdgeGuard()){return {async fetch(req,en
   if(!exact(input,["key"])||(passwordMode(env)&&!passwordOk(input.key)))return reply(403,{status:"forbidden"});
   const valid=await validKey(input.key,env);
   if(!passwordMode(env)&&!valid)return reply(403,{status:"forbidden"});
-  try{return await vault(env).fetch(new Request(r.expected+"/__session/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({valid})}));}catch{return reply(503,{status:"unavailable"});}
+  try{return await vault(env).fetch(new Request(r.expected+"/__session/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({valid,tag:await credentialTag(env)})}));}catch{return reply(503,{status:"unavailable"});}
  }
  if(r.path==="/api/redeem"){
   if(!guard(req,"redeem"))return limited();
