@@ -1,0 +1,40 @@
+import {FILE_BUCKET,FILE_MAX,FILE_UUID,IMAGE_TYPES,fileName,fileDigest,checkFileBytes,verifyFileBytes,validateFileDescriptor} from "./mail-format.js?v=4";
+export const ACCEPT_FILES=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.zip,.docx,.xlsx,.pptx",ACCEPT_IMAGES=".png,.jpg,.jpeg,.gif,.webp";
+const titleOf=value=>{const s=String(value||"").trim();if(!s||s.length>140||/[\x00-\x1f\x7f]/.test(s))throw Error("Ingresá un nombre de hasta 140 caracteres.");return s;};
+export function createDocumentService({sb,actor}){
+ const table="portfolio_crm_files",cols="id,name,mime,size,sha,reusable,scan_status,scan_sha,library_kind,library_title,library_archived,created_at",urls=new Map();let epoch=0,previewBytes=0;
+ function owner(){const id=actor();if(!FILE_UUID.test(id||""))throw Error("Sesión no autorizada.");return id;}
+ function guard(id,g){if(actor()!==id||epoch!==g)throw Error("Sesión modificada.");}
+ function descriptor(row,d){return validateFileDescriptor({id:row.id,name:row.name,mime:row.mime,size:row.size,sha:row.sha,d});}
+ async function get(id){const u=owner(),g=epoch;if(!FILE_UUID.test(id))throw Error("Archivo inválido.");const r=await sb.from(table).select(cols).eq("user_id",u).eq("id",id).maybeSingle();guard(u,g);if(r.error||!r.data)throw Error("Archivo no disponible.");descriptor(r.data,"a");return r.data;}
+ async function list(){const u=owner(),g=epoch;const r=await sb.from(table).select(cols).eq("user_id",u).eq("reusable",true).order("created_at",{ascending:false}).limit(100);guard(u,g);if(r.error)throw Error("No se pudo consultar la biblioteca.");return (r.data||[]).filter(x=>IMAGE_TYPES.includes(x.mime));}
+ async function listCV(){const u=owner(),g=epoch;const r=await sb.from(table).select(cols).eq("user_id",u).not("library_kind","is",null).order("created_at",{ascending:false}).limit(200);guard(u,g);if(r.error)throw Error("No se pudo consultar la biblioteca.");return r.data||[];}
+ async function findCV(u,g,sha){const r=await sb.from(table).select(cols).eq("user_id",u).eq("sha",sha).not("library_kind","is",null).maybeSingle();guard(u,g);if(r.error)throw Error("No se pudo comprobar si el CV ya existe.");return r.data;}
+ async function store(file,{reusable=false,catalog=null}={}){
+  const u=owner(),g=epoch;if(!file||file.size<1||file.size>FILE_MAX)throw Error("Archivo no admitido (máximo 5 MiB).");
+  const {name,mime}=fileName(file.name);
+  if(reusable&&!IMAGE_TYPES.includes(mime))throw Error("Seleccioná una imagen.");
+  if(catalog&&(mime!=="application/pdf"||reusable||!["general","personalizado"].includes(catalog.kind)))throw Error("Seleccioná un PDF y tipo válido.");
+  const bytes=new Uint8Array(await file.arrayBuffer());checkFileBytes(bytes,mime);const sha=await fileDigest(bytes);guard(u,g);
+  let row=catalog?await findCV(u,g,sha):null,existing=Boolean(row);
+  if(!row){
+   const draft={id:crypto.randomUUID(),user_id:u,name,mime,size:bytes.length,sha,reusable,...(catalog?{library_kind:catalog.kind,library_title:titleOf(catalog.title)}:{})};
+   descriptor(draft,"a");const r=await sb.from(table).insert(draft);guard(u,g);
+   if(r.error){if(!catalog||r.error.code!=="23505")throw Error("No se pudo registrar el archivo.");row=await findCV(u,g,sha);if(!row)throw Error("No se pudo recuperar el registro duplicado.");existing=true;}
+   else row={...draft,scan_status:"pending",library_archived:false};
+  }
+  if(row.size!==bytes.length)throw Error("El documento no coincide con el registro existente.");
+  if(row.scan_status==="pending"){
+   const object=await sb.storage.from(FILE_BUCKET).upload(u+"/"+row.id,new Blob([bytes],{type:mime}),{upsert:false,contentType:mime,cacheControl:"0"});guard(u,g);
+   if(object.error){const conflict=String(object.error.statusCode||object.error.status||"")==="409"||object.error.error==="Duplicate";if(!catalog||!conflict)throw Error("No se confirmó la carga. El registro incompleto no podrá enviarse.");}
+  }
+  return {...row,existing,archived:row.library_archived};
+ }
+ async function upload(file,reusable=false){return store(file,{reusable});}
+ async function uploadCV(file,title,kind){titleOf(title);return store(file,{catalog:{title,kind}});}
+ async function editCV(id,patch){const u=owner(),g=epoch;if(!FILE_UUID.test(id))throw Error("Documento inválido.");const change={};if(Object.hasOwn(patch,"title"))change.library_title=titleOf(patch.title);if(Object.hasOwn(patch,"archived")){if(typeof patch.archived!=="boolean")throw Error("Estado inválido.");change.library_archived=patch.archived;}const r=await sb.from(table).update(change).eq("user_id",u).eq("id",id).not("library_kind","is",null).select("id").single();guard(u,g);if(r.error||r.data?.id!==id)throw Error("No se pudo actualizar el CV.");}
+ async function preview(id){const u=owner(),g=epoch,key=u+"/"+id;if(urls.has(key))return urls.get(key);const row=await get(id);if(row.scan_status!=="clean")throw Error("Imagen en cuarentena: todavía no fue aprobada por el antivirus.");if(!IMAGE_TYPES.includes(row.mime))throw Error("No es una imagen.");const object=await sb.storage.from(FILE_BUCKET).download(key);guard(u,g);if(object.error||!object.data||object.data.size!==row.size)throw Error("Imagen no disponible.");const bytes=new Uint8Array(await object.data.arrayBuffer());await verifyFileBytes(bytes,descriptor(row,"i"));guard(u,g);if(urls.has(key))return urls.get(key);if(urls.size>=24||previewBytes+bytes.byteLength>24*1024*1024)throw Error("Límite de vistas previas de esta sesión. Volvé a ingresar.");const url=URL.createObjectURL(new Blob([bytes],{type:row.mime}));urls.set(key,url);previewBytes+=bytes.byteLength;return url;}
+ async function download(id,{cvOnly=false}={}){const u=owner(),g=epoch,row=await get(id);guard(u,g);if(cvOnly&&!row.library_kind)throw Error("Documento fuera de la biblioteca.");if(row.scan_status!=="clean"||row.scan_sha!==row.sha)throw Error("Archivo no aprobado por el antivirus.");const object=await sb.storage.from(FILE_BUCKET).download(u+"/"+id);guard(u,g);if(object.error||!object.data||object.data.size!==row.size)throw Error("Archivo no disponible.");const bytes=new Uint8Array(await object.data.arrayBuffer());await verifyFileBytes(bytes,descriptor(row,"a"));guard(u,g);return {name:row.name,blob:new Blob([bytes],{type:cvOnly?"application/pdf":"application/octet-stream"})};}
+ function clear(){epoch++;for(const url of urls.values())URL.revokeObjectURL(url);urls.clear();previewBytes=0;}
+ return {get,list,listCV,upload,uploadCV,editCV,preview,download,descriptor,clear};
+}
