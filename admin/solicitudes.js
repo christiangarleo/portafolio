@@ -9,7 +9,7 @@ export function crmSenderChoice(makeNode,message=null){
  return {select,locked:select.disabled};
 }
 /* CRM: correo directo con historial persistente; WhatsApp conserva confirmación manual. */
-export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,bucket,cvLibrary}){
+export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLibrary}){
  const root=el("leads"),filters=el("leadFilters"),summary=el("leadSummary"),searchInput=el("leadSearch");
  let leads=[],events=[],activeFilter="pendiente",firstLoad=true,loaded=false,selectedLeadId=null,page=0,mobileDetail=false;
  const meetingExpanded=new Set(), historyExpanded=new Set(), mailExpanded=new Set(), rejectionExpanded=new Set(), sending=new Set();
@@ -289,7 +289,9 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,buck
  }
  function cvSection(lead,parent){
   const section=n("section",undefined,"crmStep crmCompact");section.append(n("h4","1 · CV"));
-  const current=doc(lead),r=row("crmLine"),select=n("select");
+  const current=doc(lead);
+  if(lead.cv_document_id&&!current){section.append(small("No se pudo consultar la asignación actual. Actualizá Solicitudes antes de cambiarla."));parent.append(section);return;}
+  const r=row("crmLine"),select=n("select");
   select.setAttribute("aria-label","Seleccionar CV de mi biblioteca");
   select.append(new Option("Consultando biblioteca…",""));select.disabled=true;
   const save=btn("Guardar asignación","crmAccent");save.disabled=true;
