@@ -64,11 +64,11 @@ try{
    await page.locator("#dropzone").evaluate((zone,data)=>{const transfer=new DataTransfer();transfer.items.add(new File([new Uint8Array(data)],"QA-1.pdf",{type:"application/pdf"}));zone.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:transfer}));},Array.from(bytes));
    assert.equal(await page.locator("#file-label").textContent(),"QA-1.pdf");assert.equal(await page.locator("#slug").inputValue(),"qa-1");
   }else await page.locator("#pdf").setInputFiles({name:"QA-"+(i+1)+".pdf",mimeType:"application/pdf",buffer:bytes});
-  await page.locator("#slug").fill(slug);await page.locator("#own").check();
+  await page.locator("#slug").fill(slug);await page.locator("#days").selectOption(["0","15","30"][i]);await page.locator("#own").check();
   const createResponse=page.waitForResponse(r=>r.url()===origin+"/admin/share/api/create"&&r.request().method()==="POST");
   await page.locator("#create").click();
   const created=await createResponse;assert.equal(created.status(),201,"upload size "+size);
-  await page.locator("#result").waitFor({state:"visible"});const link=await page.locator("#link").inputValue();
+  await page.locator("#result").waitFor({state:"visible"});if(i===0)assert.match(await page.locator("#expiry").textContent(),/Sin vencimiento/);const link=await page.locator("#link").inputValue();
   assert.equal(new URL(link).pathname,"/descargar/"+slug);assert.match(new URL(link).hash,/^#t=[a-f0-9]{64}$/);
   const reduced=size===5242880;await downloadPage.emulateMedia({reducedMotion:reduced?"reduce":"no-preference"});
   const started=Date.now(),download=downloadPage.waitForEvent("download");await downloadPage.goto(link);
@@ -83,7 +83,7 @@ try{
   assert.equal(await downloadPage.locator("#contact-options").isVisible(),false);
   assert.equal(await downloadPage.locator(".portrait img").evaluate(img=>img.complete&&img.naturalWidth>0),true);
   hashes.push(size);
-  const listing=await (await post("/admin/share/api/list",{},true)).json();const item=listing.items.find(x=>x.slug===slug);assert.ok(item);assert.equal(item.requests,1);
+  const listing=await (await post("/admin/share/api/list",{},true)).json();const item=listing.items.find(x=>x.slug===slug);assert.ok(item);assert.equal(item.requests,1);if(i===0){assert.equal(item.expires,null);assert.match(await page.locator("#list .date").textContent(),/Sin vencimiento/);}else assert.ok(Math.abs(item.expires-Date.now()-[0,15,30][i]*86400000)<60000);
   if(i===0){
    await page.getByRole("button",{name:"Generar nuevo enlace",exact:true}).click();await page.locator("#rotate-dialog").waitFor({state:"visible"});
    await page.locator("#rotate-slug").fill("qa-rotated");const rotatedResponse=page.waitForResponse(r=>r.url()===origin+"/admin/share/api/rotate"&&r.request().method()==="POST");await page.locator("#rotate-submit").click();assert.equal((await rotatedResponse).status(),200);
