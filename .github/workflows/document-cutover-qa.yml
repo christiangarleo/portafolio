@@ -1,0 +1,26 @@
+name: CGA document cutover integration QA
+on:
+  push:
+    branches: ['qa/crm-document-architecture-20261204']
+permissions:
+  contents: read
+jobs:
+  cross-component:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 73677c2bde3c94226e74633ab1383feb21c4ff30
+          path: share-candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise pinned bridge and Worker with synthetic files only
+        env:
+          CGA_SHARE_QA_ROOT: ${{ github.workspace }}/share-candidate
+        run: node --test tests/document-share-cross-component.test.mjs
