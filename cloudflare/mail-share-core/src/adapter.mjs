@@ -1,4 +1,4 @@
-import {POLICY,ShareCore,syncCleanupAlarm} from "./core.mjs";
+import {POLICY,pdfShape,ShareCore,syncCleanupAlarm} from "./core.mjs";
 import {verifyOperator,validKey,credentialOk,keyOk,passwordOk,passwordMode,credentialTag,newSession,digest,equal,cookie,ttl,readCookie} from "./auth.mjs";
 const H={"Cache-Control":"no-store, private","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow, noarchive","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","Cross-Origin-Resource-Policy":"same-origin"};
 const reply=(status,body)=>Response.json(body,{status,headers:H});
@@ -18,6 +18,17 @@ const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 const random=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const hash=async t=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t))));
 const tokenOk=t=>typeof t==="string"&&/^[a-f0-9]{64}$/.test(t);
+const BRIDGE_PATH="/api/bridge/create",BRIDGE_URL="https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-cv-portal";
+async function bridgeAuthorized(req,env){
+ const supplied=req.headers.get("X-CGA-Bridge-Key");
+ return env.SHARE_ENABLED==="true"&&env.SHARE_MODE==="own"&&tokenOk(env.SHARE_BRIDGE_KEY)&&tokenOk(supplied)&&!req.headers.has("Origin")&&req.method==="POST"&&equal(await hash(supplied),await hash(env.SHARE_BRIDGE_KEY));
+}
+async function fetchReference(reference,env){
+ if(!tokenOk(env.SHARE_BRIDGE_KEY))throw Error("bridge disabled");
+ const response=await fetch(BRIDGE_URL,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":env.SHARE_BRIDGE_KEY},body:JSON.stringify({action:"share_read",reference}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)});
+ if(!response.ok||response.headers.get("Content-Type")!=="application/pdf")throw Error("reference unavailable");
+ return readBounded(response,POLICY.maxBytes);
+}
 const slugOk=s=>typeof s==="string"&&s.length<=64&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
 const isObject=o=>o!==null&&typeof o==="object"&&!Array.isArray(o);
 const exact=(o,keys)=>isObject(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
@@ -65,7 +76,7 @@ export function createEdgeGuard(clock=Date.now){
 const limited=()=>new Response(JSON.stringify({status:"limit"}),{status:429,headers:{...H,"Content-Type":"application/json","Retry-After":"60"}});
 
 export class ShareVault {
- constructor(state,env){this.storage=state.storage;this.env=env;this.core=new ShareCore(state.storage,{alarms:true});this.minute=-1;this.attempts=0;}
+ constructor(state,env,readReference=fetchReference){this.storage=state.storage;this.env=env;this.readReference=readReference;this.core=new ShareCore(state.storage,{alarms:true});this.minute=-1;this.attempts=0;}
  allowPublic(now){const m=Math.floor(now/60000);if(m!==this.minute){this.minute=m;this.attempts=0;}return ++this.attempts<=30;}
  // A fallback is retained on cleanup failure; successful cleanup replaces it
  // with the earliest remaining expiry or cancels it. Works even with gate off.
@@ -77,6 +88,15 @@ export class ShareVault {
  async fetch(req){
   const u=new URL(req.url),expectedOrigin=origin(this.env);
   if(this.env.SHARE_ENABLED!=="true"||!modeOk(this.env)||u.origin!==expectedOrigin||u.search)return blocked();
+  if(u.pathname===BRIDGE_PATH){
+   if(!await bridgeAuthorized(req,this.env))return reply(403,{status:"forbidden"});
+   try{
+    const input=await readJson(req);
+    if(!exact(input,["id","filename","slug","days","reference","sha","size"]))return bad();
+    const token=random(32),created=await this.core.createReference({...input,hash:await hash(token),now:Date.now()});
+    return created.status==="ready"?reply(201,{...created,link:link(expectedOrigin,input.slug,token)}):result(created);
+   }catch{return unavailable();}
+  }
   // Internal routes are never forwarded from the public entrypoint.
   if(u.pathname==="/__session/start"&&req.method==="POST"){
    if(!credentialOk(this.env))return authConfigError(this.env);
@@ -108,6 +128,7 @@ export class ShareVault {
   let input;
   try{
    if(path==="/admin/share/api/create"){
+    if(this.env.SHARE_REFERENCE_ONLY==="true")return reply(403,{status:"forbidden"});
     if(req.headers.get("Content-Type")!=="application/pdf"||req.headers.get("X-Own-Document")!=="true")return bad();
     const filename=req.headers.get("X-Filename"),slug=req.headers.get("X-Document-Slug"),days=req.headers.get("X-Expiry-Days");
     if(!filename||filename.length>120||!slugOk(slug)||!POLICY.days.map(String).includes(days))return bad();
@@ -138,7 +159,14 @@ export class ShareVault {
    }
    if(!exact(input,["token","slug"])||!tokenOk(input.token)||!slugOk(input.slug))return unavailable();
    const d=await this.core.redeem({hash:await hash(input.token),slug:input.slug,now});
-   return d.status==="ready"?new Response(d.bytes,{status:200,headers:{...H,"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="'+d.filename+'"' }}):unavailable();
+   if(d.status!=="ready")return unavailable();
+   let bytes=d.bytes;
+   if(d.reference){
+    if(!tokenOk(this.env.SHARE_BRIDGE_KEY))return unavailable();
+    bytes=await this.readReference(d.reference,this.env);
+    if(!pdfShape(bytes)||bytes.length!==d.size||hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)))!==d.sha)return unavailable();
+   }
+   return new Response(bytes,{status:200,headers:{...H,"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="'+d.filename+'"' }});
   }catch{return reply(503,{status:"unavailable"});}
  }
 }
@@ -173,6 +201,12 @@ async function page(req,env,guard){
 const vault=env=>env.SHARE_VAULT.get(env.SHARE_VAULT.idFromName("private-vault-v1"));
 export function createWorker(guard=createEdgeGuard()){return {async fetch(req,env){
  if(req.method==="GET")return page(req,env,guard);
+ const url=new URL(req.url);
+ if(url.pathname===BRIDGE_PATH){
+  if(url.origin!==origin(env)||url.search||!await bridgeAuthorized(req,env))return reply(403,{status:"forbidden"});
+  if(!guard(req,"admin"))return limited();
+  try{return await vault(env).fetch(req);}catch{return unavailable();}
+ }
  const r=route(req,env);if(r.error)return r.error;
  // Legacy key guesses stay at edge; short-password attempts share a durable global lock.
  if(r.path==="/admin/share/api/login"){
