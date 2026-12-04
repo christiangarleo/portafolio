@@ -99,9 +99,9 @@ test("declared oversized uploads rejected before Durable Object forwarding",asyn
  assert.equal(h.calls(),before);
 });
 
-test("short password accepts exactly six printable characters with uppercase and symbol",()=>{
- assert.equal(passwordOk("Qx!7az"),true);
- for(const p of ["Qx!7a","Qx!7azz","qx!7az","Qxa7az","Qx 7az","Qx!7az\n","éX!7az"])assert.equal(passwordOk(p),false);
+test("short password accepts up to six printable characters with uppercase and symbol",()=>{
+ for(const p of ["Q?","Q?7","Qx?7","Qx!7a","Qx!7az"])assert.equal(passwordOk(p),true);
+ for(const p of ["","Q","?","Qx!7azz","qx!7az","Qxa7az","Qx 7az","Qx!7\n","éX!7"])assert.equal(passwordOk(p),false);
 });
 test("short password disables legacy login, locks globally and retains existing sessions",async()=>{
  const h=harness();const legacy=await h.login();h.env.ADMIN_PASSWORD="Qx!7az";
@@ -141,7 +141,8 @@ test("invalid administrative secret blocks login and mutations, not recipient do
  assert.equal(download.status,200);assert.deepEqual(new Uint8Array(await download.arrayBuffer()),fixture);
  h.env.SHARE_ENABLED="false";assert.equal((await h.call("/api/redeem",{body:{token:u.hash.slice(3),slug:"cv-marketing"}})).status,503);
 });
-test("question mark is an accepted password symbol",async()=>{
- const h=harness();h.env.ADMIN_PASSWORD="Qx?7az";
- assert.equal((await h.call(prefix+"login",{body:{key:"Qx?7az"}})).status,200);
+test("question mark and passwords shorter than six work end to end",async()=>{
+ const h=harness();h.env.ADMIN_PASSWORD="Qx?7a";
+ assert.equal((await h.call(prefix+"login",{body:{key:"Qx?7a"}})).status,200);
+ assert.equal((await h.call(prefix+"login",{body:{key:"Qx?7az"}})).status,403);
 });
