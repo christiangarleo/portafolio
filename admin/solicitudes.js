@@ -9,7 +9,7 @@ export function crmSenderChoice(makeNode,message=null){
  return {select,locked:select.disabled};
 }
 /* CRM: correo directo con historial persistente; WhatsApp conserva confirmación manual. */
-export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,bucket}){
+export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,bucket,cvLibrary}){
  const root=el("leads"),filters=el("leadFilters"),summary=el("leadSummary"),searchInput=el("leadSearch");
  let leads=[],events=[],activeFilter="pendiente",firstLoad=true,loaded=false,selectedLeadId=null,page=0,mobileDetail=false;
  const meetingExpanded=new Set(), historyExpanded=new Set(), mailExpanded=new Set(), rejectionExpanded=new Set(), sending=new Set();
@@ -331,13 +331,39 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,buck
    }catch(error){notice(error.message||"Error al subir el PDF.",true);}
    finally{upload.disabled=false;upload.removeAttribute("aria-busy");upload.textContent="+ Subir PDF";inp.value="";}
   });
-  r.append(select,upload,inp);
-  section.append(r);
+  const chooseLibrary=btn("Desde mi biblioteca","crmAccent");chooseLibrary.dataset.cgaIcon="file";
+  const libraryBox=n("div",undefined,"crmField");libraryBox.hidden=true;
+  const librarySelect=n("select");librarySelect.setAttribute("aria-label","Elegir CV de la biblioteca");
+  const publish=btn("Asignar al portal","crmAccent");publish.disabled=true;
+  const cancel=btn("Cancelar");cancel.addEventListener("click",()=>{libraryBox.hidden=true;chooseLibrary.focus();});
+  librarySelect.addEventListener("change",()=>{publish.disabled=!librarySelect.value;});
+  libraryBox.append(small("Elegí un CV disponible. Se publicará en el portal de esta empresa sin copiar el archivo."),librarySelect,publish,cancel);
+  action(chooseLibrary,async()=>{
+   if(!libraryBox.hidden){libraryBox.hidden=true;return;}
+   const files=(await cvLibrary.list()).filter(f=>!f.library_archived&&f.scan_status==="clean"&&f.scan_sha===f.sha);
+   librarySelect.replaceChildren(new Option(files.length?"Elegir CV…":"No hay CV disponibles",""));
+   for(const file of files)librarySelect.append(new Option(file.library_title,file.id));
+   publish.disabled=true;libraryBox.hidden=false;librarySelect.focus();
+  });
+  action(publish,async()=>{
+   const id=librarySelect.value;if(!id)return;
+   if(!await window.CGADialog.confirm("¿Asignar este CV al portal de la empresa? Cualquier persona con el identificador de empresa podrá consultar su portal. Los CV anteriores no se desactivan automáticamente."))return;
+   const {data,error}=await sb.rpc("assign_portfolio_library_cv",{p_lead:lead.id,p_file:id});
+   if(error||!data)throw Error(error?.message||"No se pudo asignar el CV.");
+   await audit(lead,"cv_asociado",{cv_id:data});
+   await loadDocuments();await load();notice("CV de biblioteca asociado. Disponible en el portal de la empresa.");
+  });
+  r.append(select,chooseLibrary,upload,inp);
+  section.append(r,libraryBox);
   if(current){
    const links=row("crmInlineLinks");
    const portalLink=n("a","Ver portal");portalLink.dataset.cgaIcon="external";portalLink.href=companyURL(lead);portalLink.target="_blank";portalLink.rel="noopener noreferrer";
    const download=btn("Descargar PDF");download.dataset.cgaIcon="download";
    action(download,async()=>{
+    if(current.library_file_id){
+     const file=await cvLibrary.download(current.library_file_id),url=URL.createObjectURL(file.blob);
+     try{const a=n("a");a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}return;
+    }
     const {data,error}=await sb.storage.from(bucket).createSignedUrl(current.storage_path,90,{download:current.original_filename});
     if(error||!data?.signedUrl)throw Error(error?.message||"No se pudo generar la descarga.");
     window.open(data.signedUrl,"_blank","noopener,noreferrer");
