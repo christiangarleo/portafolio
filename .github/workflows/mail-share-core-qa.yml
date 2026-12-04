@@ -1,7 +1,7 @@
 name: CGA Mail private share candidate QA
 on:
   push:
-    branches: ['pilot/cloudflare-mail-share-core']
+    branches: ['pilot/cloudflare-mail-share-core', 'qa/mail-share-ui-polish-20261203']
     paths: ['cloudflare/mail-share-core/**', '.github/workflows/mail-share-core-qa.yml']
 permissions:
   contents: read
