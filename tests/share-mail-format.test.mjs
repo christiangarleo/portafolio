@@ -46,11 +46,12 @@ test('CRM return selects overview instead of remembered mail tab',async()=>{
  const source=await readFile(new URL('../admin/panel.js',import.meta.url),'utf8');
  const html=await readFile(new URL('../admin/index.html',import.meta.url),'utf8');
  assert.ok(html.includes('<title>CRM |'));
+ assert.match(html,/href="https:\/\/compartir\.christianarleo\.com\/admin\/share\/" target="_blank" rel="noopener noreferrer"[^>]*>Compartir documentos<\/a>/);
  const code=source.slice(source.indexOf('const adminViews='),source.indexOf('function navigateAdmin(view)'));
  assert.ok(code.includes('function readAdminView()'));
  const window={location:{href:'https://christianarleo.com/admin/?view=overview&other=1'},history:{state:null,replaceState(_state,_unused,path){window.location.href=new URL(path,window.location.href).href;}}};
  const sandbox={window,URL,sessionStorage:{getItem:()=> 'mail'}};
  assert.equal(runInNewContext(code+'\nreadAdminView()',sandbox),'overview');
  assert.equal(window.location.href,'https://christianarleo.com/admin/?other=1');
- assert.equal(runInNewContext(code+'\nreadAdminView()',sandbox),'mail');
+ assert.equal(runInNewContext('readAdminView()',sandbox),'mail');
 });
