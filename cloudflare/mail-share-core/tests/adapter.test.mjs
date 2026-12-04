@@ -92,3 +92,9 @@ test("alarm cleans expired docs and sessions with gate disabled; failed cleanup 
  assert.equal([...h.storage.data.keys()].some(k=>k.startsWith("pdf:")),false);
  assert.equal(h.storage.data.get("state").issues.length,1);
 });
+
+test("declared oversized uploads rejected before Durable Object forwarding",async()=>{
+ const h=harness(),session=await h.login(),before=h.calls();
+ assert.equal((await h.call(prefix+"create",{...upload,session,extra:{...upload.extra,"Content-Length":String(5*1048576+1)}})).status,400);
+ assert.equal(h.calls(),before);
+});
