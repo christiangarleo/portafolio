@@ -3,7 +3,7 @@ import { attachMailFormat } from "./mail-format-ui.js?v=12-share-integration-qa"
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
 import { createDocumentService } from "./document-service.js?v=1";
-import { mountCVLibrary } from "./cv-library-ui.js?v=1";
+import { mountCVLibrary } from "./cv-library-ui.js?v=2";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=25-private-assignment";
@@ -57,7 +57,7 @@ const documentService=createDocumentService({sb,actor:()=>isAdmin?currentUser?.i
 const mailLibrary=documentService;
 const cvLibrary={list:documentService.listCV,upload:documentService.uploadCV,edit:documentService.editCV,download:id=>documentService.download(id,{cvOnly:true}),clear:documentService.clear};
 let cvLibraryCount=null;
-const libraryUI=mountCVLibrary({library:cvLibrary,el,notice,onCount:value=>{cvLibraryCount=value;el("statCV").textContent=value===null?"—":String(value);}});
+const libraryUI=mountCVLibrary({library:cvLibrary,el,notice,getUses:id=>documentsLoaded?documents.filter(x=>x.library_file_id===id):null,onCount:value=>{cvLibraryCount=value;el("statCV").textContent=value===null?"—":String(value);}});
 const signatureStore=createSignatureStore({richVersion:2,auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
 const signatureManager=createSignatureManager({richVersion:2,assetLibrary:mailLibrary,root:el("mailSignatureSettings"),store:signatureStore,accounts:CRM_SENDERS,confirm:message=>window.CGADialog.confirm(message,{danger:true})});
 const settingsToggle=el("mailSettingsToggle"),settingsPanel=el("mailSettingsPanel");function closeMailSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute("aria-expanded","false");}settingsToggle.onclick=()=>{if(!isAdmin)return;settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute("aria-expanded",String(!settingsPanel.hidden));};el("mailSettingsClose").onclick=()=>{closeMailSettings();settingsToggle.focus();};document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!settingsPanel.hidden&&!el("cgaSignatureDialog").open){closeMailSettings();settingsToggle.focus();}});
@@ -101,9 +101,7 @@ async function verifyAdmin(){
   try{signatureStore.init(user);}catch{notice("No se pudieron cargar las firmas. Revisá Administrar firmas.",true);}
   show("app");
   navigateAdmin(readAdminView());
-  void libraryUI.refresh();
   await loadPublicPortfolios();
-  await loadDocuments();
   await loadLeads();
   refreshOverview();
 }
@@ -340,7 +338,7 @@ async function loadDocuments(){
  if(g===assignmentGeneration&&currentUser?.id===actor&&isAdmin)await libraryUI.refresh();
 }
 const leadCRM=createLeadCRM({sb,el,node,notice,getDocuments:()=>documents,loadDocuments,cvLibrary});
-async function loadLeads(){await leadCRM.load();refreshOverview();}
+async function loadLeads(){await loadDocuments();await leadCRM.load();refreshOverview();}
 el("reloadLeads").addEventListener("click",loadLeads);
 verifyAdmin().catch(e=>notice(e.message,true));
 // Private general mailbox. No raw HTML rendering and no external resources.
