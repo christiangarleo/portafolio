@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createCVLibrary} from "./cv-library.js";
+import {createDocumentService} from "./document-service.js";
 const owner="00000000-0000-4000-8000-000000000001";
 function fixture(){
  const rows=[],objects=new Map();let actor=owner,writes=0;
@@ -12,7 +12,8 @@ function fixture(){
  async single(){const r=rows.filter(r=>filters.every(f=>f(r)))[0];if(!r)return {error:{}};if(op==="update")Object.assign(r,patch);return {data:r};},
  then(resolve,reject){return Promise.resolve({data:rows.filter(r=>filters.every(f=>f(r)))}).then(resolve,reject);}
  };return q;},storage:{from(){return {async upload(path,blob){if(objects.has(path))return {error:{statusCode:"409"}};objects.set(path,blob);writes++;return {};},async download(path){return {data:objects.get(path)};}};}}};
- const lib=createCVLibrary({sb,actor:()=>actor});
+ const service=createDocumentService({sb,actor:()=>actor});
+ const lib={list:service.listCV,upload:service.uploadCV,edit:service.editCV,download:id=>service.download(id,{cvOnly:true}),clear:service.clear};
  return {lib,rows,objects,writes:()=>writes,logout:()=>{actor=null;lib.clear();}};
 }
 const file=()=>new File(["%PDF-1.4\n%%EOF\n"],"CV.pdf",{type:"application/pdf"});
