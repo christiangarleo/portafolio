@@ -2,7 +2,7 @@
 const enc=new TextEncoder(),hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 export const ttl=24*60*60*1000, cookieName="__Host-cga_share";
 export const keyOk=k=>typeof k==="string"&&k.length===64&&/^[a-f0-9]{64}$/.test(k);
-export const passwordOk=p=>typeof p==="string"&&p.length===6&&/^[!-~]{6}$/.test(p)&&/[A-Z]/.test(p)&&/[^A-Za-z0-9]/.test(p);
+export const passwordOk=p=>typeof p==="string"&&p.length>=2&&p.length<=6&&/^[!-~]+$/.test(p)&&!/[\r\n]/.test(p)&&/[A-Z]/.test(p)&&/[^A-Za-z0-9]/.test(p);
 export const passwordMode=env=>env.ADMIN_PASSWORD!==undefined;
 export const credentialOk=env=>keyOk(env.ADMIN_KEY)&&(!passwordMode(env)||passwordOk(env.ADMIN_PASSWORD));
 export const digest=async v=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(v))));
