@@ -23,7 +23,10 @@ do $$declare a uuid;b uuid;c uuid;f uuid:='00000000-0000-4000-8000-000000000021'
  if exists(select 1 from public.portfolio_cv_documents where is_active or is_main or storage_path is not null) then raise exception 'automatic publication';end if;
  if public.set_portfolio_request_cv(l1,f,a)<>a then raise exception 'not idempotent';end if;
  begin perform public.set_portfolio_request_cv(l1,g,null);raise exception 'stale update accepted';exception when serialization_failure then null;end;
- begin update public.portfolio_cv_leads set cv_document_id=b where id=l1;raise exception 'cross-request pointer accepted';exception when check_violation then null;end;
+ begin update public.portfolio_cv_leads set cv_document_id=b where id=l1;raise exception 'cross-request pointer accepted';exception when insufficient_privilege then null;end;
+ begin update public.portfolio_cv_leads set cv_document_id=null where id=l1;raise exception 'direct unlink accepted';exception when insufficient_privilege then null;end;
+ begin delete from public.portfolio_cv_documents where id=a;raise exception 'direct deletion accepted';exception when insufficient_privilege then null;end;
+ begin insert into public.portfolio_cv_lead_activities(lead_id,event_type,details) values(l1,'cv_retirado','{}');raise exception 'spoofed audit accepted';exception when insufficient_privilege then null;end;
  c:=public.set_portfolio_request_cv(l1,g,a);
  if c=a or not exists(select 1 from public.portfolio_cv_documents where id=a and retired_at is not null) then raise exception 'replacement did not retire previous scope';end if;
  if not exists(select 1 from public.portfolio_cv_documents where id=b and retired_at is null) then raise exception 'other request changed';end if;
@@ -31,9 +34,17 @@ do $$declare a uuid;b uuid;c uuid;f uuid:='00000000-0000-4000-8000-000000000021'
  if exists(select 1 from public.portfolio_cv_leads where id=l1 and cv_document_id is not null) then raise exception 'withdrawal pointer';end if;
  if not exists(select 1 from public.portfolio_crm_files where id=f) then raise exception 'source deleted';end if;
  if (select count(*) from public.portfolio_cv_lead_activities)<>4 then raise exception 'audit not atomic';end if;
- begin update public.portfolio_cv_documents set is_active=true where id=b;raise exception 'RUC publication accepted';exception when check_violation then null;end;
+ begin update public.portfolio_cv_documents set is_active=true where id=b;raise exception 'RUC publication accepted';exception when insufficient_privilege then null;end;
  begin perform public.assign_portfolio_library_cv(l1,f);raise exception 'legacy RPC still callable';exception when insufficient_privilege then null;end;
 end$$;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000002","email":"b@example.invalid"}',false);
+do $begin
+ begin perform public.set_portfolio_request_cv('00000000-0000-4000-8000-000000000032',null,(select cv_document_id from public.portfolio_cv_leads where id='00000000-0000-4000-8000-000000000032'));raise exception 'other owner withdrawal accepted';exception when insufficient_privilege then null;end;
+end$;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","email":"wrong@example.invalid"}',false);
+do $begin
+ begin perform public.set_portfolio_request_cv('00000000-0000-4000-8000-000000000031',null,null);raise exception 'mismatched admin accepted';exception when insufficient_privilege then null;end;
+end$;
 reset role;
 set role anon;
 do $$begin
