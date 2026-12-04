@@ -30,3 +30,12 @@ test('rich v2 rejects non-HTTPS and credential-bearing links',()=>{
   assert.throws(()=>outgoingRichV2({v:2,b:[{k:'p',r:[['Descargar CV',{l}]]}]}));
  }
 });
+
+// Synthetic Cloudflare URL: no real token, no requests or mail sends.
+const qaLink='https://cga-mail-share-ui-qa.munlima.workers.dev/descargar/qa-1kb#t='+'a'.repeat(64);
+test('Cloudflare slug and fragment survive all outgoing formats',()=>{
+ assert.equal(decodeOutgoing(qaLink).text,qaLink);
+ const v1=decodeOutgoing(outgoingBody('[Descargar PDF]('+qaLink+')',true),'cga-rich-v1');
+ const v2=decodeOutgoing(outgoingRichV2({v:2,b:[{k:'p',r:[['Descargar PDF',{l:qaLink}]]}]}),'cga-rich-v2');
+ for(const out of [v1,v2]){assert.ok(out.html.includes('href="'+qaLink+'"'));assert.ok(out.text.includes(qaLink));}
+});
