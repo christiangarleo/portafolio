@@ -2,7 +2,7 @@
 Fecha: 2026-12-04. Autoridad: 04_HANDOFF_OPERATIVO_WEB_MASTER — CRM Mail. No ejecutar este documento como script ni aplicar DDL sin gate de release.
 ## Baselines y alcance
 - Web main previo: b8cf4c062b031c27a47726c6a30d8cb3c2a992eb.
-- Share previo de repositorio: b0ab9c346732ee501d6772feb7c4ddfffd468c32; candidato exacto 73677c2bde3c94226e74633ab1383feb21c4ff30. Comprobar versión desplegada real antes de corte; Git no demuestra runtime.
+- Share previo de repositorio: b0ab9c346732ee501d6772feb7c4ddfffd468c32; candidato exacto 3188f05f518dace08f48f8a6a8df23664c00e2fc. Comprobar versión desplegada real antes de corte; Git no demuestra runtime.
 - CRM: congelar SHA final tras QA, no usar rama mutable en el release.
 - Inventario productivo de lectura 04/12: 14 solicitudes, 0 asignaciones, 0 punteros, 0 objetos cv-personalizados, 15 metadata/15 objetos cga-mail-files, 4 CV catalogados. Repetir justo antes de corte. No borrar datos ni tocar el buzón.
 - Share: inventario real de grants y copias NO_VERIFICADO; consultar listado administrativo sin exportar tokens o bytes. No eliminar los grants existentes, ni cambiar DO namespace, nombre o migraciones.
@@ -10,7 +10,7 @@ Fecha: 2026-12-04. Autoridad: 04_HANDOFF_OPERATIVO_WEB_MASTER — CRM Mail. No e
 1. Ambos candidatos y workflow cruzado verdes; revisión de diff y prueba de portal privado real (token válido, incorrecto, vencido, RUC ajeno, sustitución, revocación, historial y formulario). Prueba sintética, sin destinatarios reales. Revisar Deno/Edge build, gateway y CORS; web público no verificado aquí.
 2. Inventario de dependencias, políticas, grants, DDL, versión activa Edge/Worker/web; backup privado recuperable y prueba de restauración en entorno aislado. Capturar definiciones ACL exactas; no exportar secretos. Confirmar compatibilidad de límites y catálogo.
 3. Preparar secretos independientes de 256 bits: CGA_SHARE_BRIDGE_KEY (Supabase) = SHARE_BRIDGE_KEY (Worker); CGA_SHARE_REFERENCE_KEY solo Supabase, distinto. No pegar valores en chat, Git, logs, frontend ni argumentos visibles. Probar ruta de servidor y negar peticiones sin credencial. Comprobar acceso interno al runtime, no contratar infraestructura.
-4. Validar experiencia standalone Share: la antigua pantalla de carga debe dirigir al CRM antes de activar SHARE_REFERENCE_ONLY. Mantener listado, rotación y revocación. Validar UX y capacidades del operador.
+4. Validar experiencia standalone Share: la pantalla de carga se oculta y dirige al CRM cuando SHARE_REFERENCE_ONLY=true; verificar esto en navegador antes de abrir el gate. Mantener listado, rotación y revocación. Validar UX y capacidades del operador.
 5. Aprobación titular del corte, congelar escrituras administrativas y emisiones. No abrir cambios a usuarios hasta que todas las capas aprueben. Si no existe ventana de mantenimiento verificable, NO_GO.
 ## Secuencia de corte (a ejecutar únicamente tras gates)
 A. Registrar manifest con SHA, versiones reales y evidencia de backup. Mantener main y release históricos. En mantenimiento, repetir preflight y abortar si cambia el inventario legacy.
