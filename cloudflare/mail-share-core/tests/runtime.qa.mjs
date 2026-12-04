@@ -52,12 +52,18 @@ try{
  const page=await operator.newPage(),downloadPage=await recipient.newPage();
  const errors=[];for(const p of [page,downloadPage])p.on("pageerror",()=>errors.push("pageerror"));
  await page.goto(origin+"/admin/share/");await page.locator("#key").fill(key);await page.locator("#submit").click();await page.locator("#form").waitFor({state:"visible"});
+ await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"mobile no horizontal overflow");
+ await page.setViewportSize({width:1280,height:800});assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector(".layout")).gridTemplateColumns.split(" ").length),2,"desktop two columns");
+ assert.equal(await page.locator("#count").textContent(),"0 / 5");
  const cookies=await operator.cookies();const c=cookies.find(c=>c.name==="__Host-cga_share");assert.ok(c&&c.httpOnly&&c.secure&&c.sameSite==="Strict");session=c.name+"="+c.value;
  const hashes=[];
  for(const [i,size] of [1024,1048576,5242880].entries()){
   const bytes=fixture(size),slug="qa-"+(i+1);
   await page.locator("#create").waitFor({state:"visible"});await page.waitForFunction(()=>!document.getElementById("create").disabled);
-  await page.locator("#pdf").setInputFiles({name:"QA-"+(i+1)+".pdf",mimeType:"application/pdf",buffer:bytes});
+  if(i===0){
+   await page.locator("#dropzone").evaluate((zone,data)=>{const transfer=new DataTransfer();transfer.items.add(new File([new Uint8Array(data)],"QA-1.pdf",{type:"application/pdf"}));zone.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:transfer}));},Array.from(bytes));
+   assert.equal(await page.locator("#file-label").textContent(),"QA-1.pdf");assert.equal(await page.locator("#slug").inputValue(),"qa-1");
+  }else await page.locator("#pdf").setInputFiles({name:"QA-"+(i+1)+".pdf",mimeType:"application/pdf",buffer:bytes});
   await page.locator("#slug").fill(slug);await page.locator("#own").check();
   const createResponse=page.waitForResponse(r=>r.url()===origin+"/admin/share/api/create"&&r.request().method()==="POST");
   await page.locator("#create").click();
@@ -78,7 +84,15 @@ try{
   assert.equal(await downloadPage.locator(".portrait img").evaluate(img=>img.complete&&img.naturalWidth>0),true);
   hashes.push(size);
   const listing=await (await post("/admin/share/api/list",{},true)).json();const item=listing.items.find(x=>x.slug===slug);assert.ok(item);assert.equal(item.requests,1);
-  assert.equal((await post("/admin/share/api/revoke",{id:item.id},true)).status(),200);
+  if(i===0){
+   await page.getByRole("button",{name:"Generar nuevo enlace",exact:true}).click();await page.locator("#rotate-dialog").waitFor({state:"visible"});
+   await page.locator("#rotate-slug").fill("qa-rotated");const rotatedResponse=page.waitForResponse(r=>r.url()===origin+"/admin/share/api/rotate"&&r.request().method()==="POST");await page.locator("#rotate-submit").click();assert.equal((await rotatedResponse).status(),200);
+   await page.waitForFunction(()=>document.getElementById("link").value.includes("/descargar/qa-rotated#t="));const rotatedLink=await page.locator("#link").inputValue();
+   assert.equal((await post("/api/redeem",{slug,token:new URL(link).hash.slice(3)})).status(),404);
+   page.once("dialog",d=>d.accept());const revoked=page.waitForResponse(r=>r.url()===origin+"/admin/share/api/revoke"&&r.request().method()==="POST");await page.getByRole("button",{name:"Revocar y eliminar copia",exact:true}).click();assert.equal((await revoked).status(),200);
+   assert.equal((await post("/api/redeem",{slug:"qa-rotated",token:new URL(rotatedLink).hash.slice(3)})).status(),404);
+   await page.waitForFunction(()=>document.getElementById("count").textContent==="0 / 5");
+  }else assert.equal((await post("/admin/share/api/revoke",{id:item.id},true)).status(),200);
   assert.equal((await post("/api/redeem",{slug,token:new URL(link).hash.slice(3)})).status(),404);
   const retryResponse=downloadPage.waitForResponse(r=>r.url()===origin+"/api/redeem"&&r.request().method()==="POST");
   await downloadPage.goto(link);assert.equal((await retryResponse).status(),404);await downloadPage.locator("#contact-options").waitFor({state:"visible"});assert.equal(await downloadPage.locator("#title").textContent(),"Enlace no disponible.");assert.equal(await downloadPage.locator("#fallback").isVisible(),false);assert.equal(await downloadPage.locator("#followup").isVisible(),false);assert.equal(new URL(downloadPage.url()).hash,"");
