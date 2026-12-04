@@ -6,9 +6,14 @@ create table public.portfolio_cv_lead_activities(id uuid primary key default gen
 alter table public.portfolio_cv_lead_activities enable row level security;
 grant insert,select on public.portfolio_cv_lead_activities to authenticated;
 create policy fixture_activity on public.portfolio_cv_lead_activities to authenticated using(actor_user_id=auth.uid()) with check(actor_user_id=auth.uid());
+-- Simulate an older permissive upload policy; the cut must override it.
+create policy fixture_legacy_upload on storage.objects for insert to authenticated with check(bucket_id='cv-personalizados');
 \ir crm-document-architecture.review.sql
 set role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","email":"a@example.invalid"}',false);
+do $$begin
+ begin insert into storage.objects(bucket_id,name) values('cv-personalizados','qa-old.pdf');raise exception 'legacy storage write accepted';exception when insufficient_privilege then null;end;
+end$$;
 insert into public.portfolio_crm_files(id,user_id,name,mime,size,sha,library_kind,library_title)
 values('00000000-0000-4000-8000-000000000025','00000000-0000-4000-8000-000000000001','other.pdf','application/pdf',80,repeat('f',64),'general','Other');
 reset role;
