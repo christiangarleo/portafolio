@@ -3,6 +3,8 @@ import { attachMailFormat } from "./mail-format-ui.js?v=12-share-integration-qa"
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
 import { createMailLibrary } from "./mail-library.js?v=3";
+import { createCVLibrary } from "./cv-library.js?v=1";
+import { mountCVLibrary } from "./cv-library-ui.js?v=1";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=23-crm-limit90s";
@@ -54,6 +56,9 @@ if (hashParams.get("error_code")) {
 let currentUser=null, isAdmin=false, documents=[];let draftOpening=false,activeDraftFlush=null,draftDirty=false;
 window.addEventListener("beforeunload",e=>{if(draftDirty){e.preventDefault();e.returnValue="";}});
 const mailLibrary=createMailLibrary({sb,actor:()=>isAdmin?currentUser?.id:null});
+const cvLibrary=createCVLibrary({sb,actor:()=>isAdmin?currentUser?.id:null});
+let cvLibraryCount=null;
+const libraryUI=mountCVLibrary({library:cvLibrary,el,notice,onCount:value=>{cvLibraryCount=value;el("statCV").textContent=value===null?"—":String(value);}});
 const signatureStore=createSignatureStore({richVersion:2,auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
 const signatureManager=createSignatureManager({richVersion:2,assetLibrary:mailLibrary,root:el("mailSignatureSettings"),store:signatureStore,accounts:CRM_SENDERS,confirm:message=>window.CGADialog.confirm(message,{danger:true})});
 const settingsToggle=el("mailSettingsToggle"),settingsPanel=el("mailSettingsPanel");function closeMailSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute("aria-expanded","false");}settingsToggle.onclick=()=>{if(!isAdmin)return;settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute("aria-expanded",String(!settingsPanel.hidden));};el("mailSettingsClose").onclick=()=>{closeMailSettings();settingsToggle.focus();};document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!settingsPanel.hidden&&!el("cgaSignatureDialog").open){closeMailSettings();settingsToggle.focus();}});
@@ -64,7 +69,7 @@ function show(screen){
   el("pendingPanel").hidden=screen!=="pending";
   el("app").hidden=screen!=="app";
   el("adminLogoutHeader").hidden=screen!=="app";
-  if(screen!=="app"){mailLibrary.clear();signatureStore.reset();signatureManager.reset();el("crmMailbox").replaceChildren();++mailboxGeneration;}
+  if(screen!=="app"){libraryUI.clear();mailLibrary.clear();signatureStore.reset();signatureManager.reset();el("crmMailbox").replaceChildren();++mailboxGeneration;}
 }
 async function verifyAdmin(){
   const {data:{user},error}=await sb.auth.getUser();
@@ -97,6 +102,7 @@ async function verifyAdmin(){
   try{signatureStore.init(user);}catch{notice("No se pudieron cargar las firmas. Revisá Administrar firmas.",true);}
   show("app");
   navigateAdmin(readAdminView());
+  void libraryUI.refresh();
   await loadPublicPortfolios();
   await loadDocuments();
   await loadLeads();
@@ -154,7 +160,7 @@ el("app").addEventListener("click",event=>{
   if(button.dataset.adminView)navigateAdmin(button.dataset.adminView);
   if(button.dataset.goView){
     navigateAdmin(button.dataset.goView);
-    if(button.id==="quickUploadCV"||button.dataset.goUpload==="true")setCVFormOpen(true);
+    if(button.id==="quickUploadCV"||button.dataset.goUpload==="true")libraryUI.open(true);
     else document.querySelector('button[data-admin-view="'+button.dataset.goView+'"]')?.focus();
   }
 });
@@ -173,7 +179,7 @@ function refreshOverview(){
   const totals=leadCRM.getSummary();
   el("statPending").textContent=totals.loaded?String(totals.pending):"—";
   el("statActive").textContent=totals.loaded?String(totals.active):"—";
-  el("statCV").textContent=documentsLoaded?String(documents.length):"—";
+  el("statCV").textContent=cvLibraryCount===null?"—":String(cvLibraryCount);
   el("statPortfolios").textContent=portfoliosLoaded?String(Object.values(publicPortfolioFiles).filter(name=>publishedPortfolios.has(name)).length):"—";
   const target=el("adminPriorities");
   target.replaceChildren();
@@ -193,8 +199,8 @@ function refreshOverview(){
     (totals.active===1?"1 solicitud en seguimiento.":totals.active+" solicitudes en seguimiento."),
     "Ver","leads"
   );
-  if(documentsLoaded&&documents.length===0)suggestion(
-    "No hay CV cargados.",
+  if(cvLibraryCount===0)suggestion(
+    "No hay CV en tu biblioteca.",
     "Nuevo CV","cv"
   );
   if(portfoliosLoaded&&!publishedPortfolios.has("Christian_Arleo_Portfolio_EN.pdf"))suggestion(
@@ -358,7 +364,7 @@ async function loadDocuments(){
  if(!documents.length){
    target.textContent="";
    const empty=node("div",undefined,"adminEmptyState");
-   const title=node("h3","Tu biblioteca está vacía");
+   const title=node("h3","Sin CV asignados por empresa");
    const subtitle=node("p","Agregá el primer CV personalizado.");
    const button=node("button","Nuevo CV");
    button.type="button";button.dataset.cgaIcon="plus";
