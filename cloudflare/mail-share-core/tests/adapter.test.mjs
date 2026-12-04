@@ -168,6 +168,6 @@ test("server bridge is gated, stores only references, verifies retrieved bytes a
  const issued=await issue(secret);assert.equal(issued.status,201);const d=await issued.json();assert(!JSON.stringify(d).includes(ref));assert.equal([...h.storage.data.keys()].filter(k=>k.startsWith("pdf:")).length,1);
  const token=new URL(d.link).hash.slice(3);const downloaded=await h.call("/api/redeem",{body:{token,slug:"cv-reference"}});assert.equal(downloaded.status,200);assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()),fixture);
  corrupt=true;assert.equal((await h.call("/api/redeem",{body:{token,slug:"cv-reference"}})).status,404);assert.equal(h.storage.data.get("state").items.find(x=>x.id===d.item.id).requests,2);
- h.env.SHARE_REFERENCE_ONLY="true";assert.equal((await h.call(prefix+"create",{...upload,session:s})).status,403);assert.equal((await h.call("/api/redeem",{body:{token:legacyToken,slug:"cv-marketing"}})).status,200);
+ h.env.SHARE_REFERENCE_ONLY="true";const listed=await (await h.call(prefix+"list",{session:s})).json();assert.equal(listed.referenceOnly,true);assert(!JSON.stringify(listed).includes(ref));assert.equal((await h.call(prefix+"create",{...upload,session:s})).status,403);assert.equal((await h.call("/api/redeem",{body:{token:legacyToken,slug:"cv-marketing"}})).status,200);
  await h.call(prefix+"revoke",{session:s,body:{id:d.item.id}});assert.equal((await h.call("/api/redeem",{body:{token,slug:"cv-reference"}})).status,404);
 });
