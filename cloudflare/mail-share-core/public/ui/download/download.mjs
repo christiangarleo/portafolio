@@ -14,8 +14,9 @@ async function run(){
  try{history.replaceState(null,"",location.pathname);if(!slug||!token)throw Error("invalid");
  const r=await fetch("/api/redeem",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,slug}),cache:"no-store",redirect:"error",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
  const d=await pdfBytes(r);if(active!==controller)return;blobUrl=URL.createObjectURL(new Blob([d.bytes],{type:"application/pdf"}));fallback.href=blobUrl;fallback.download=d.filename;fallback.click();
- progress.classList.add("is-ready");progressLabel.textContent="Descarga iniciada…";
- if(!matchMedia("(prefers-reduced-motion: reduce)").matches)await waitVisual(minVisualMs-(performance.now()-started),controller.signal);
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches,remaining=reduced?0:Math.max(0,minVisualMs-(performance.now()-started));
+ progress.style.setProperty("--settle-ms",remaining+"ms");progress.classList.add("is-ready");progressLabel.textContent="Descarga iniciada…";
+ await waitVisual(remaining,controller.signal);
  if(active!==controller)return;fallback.hidden=false;initiated();
  }catch{if(active===controller)failure();}finally{if(active===controller)active=null;}
 }
