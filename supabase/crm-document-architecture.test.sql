@@ -1,0 +1,43 @@
+\set ON_ERROR_STOP on
+-- Disposable fixture only; production migration refuses nonempty historical assignments.
+update public.portfolio_cv_leads set cv_document_id=null;
+delete from public.portfolio_cv_documents;
+create table public.portfolio_cv_lead_activities(id uuid primary key default gen_random_uuid(),lead_id uuid not null references public.portfolio_cv_leads(id),actor_user_id uuid not null default auth.uid(),event_type text not null,details jsonb not null);
+alter table public.portfolio_cv_lead_activities enable row level security;
+grant insert,select on public.portfolio_cv_lead_activities to authenticated;
+create policy fixture_activity on public.portfolio_cv_lead_activities to authenticated using(actor_user_id=auth.uid()) with check(actor_user_id=auth.uid());
+\ir crm-document-architecture.review.sql
+set role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","email":"a@example.invalid"}',false);
+insert into public.portfolio_crm_files(id,user_id,name,mime,size,sha,library_kind,library_title)
+values('00000000-0000-4000-8000-000000000025','00000000-0000-4000-8000-000000000001','other.pdf','application/pdf',80,repeat('f',64),'general','Other');
+reset role;
+set role service_role;
+update public.portfolio_crm_files set scan_status='clean',scanned_at=now(),scanner_version='fixture',scan_sha=sha where id='00000000-0000-4000-8000-000000000025';
+reset role;
+set role authenticated;
+do $$declare a uuid;b uuid;c uuid;f uuid:='00000000-0000-4000-8000-000000000021';g uuid:='00000000-0000-4000-8000-000000000025';l1 uuid:='00000000-0000-4000-8000-000000000031';l2 uuid:='00000000-0000-4000-8000-000000000032';begin
+ a:=public.set_portfolio_request_cv(l1,f,null);
+ b:=public.set_portfolio_request_cv(l2,f,null);
+ if a=b then raise exception 'scope conflated';end if;
+ if exists(select 1 from public.portfolio_cv_documents where is_active or is_main or storage_path is not null) then raise exception 'automatic publication';end if;
+ if public.set_portfolio_request_cv(l1,f,a)<>a then raise exception 'not idempotent';end if;
+ begin perform public.set_portfolio_request_cv(l1,g,null);raise exception 'stale update accepted';exception when serialization_failure then null;end;
+ begin update public.portfolio_cv_leads set cv_document_id=b where id=l1;raise exception 'cross-request pointer accepted';exception when check_violation then null;end;
+ c:=public.set_portfolio_request_cv(l1,g,a);
+ if c=a or not exists(select 1 from public.portfolio_cv_documents where id=a and retired_at is not null) then raise exception 'replacement did not retire previous scope';end if;
+ if not exists(select 1 from public.portfolio_cv_documents where id=b and retired_at is null) then raise exception 'other request changed';end if;
+ if public.set_portfolio_request_cv(l1,null,c) is not null then raise exception 'withdrawal result';end if;
+ if exists(select 1 from public.portfolio_cv_leads where id=l1 and cv_document_id is not null) then raise exception 'withdrawal pointer';end if;
+ if not exists(select 1 from public.portfolio_crm_files where id=f) then raise exception 'source deleted';end if;
+ if (select count(*) from public.portfolio_cv_lead_activities)<>4 then raise exception 'audit not atomic';end if;
+ begin update public.portfolio_cv_documents set is_active=true where id=b;raise exception 'RUC publication accepted';exception when check_violation then null;end;
+ begin perform public.assign_portfolio_library_cv(l1,f);raise exception 'legacy RPC still callable';exception when insufficient_privilege then null;end;
+end$$;
+reset role;
+set role anon;
+do $$begin
+ begin perform public.set_portfolio_request_cv(null,null,null);raise exception 'anonymous RPC';exception when insufficient_privilege then null;end;
+end$$;
+reset role;
+select 'PASS private assignment, idempotence, stale guard, replacement, withdrawal, isolation and audit' result;
