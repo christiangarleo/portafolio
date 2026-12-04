@@ -25,6 +25,7 @@ dialog{width:min(430px,calc(100% - 32px));border:1px solid #555;border-radius:12
 <div class="layout">
 <section class="panel" aria-labelledby="create-title">
 <div class="panel-head"><h2 id="create-title">Nuevo enlace</h2><small>PDF · máx. 5 MiB</small></div>
+<p id="reference-only" hidden>Los nuevos enlaces se crean desde la biblioteca documental del CRM. <a href="https://christianarleo.com/admin/?view=overview">Ir al CRM</a>. Desde acá podés administrar los enlaces existentes.</p>
 <form id="form" hidden class="fields">
 <label class="drop" id="dropzone" for="pdf"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong id="file-label">Arrastrá tu PDF o seleccioná un archivo</strong><small id="file-meta">PDF únicamente</small><input id="pdf" type="file" accept=".pdf,application/pdf" required aria-label="Seleccionar PDF propio"></label>
 <div class="field-row"><div class="field"><label for="slug">Nombre del enlace</label><input id="slug" maxlength="96" placeholder="cv-marketing" autocomplete="off" required aria-describedby="slug-preview slug-help"><small id="slug-preview" aria-live="polite"></small></div><div class="field"><label for="days">Vigencia</label><select id="days"><option value="1">1 día</option><option value="3">3 días</option><option value="7" selected>7 días</option><option value="15">15 días</option><option value="30">30 días</option><option value="0">Sin vencimiento</option></select></div></div>
