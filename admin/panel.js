@@ -1,8 +1,8 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=12-share-integration-qa";
+import { attachMailFormat } from "./mail-format-ui.js?v=13-document-reference-qa";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
-import { createDocumentService } from "./document-service.js?v=1";
+import { createDocumentService } from "./document-service.js?v=2";
 import { mountCVLibrary } from "./cv-library-ui.js?v=2";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
