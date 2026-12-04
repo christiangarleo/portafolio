@@ -12,9 +12,9 @@ class Store{
  transaction(fn){const p=this.queue.then(async()=>{const old=structuredClone(this.data),alarm=this.alarmAt;try{return await fn(this);}catch(e){this.data=old;this.alarmAt=alarm;throw e;}});this.queue=p.catch(()=>{});return p;}
 }
 const fixture=new TextEncoder().encode("%PDF-1.4\nfixture only\n%%EOF\n");
-function harness(enabled=true){
+function harness(enabled=true,readReference){
  const env={SHARE_ENABLED:String(enabled),SHARE_ORIGIN:base,SHARE_MODE:"own",ADMIN_KEY:key};
- const storage=new Store(),vault=new ShareVault({storage},env),worker=createWorker(createEdgeGuard(()=>0));let calls=0;env.SHARE_VAULT={idFromName:n=>n,get:()=>({fetch:r=>{calls++;return vault.fetch(r);}})};env.ASSETS={fetch:async req=>new Response(new URL(req.url).pathname)};
+ const storage=new Store(),vault=new ShareVault({storage},env,readReference),worker=createWorker(createEdgeGuard(()=>0));let calls=0;env.SHARE_VAULT={idFromName:n=>n,get:()=>({fetch:r=>{calls++;return vault.fetch(r);}})};env.ASSETS={fetch:async req=>new Response(new URL(req.url).pathname)};
  const call=(path,{session,body={},origin=base,extra={},raw=false}={})=>worker.fetch(new Request(base+path,{method:"POST",headers:{Origin:origin,"Content-Type":raw?"application/pdf":"application/json",...(session?{Cookie:session}:{}),...extra},body:raw?body:JSON.stringify(body)}),env);
  const login=async()=>{const r=await call(prefix+"login",{body:{key}});assert.equal(r.status,200);const c=r.headers.get("Set-Cookie");assert.match(c,/Secure; HttpOnly; SameSite=Strict; Max-Age=86400/);return c.split(";")[0];};
  return {env,storage,vault,call,login,worker,calls:()=>calls};
@@ -156,4 +156,18 @@ test("question mark and ten-character password work end to end",async()=>{
  const h=harness();h.env.ADMIN_PASSWORD="Q?12345678";
  assert.equal((await h.call(prefix+"login",{body:{key:"Q?12345678"}})).status,200);
  assert.equal((await h.call(prefix+"login",{body:{key:"Qx?7az"}})).status,403);
+});
+
+test("server bridge is gated, stores only references, verifies retrieved bytes and preserves legacy links",async()=>{
+ const ref="fixture."+"b".repeat(64),secret="c".repeat(64),sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",fixture)),b=>b.toString(16).padStart(2,"0")).join("");let corrupt=false;
+ const h=harness(true,async r=>{assert.equal(r,ref);return corrupt?new Uint8Array(fixture.length):fixture;});
+ const payload={id:"1".repeat(32),filename:"CV.pdf",slug:"cv-reference",days:7,reference:ref,sha,size:fixture.length};
+ const issue=(key,origin)=>h.worker.fetch(new Request(base+"/api/bridge/create",{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":key,...(origin?{Origin:origin}:{})},body:JSON.stringify(payload)}),h.env);
+ assert.equal((await issue(secret)).status,403);h.env.SHARE_BRIDGE_KEY=secret;assert.equal((await issue(key)).status,403);assert.equal((await issue(secret,base)).status,403);
+ const s=await h.login();const legacy=await h.call(prefix+"create",{...upload,session:s});assert.equal(legacy.status,201);const legacyToken=new URL((await legacy.json()).link).hash.slice(3);
+ const issued=await issue(secret);assert.equal(issued.status,201);const d=await issued.json();assert(!JSON.stringify(d).includes(ref));assert.equal([...h.storage.data.keys()].filter(k=>k.startsWith("pdf:")).length,1);
+ const token=new URL(d.link).hash.slice(3);const downloaded=await h.call("/api/redeem",{body:{token,slug:"cv-reference"}});assert.equal(downloaded.status,200);assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()),fixture);
+ corrupt=true;assert.equal((await h.call("/api/redeem",{body:{token,slug:"cv-reference"}})).status,404);assert.equal(h.storage.data.get("state").items.find(x=>x.id===d.item.id).requests,2);
+ h.env.SHARE_REFERENCE_ONLY="true";assert.equal((await h.call(prefix+"create",{...upload,session:s})).status,403);assert.equal((await h.call("/api/redeem",{body:{token:legacyToken,slug:"cv-marketing"}})).status,200);
+ await h.call(prefix+"revoke",{session:s,body:{id:d.item.id}});assert.equal((await h.call("/api/redeem",{body:{token,slug:"cv-reference"}})).status,404);
 });
