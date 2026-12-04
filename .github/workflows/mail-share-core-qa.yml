@@ -42,7 +42,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/cga-share-tools/node_modules/.bin/wrangler" deploy --config wrangler.candidate.jsonc --dry-run --outdir "$RUNNER_TEMP/cga-share-build"
           "$RUNNER_TEMP/cga-share-tools/node_modules/.bin/wrangler" deploy --config wrangler.ui-qa.jsonc --dry-run --outdir "$RUNNER_TEMP/cga-share-ui-qa-build"
-          node -e 'const a=require("node:assert/strict"),c=JSON.parse(require("node:fs").readFileSync("wrangler.custom-domain.jsonc","utf8"));a.equal(c.name,"cga-mail-share");a.equal(c.main,"src/synthetic-entry.mjs");a.equal(c.workers_dev,false);a.equal(c.preview_urls,false);a.deepEqual(c.vars,{SHARE_ENABLED:"false",SHARE_MODE:"synthetic",SHARE_ORIGIN:"https://compartir.christianarleo.com"});a.deepEqual(c.routes,[{pattern:"compartir.christianarleo.com",custom_domain:true}]);'
+          node -e 'const a=require("node:assert/strict"),c=JSON.parse(require("node:fs").readFileSync("wrangler.custom-domain.jsonc","utf8"));a.equal(c.name,"cga-mail-share-ui-qa");a.equal(c.main,"src/adapter.mjs");a.equal(c.workers_dev,false);a.equal(c.preview_urls,false);a.deepEqual(c.vars,{SHARE_ENABLED:"false",SHARE_MODE:"synthetic",SHARE_ORIGIN:"https://compartir.christianarleo.com"});a.deepEqual(c.routes,[{pattern:"compartir.christianarleo.com",custom_domain:true}]);'
           "$RUNNER_TEMP/cga-share-tools/node_modules/.bin/wrangler" deploy --config wrangler.custom-domain.jsonc --dry-run --outdir "$RUNNER_TEMP/cga-share-domain-build"
       - name: Local SQLite Durable Object and Chromium integration
         working-directory: cloudflare/mail-share-core
