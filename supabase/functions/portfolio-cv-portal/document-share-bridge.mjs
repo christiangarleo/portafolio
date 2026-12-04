@@ -1,0 +1,80 @@
+// Candidate only. Secrets reside in provider runtimes, never in the browser or repository.
+const MAX=5*1048576,DAY=86400000,ORIGIN="https://compartir.christianarleo.com",ISSUE=ORIGIN+"/api/bridge/create";
+const enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true});
+const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+const unhex=value=>Uint8Array.from(value.match(/../g),x=>parseInt(x,16));
+const shaOk=value=>typeof value==="string"&&/^[a-f0-9]{64}$/.test(value);
+const uuid=value=>typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+const idOk=value=>typeof value==="string"&&/^[a-f0-9]{32}$/.test(value);
+const slugOk=value=>typeof value==="string"&&value.length<=64&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+const sizeOk=value=>Number.isSafeInteger(value)&&value>=16&&value<=MAX;
+const daysOk=value=>[0,1,3,7,15,30].includes(value);
+const exact=(value,keys)=>value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
+const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64=value=>Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+const digest=async bytes=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
+const keyFor=key=>crypto.subtle.importKey("raw",unhex(key),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
+const available=(row,owner,id,existing=false)=>row&&row.user_id===owner&&row.id===id&&row.mime==="application/pdf"&&sizeOk(row.size)&&shaOk(row.sha)&&row.scan_status==="clean"&&row.scan_sha===row.sha&&(existing||!row.library_archived);
+function safeFilename(name){
+ const value=String(name||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/\.pdf$/i,"").replace(/[^A-Za-z0-9 _.-]/g,"-").replace(/\.{2,}/g,".").replace(/^[^A-Za-z0-9]+/,"").slice(0,116);
+ return (value||"documento")+".pdf";
+}
+export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock=Date.now}){
+ const ready=()=>shaOk(bridgeKey)&&shaOk(referenceKey)&&bridgeKey!==referenceKey;
+ const unavailable=()=>({status:503,body:{error:"CGA Share no disponible"}});
+ const denied=()=>({status:403,body:{error:"Acceso no disponible"}});
+ const file=async(id,owner)=>{
+  const r=await db.from("portfolio_crm_files").select("id,user_id,name,mime,size,sha,scan_sha,scan_status,library_archived").eq("id",id).eq("user_id",owner).maybeSingle();
+  return r.error?null:r.data;
+ };
+ async function sign(payload){const p=b64(enc.encode(JSON.stringify(payload)));return p+"."+hex(new Uint8Array(await crypto.subtle.sign("HMAC",await keyFor(referenceKey),enc.encode(p))));}
+ async function verify(reference){
+  if(typeof reference!=="string"||reference.length>700||!/^[A-Za-z0-9_-]+\.[a-f0-9]{64}$/.test(reference))return null;
+  const [payload,signature]=reference.split(".");
+  if(!await crypto.subtle.verify("HMAC",await keyFor(referenceKey),unhex(signature),enc.encode(payload)))return null;
+  const p=JSON.parse(dec.decode(unb64(payload)));
+  if(!exact(p,["v","scope","id","file","owner","sha","size","exp"])||p.v!==1||p.scope!=="cga-share-read"||!idOk(p.id)||!uuid(p.file)||!uuid(p.owner)||!shaOk(p.sha)||!sizeOk(p.size)||(p.exp!==null&&(!Number.isSafeInteger(p.exp)||p.exp<=clock())))return null;
+  return p;
+ }
+ return async function handle(req,input){
+  try{
+   if(!ready())return unavailable();
+   if(input.action==="share_issue"){
+    if(!exact(input,["action","file_id","slug","days"])||!uuid(input.file_id)||!slugOk(input.slug)||!daysOk(input.days))return {status:400,body:{error:"Documento o vigencia inválidos"}};
+    const auth=req.headers.get("Authorization")||"";
+    if(!auth.startsWith("Bearer ")||auth.length>8192)return denied();
+    const {data,error}=await db.auth.getUser(auth.slice(7)),u=data?.user;
+    if(error||!uuid(u?.id)||typeof u.email!=="string")return denied();
+    const admin=await db.from("portfolio_cv_admins").select("user_id,approved_email").eq("user_id",u.id).maybeSingle();
+    if(admin.error||admin.data?.user_id!==u.id||String(admin.data.approved_email).toLowerCase()!==u.email.toLowerCase())return denied();
+    const row=await file(input.file_id,u.id);
+    if(!available(row,u.id,input.file_id))return denied();
+    const id=hex(crypto.getRandomValues(new Uint8Array(16))),exp=input.days===0?null:clock()+input.days*DAY;
+    const reference=await sign({v:1,scope:"cga-share-read",id,file:row.id,owner:u.id,sha:row.sha,size:row.size,exp});
+    const response=await fetcher(ISSUE,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":bridgeKey},body:JSON.stringify({id,filename:safeFilename(row.name),slug:input.slug,days:input.days,reference,sha:row.sha,size:row.size}),redirect:"error",signal:AbortSignal.timeout(15000)});
+    if(response.status===429)return {status:429,body:{error:"Límite operativo de CGA Share alcanzado"}};
+    if(!response.ok)return unavailable();
+    const issued=await response.json(),url=new URL(issued.link);
+    if(issued.status!=="ready"||issued.item?.id!==id||url.origin!==ORIGIN||url.pathname!=="/descargar/"+input.slug||url.search||url.username||url.password||!/^#t=[a-f0-9]{64}$/.test(url.hash))return unavailable();
+    return {status:200,body:{status:"ready",link:url.href}};
+   }
+   if(input.action==="share_read"){
+    const provided=req.headers.get("X-CGA-Bridge-Key");
+    if(req.headers.has("Origin")||!shaOk(provided)||!exact(input,["action","reference"]))return denied();
+    // Constant-time verification using a fixed-length HMAC comparison.
+    const key=await keyFor(bridgeKey),challenge=enc.encode("cga-share-bridge-v1");
+    const proof=await crypto.subtle.sign("HMAC",await keyFor(provided),challenge);
+    if(!await crypto.subtle.verify("HMAC",key,proof,challenge))return denied();
+    const p=await verify(input.reference);if(!p)return denied();
+    const row=await file(p.file,p.owner);
+    if(!available(row,p.owner,p.file,true)||row.sha!==p.sha||row.size!==p.size)return denied();
+    const obj=await db.storage.from("cga-mail-files").download(p.owner+"/"+p.file);
+    if(obj.error||!obj.data||obj.data.size!==p.size)return denied();
+    const bytes=new Uint8Array(await obj.data.arrayBuffer());
+    if(bytes.length!==p.size||await digest(bytes)!==p.sha)return denied();
+    return {status:200,bytes};
+   }
+   return denied();
+  }catch{return unavailable();}
+ };
+}
