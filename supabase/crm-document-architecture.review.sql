@@ -6,8 +6,9 @@ revoke all on schema cga_document_private from public,anon,authenticated;
 grant usage on schema cga_document_private to authenticated;
 lock table public.portfolio_cv_documents in access exclusive mode;
 lock table public.portfolio_cv_leads in share row exclusive mode;
+lock table storage.objects in share row exclusive mode;
 do $$begin
- if exists(select 1 from public.portfolio_cv_documents) or exists(select 1 from public.portfolio_cv_leads where cv_document_id is not null) then
+ if exists(select 1 from public.portfolio_cv_documents) or exists(select 1 from public.portfolio_cv_leads where cv_document_id is not null) or exists(select 1 from storage.objects where bucket_id='cv-personalizados') then
   raise exception 'Existing assignments require an explicit migration plan';
  end if;
 end$$;
@@ -20,6 +21,10 @@ alter table public.portfolio_cv_documents
  add constraint portfolio_cv_scoped_private check (library_file_id is not null and storage_path is null and not is_active and not is_main);
 create unique index portfolio_cv_portal_token_unique on public.portfolio_cv_documents(portal_token_hash) where portal_token_hash is not null;
 create unique index portfolio_cv_one_current_per_lead on public.portfolio_cv_documents(lead_id) where retired_at is null;
+-- Keep the empty historical bucket for reversibility; deny browser writes even through cached UI.
+create policy "CGA legacy CV insert blocked" on storage.objects as restrictive for insert to authenticated,anon with check(bucket_id<>'cv-personalizados');
+create policy "CGA legacy CV update blocked" on storage.objects as restrictive for update to authenticated,anon using(bucket_id<>'cv-personalizados') with check(bucket_id<>'cv-personalizados');
+create policy "CGA legacy CV delete blocked" on storage.objects as restrictive for delete to authenticated,anon using(bucket_id<>'cv-personalizados');
 -- Old public-by-RUC path cannot publish a scoped row, including through cached UI.
 revoke execute on function public.assign_portfolio_library_cv(uuid,uuid) from authenticated,public,anon;
 create function public.guard_portfolio_cv_scope() returns trigger language plpgsql security invoker set search_path='' as $$
