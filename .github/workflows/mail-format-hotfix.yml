@@ -23,6 +23,7 @@ jobs:
       - run: node --test tests/share-mail-format.test.mjs
       - if: github.ref == 'refs/heads/qa/crm-library-20261204'
         run: node --test admin/cv-library.test.mjs
+      - run: node --check admin/solicitudes.js && node --check admin/panel.js
       - run: node admin/mail-format.test.mjs
       - run: node admin/mail-signatures.test.mjs
       - run: node admin/mail-drafts.test.mjs
@@ -81,4 +82,9 @@ jobs:
             docker cp supabase/crm-cv-library.review.sql cga-files-qa:/tmp/crm-cv-library.review.sql
             docker cp supabase/crm-cv-library.test.sql cga-files-qa:/tmp/crm-cv-library.test.sql
             docker exec cga-files-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/crm-cv-library.test.sql
+            if [ -f supabase/crm-cv-library-assign.test.sql ]; then
+              docker cp supabase/crm-cv-library-assign.review.sql cga-files-qa:/tmp/crm-cv-library-assign.review.sql
+              docker cp supabase/crm-cv-library-assign.test.sql cga-files-qa:/tmp/crm-cv-library-assign.test.sql
+              docker exec cga-files-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/crm-cv-library-assign.test.sql
+            fi
           fi
