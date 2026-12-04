@@ -32,7 +32,7 @@ test('rich v2 rejects non-HTTPS and credential-bearing links',()=>{
 });
 
 // Synthetic Cloudflare URL: no real token, no requests or mail sends.
-const qaLink='https://cga-mail-share-ui-qa.munlima.workers.dev/descargar/qa-1kb#t='+'a'.repeat(64);
+const qaLink='https://compartir.christianarleo.com/descargar/qa-1kb#t='+'a'.repeat(64);
 test('Cloudflare slug and fragment survive all outgoing formats',()=>{
  assert.equal(decodeOutgoing(qaLink).text,qaLink);
  const v1=decodeOutgoing(outgoingBody('[Descargar PDF]('+qaLink+')',true),'cga-rich-v1');
