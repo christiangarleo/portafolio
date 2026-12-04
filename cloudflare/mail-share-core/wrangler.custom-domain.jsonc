@@ -1,5 +1,5 @@
 {
-  "name": "cga-mail-share-ui-qa",
+  "name": "cga-mail-share",
   "main": "src/adapter.mjs",
   "compatibility_date": "2025-01-01",
   "workers_dev": false,
