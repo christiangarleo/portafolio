@@ -1,12 +1,13 @@
 {
-  "name": "cga-mail-share-candidate",
-  "main": "src/adapter.mjs",
+  "name": "cga-mail-share",
+  "main": "src/synthetic-entry.mjs",
   "compatibility_date": "2025-01-01",
   "workers_dev": false,
   "preview_urls": false,
   "vars": {
     "SHARE_ENABLED": "false",
-    "SHARE_MODE": "synthetic"
+    "SHARE_MODE": "synthetic",
+    "SHARE_ORIGIN": "https://compartir.christianarleo.com"
   },
   "durable_objects": {
     "bindings": [
@@ -30,5 +31,11 @@
     "run_worker_first": true,
     "html_handling": "none",
     "not_found_handling": "none"
-  }
+  },
+  "routes": [
+    {
+      "pattern": "compartir.christianarleo.com",
+      "custom_domain": true
+    }
+  ]
 }
