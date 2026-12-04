@@ -1,5 +1,5 @@
 // UI for the private CV catalog. No portal publishing or sending in phase one.
-export function mountCVLibrary({library,el,notice,onCount,getUses=()=>null}){
+export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUses=()=>null}){
  let rows=[],generation=0,busy=false,loaded=false;
  const form=el("libraryForm"),status=el("libraryStatus"),target=el("libraryRows"),save=el("librarySave");
  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -40,7 +40,7 @@ export function mountCVLibrary({library,el,notice,onCount,getUses=()=>null}){
  el("libraryNew").onclick=()=>{if(!busy)open(form.hidden);};
  el("libraryCancel").onclick=()=>{if(!busy)open(false);};
  el("librarySearch").oninput=render;el("libraryArchived").onchange=render;
- el("libraryReload").onclick=()=>run(refresh);
+ el("libraryReload").onclick=()=>run(refreshUses||refresh);
  form.onsubmit=e=>{e.preventDefault();if(!el("libraryOwn").checked)return;run(async()=>{
   const g=generation,result=await library.upload(el("libraryPdf").files[0],el("libraryTitle").value,el("libraryKind").value);
   if(g!==generation)return;open(false);await refresh();
