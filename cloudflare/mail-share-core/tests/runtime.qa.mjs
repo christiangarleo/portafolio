@@ -55,6 +55,7 @@ try{
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"mobile no horizontal overflow");
  await page.setViewportSize({width:1280,height:800});assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector(".layout")).gridTemplateColumns.split(" ").length),2,"desktop two columns");
  assert.equal(await page.locator("#count").textContent(),"0 / 5");
+ assert.equal(await page.getByRole("link",{name:"Volver al CRM",exact:true}).getAttribute("href"),"https://christianarleo.com/admin/?view=overview");
  const cookies=await operator.cookies();const c=cookies.find(c=>c.name==="__Host-cga_share");assert.ok(c&&c.httpOnly&&c.secure&&c.sameSite==="Strict");session=c.name+"="+c.value;
  const hashes=[];
  for(const [i,size] of [1024,1048576,5242880].entries()){
