@@ -64,10 +64,14 @@ try{
   const created=await createResponse;assert.equal(created.status(),201,"upload size "+size);
   await page.locator("#result").waitFor({state:"visible"});const link=await page.locator("#link").inputValue();
   assert.equal(new URL(link).pathname,"/descargar/"+slug);assert.match(new URL(link).hash,/^#t=[a-f0-9]{64}$/);
-  const download=downloadPage.waitForEvent("download");await downloadPage.goto(link);
+  const reduced=size===5242880;await downloadPage.emulateMedia({reducedMotion:reduced?"reduce":"no-preference"});
+  const started=Date.now(),download=downloadPage.waitForEvent("download");await downloadPage.goto(link);
   const file=await download;const actual=await readFile(await file.path());
   assert.equal(actual.length,size);assert.equal(digest(actual),digest(bytes));
+  await downloadPage.locator("#followup").waitFor({state:"visible"});
   assert.equal(await downloadPage.locator("#title").textContent(),"Gracias por tu tiempo.");
+  if(!reduced)assert.ok(Date.now()-started>=1750,"minimum loading presentation");
+  assert.ok(await downloadPage.locator(".portrait img").evaluate(img=>getComputedStyle(img).maskImage.includes("linear-gradient")),"portrait fade mask");
   assert.equal(new URL(downloadPage.url()).hash,"");
   assert.equal(await downloadPage.locator("#followup").isVisible(),true);
   assert.equal(await downloadPage.locator("#contact-options").isVisible(),false);
