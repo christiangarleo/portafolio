@@ -134,9 +134,9 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
  if(pro){button("Disminuir sangría","⇤",()=>command("outdent"));button("Aumentar sangría","⇥",()=>command("indent"));button("Cita","❞",()=>command("formatBlock","blockquote"));}
 
  function shareAction(panel,close){
-  const qa=shareDownloads==="cloudflare-qa";
-  const label=qa?"Crear enlace de descarga (QA · PDF sintético)":"Crear enlace de descarga (PDF propio)";
-  const target=qa?"https://cga-mail-share-ui-qa.munlima.workers.dev/admin/share/":"/admin/share/";
+  const cloudflare=shareDownloads==="cloudflare";
+  const label="Crear enlace de descarga (PDF propio)";
+  const target=cloudflare?"https://compartir.christianarleo.com/admin/share/":"/admin/share/";
   button(label,label,()=>{close();window.open(target,"_blank","noopener,noreferrer");},false,panel);
  }
  if(pro){linkMenu=popup("Enlace","",actions,(panel,close)=>{panel.classList.add("cgaMailLinkPopup");panel.append(linkRow);linkRow.hidden=false;if(shareDownloads&&!signatureEditor)shareAction(panel,close);});linkMenu.toggle.addEventListener("click",()=>{if(!linkMenu.panel.hidden){linkText.value=range?.toString()||"";linkInput.value="https://";linkInput.focus();}});}else button("Enlace","Enlace",()=>{capture();linkRow.hidden=false;linkInput.value="https://";linkInput.focus();},true,row);
