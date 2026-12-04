@@ -1,5 +1,7 @@
 name: Mail format hotfix QA
 on:
+  push:
+    branches: ['qa/mail-share-integration-20261203']
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
@@ -7,17 +9,18 @@ permissions:
   contents: read
 jobs:
   format:
-    if: github.head_ref == 'cga/mail-format-hotfix' || github.head_ref == 'cga/mail-signature-modal' || github.head_ref == 'cga/mail-visual-editor' || github.head_ref == 'cga/mail-composer-pro' || github.head_ref == 'cga/mail-ux-polish'
+    if: github.ref == 'refs/heads/qa/mail-share-integration-20261203' || github.head_ref == 'cga/mail-format-hotfix' || github.head_ref == 'cga/mail-signature-modal' || github.head_ref == 'cga/mail-visual-editor' || github.head_ref == 'cga/mail-composer-pro' || github.head_ref == 'cga/mail-ux-polish'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --test tests/share-mail-format.test.mjs
       - run: node admin/mail-format.test.mjs
       - run: node admin/mail-signatures.test.mjs
       - run: node admin/mail-drafts.test.mjs
