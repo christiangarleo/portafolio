@@ -12,10 +12,10 @@ const require=createRequire(join(tools,"package.json"));
 const {chromium,request}=require("playwright");
 const bin=join(tools,"node_modules",".bin","wrangler");
 const dir=await mkdtemp(join(tmpdir(),"cga-share-runtime-"));
-const origin="https://127.0.0.1:8787",key=randomBytes(32).toString("hex");
+const origin="https://127.0.0.1:8787",key=randomBytes(32).toString("hex"),password="Q!"+randomBytes(2).toString("hex");
 const configPath="wrangler.local.qa.generated.jsonc";
 const config=JSON.parse(await readFile("wrangler.candidate.jsonc","utf8"));
-config.name="cga-mail-share-local-ci";config.vars={SHARE_ENABLED:"true",SHARE_ORIGIN:origin,SHARE_MODE:"synthetic",ADMIN_KEY:key};
+config.name="cga-mail-share-local-ci";config.vars={SHARE_ENABLED:"true",SHARE_ORIGIN:origin,SHARE_MODE:"synthetic",ADMIN_KEY:key,ADMIN_PASSWORD:password};
 assert.equal(config.workers_dev,false);assert.ok(!config.routes);
 const digest=b=>createHash("sha256").update(b).digest("hex");
 // Valid single-page PDF with padding in a comment inside a content stream;
@@ -30,7 +30,7 @@ function fixture(target){
  let pad=0;for(let i=0;i<12;i++){const b=build(pad);if(b.length===target)return b;pad+=target-b.length;if(pad<0)throw Error("fixture target");}throw Error("fixture size");
 }
 let child,browser,api,operator,recipient;let runtimeLog="";
-const cleanLog=()=>runtimeLog.replaceAll(key,"[redacted]");
+const cleanLog=()=>runtimeLog.replaceAll(key,"[redacted]").replaceAll(password,"[redacted]");
 try{
  await writeFile(configPath,JSON.stringify(config,null,2),{flag:"wx",mode:0o600});
  child=spawn(bin,["dev","--local","--config",configPath,"--ip","127.0.0.1","--port","8787","--local-protocol","https","--persist-to",join(dir,"do")],{env:{...process.env,WRANGLER_SEND_METRICS:"false"},stdio:["ignore","pipe","pipe"]});
@@ -51,7 +51,7 @@ try{
  for(const ctx of [operator,recipient])await ctx.route("**/*",r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
  const page=await operator.newPage(),downloadPage=await recipient.newPage();
  const errors=[];for(const p of [page,downloadPage])p.on("pageerror",()=>errors.push("pageerror"));
- await page.goto(origin+"/admin/share/");await page.locator("#key").fill(key);await page.locator("#submit").click();await page.locator("#form").waitFor({state:"visible"});
+ await page.goto(origin+"/admin/share/");await page.locator("#key").fill(password);await page.locator("#submit").click();await page.locator("#form").waitFor({state:"visible"});
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"mobile no horizontal overflow");
  await page.setViewportSize({width:1280,height:800});assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector(".layout")).gridTemplateColumns.split(" ").length),2,"desktop two columns");
  assert.equal(await page.locator("#count").textContent(),"0 / 5");
@@ -104,7 +104,7 @@ try{
  assert.equal(errors.length,0);assert.equal(hashes.length,3);
  await page.locator("#logout").click();await page.locator("#key").waitFor({state:"visible"});assert.equal((await post("/admin/share/api/list",{},true)).status(),403);
  console.log("PASS session login/logout, route/auth denial, oversize rejection, empty vault and no page errors");
-}catch(e){console.error("Local runtime QA failed: "+String(e?.message||"error").replaceAll(key,"[redacted]").replace(/#t=[a-f0-9]{64}/g,"#t=[redacted]"));console.error(cleanLog().replace(/#t=[a-f0-9]{64}/g,"#t=[redacted]"));process.exitCode=1;}
+}catch(e){console.error("Local runtime QA failed: "+String(e?.message||"error").replaceAll(key,"[redacted]").replaceAll(password,"[redacted]").replace(/#t=[a-f0-9]{64}/g,"#t=[redacted]"));console.error(cleanLog().replace(/#t=[a-f0-9]{64}/g,"#t=[redacted]"));process.exitCode=1;}
 finally{
  await operator?.close();await recipient?.close();await browser?.close();await api?.dispose();
  if(child&&child.exitCode===null){child.kill("SIGTERM");await new Promise(r=>{child.once("exit",r);setTimeout(r,2000).unref();});}
