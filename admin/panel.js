@@ -125,6 +125,13 @@ document.querySelectorAll(".logout").forEach(x=>x.addEventListener("click",async
 let mailboxMode="received",mailboxAccount="",mailboxPage=0,mailboxGeneration=0;
 const adminViews=["overview","leads","mail","cv","portfolio"];
 function readAdminView(){
+  // An explicit CRM return opens the overview, not the last used module.
+  const url=new URL(window.location.href);
+  if(url.searchParams.get("view")==="overview"){
+    url.searchParams.delete("view");
+    try{window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash)}catch{}
+    return "overview";
+  }
   try{const v=sessionStorage.getItem("cga-admin-view");return adminViews.includes(v)?v:"overview"}
   catch{return "overview"}
 }
@@ -195,7 +202,7 @@ function refreshOverview(){
     "Publicar","portfolio"
   );
   if(!target.children.length){
-    const p=node("p",totals.loaded?"No hay tareas urgentes pendientes en el panel.":"Consultando datos de la oficina…");
+    const p=node("p",totals.loaded?"No hay tareas urgentes pendientes en el panel.":"Consultando datos del CRM…");
     target.append(p);
   }
 }
