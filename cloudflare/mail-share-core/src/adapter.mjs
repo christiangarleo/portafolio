@@ -166,6 +166,11 @@ export function createWorker(guard=createEdgeGuard()){return {async fetch(req,en
  }
  if(!readCookie(req))return reply(403,{status:"forbidden"});
  if(!guard(req,"admin"))return limited();
- return vault(env).fetch(req);
+ if(r.path==="/admin/share/api/create"){
+  const len=req.headers.get("Content-Length");
+  if(len!==null&&(!/^\d+$/.test(len)||Number(len)>POLICY.maxBytes))return bad();
+ }
+ try{return await vault(env).fetch(req);}catch{return reply(503,{status:"unavailable"});}
+
 }};}
 export default createWorker();
