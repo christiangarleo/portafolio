@@ -68,9 +68,7 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,buck
  function value(v){if(Array.isArray(v))return v.map(x=>fieldValues[x]||x).join(", ");if(v===true)return "Sí";if(v===false)return "No";return fieldValues[v]||String(v??"");}
  function labeled(label,control){const wrap=n("div",undefined,"crmField"),lab=n("label",label);if(!control.id)control.id="crm-"+crypto.randomUUID();lab.htmlFor=control.id;wrap.append(lab,control);return wrap;}
  function action(button,work){button.addEventListener("click",async()=>{button.disabled=true;button.setAttribute("aria-busy","true");try{await work();}catch(e){notice(e.message||"No se pudo completar la acción.",true);}finally{button.disabled=false;button.removeAttribute("aria-busy");}});}
- function validDocs(lead){return getDocuments().filter(x=>x.ruc===lead.ruc&&x.is_active&&(!x.expires_at||Date.parse(x.expires_at)>Date.now()));}
- function doc(lead){return validDocs(lead).find(x=>x.id===lead.cv_document_id)||null;}
- function companyURL(lead){if(!/^[\p{L}\p{N}][\p{L}\p{N} ._/#&()-]{0,63}$/u.test(lead.ruc||""))return "";const u=new URL("/empresa/",location.origin);u.searchParams.set("ruc",lead.ruc);u.searchParams.set("lang",lead.language==="en"?"en":"es");if(doc(lead))u.searchParams.set("cv",lead.cv_document_id);return u.href;}
+ function doc(lead){return getDocuments().find(x=>x.id===lead.cv_document_id&&x.lead_id===lead.id&&!x.retired_at)||null;}
  function allowed(lead){return lead.contact_preference!=="empresa_contacta"||Boolean(lead.contact_override_at);}
  function waNumber(lead){let number=(lead.phone||"").replace(/\D/g,"");if(number.length===9&&number.startsWith("9"))number="51"+number;return number.length>=10&&number.length<=15?number:"";}
  async function audit(lead,type,detail={}){const {error}=await sb.from("portfolio_cv_lead_activities").insert({lead_id:lead.id,event_type:type,details:detail});if(error)console.warn("Historial:",error.message);}
@@ -106,8 +104,8 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,buck
         "Gracias por tu interés en mi perfil para "+role+". Me gustaría conversar sobre la oportunidad.":
      en?"Thanks for sharing your project proposal. I'd be happy to discuss the next steps.":
         "Gracias por compartir tu proyecto. Me gustaría conversar sobre los próximos pasos.";
-  const cv= !rejection&&doc(lead)&&companyURL(lead)?
-    (en?"\n\nYou can view and download my CV for this opportunity here:\n":"\n\nPodés consultar y descargar mi CV para esta oportunidad desde acá:\n")+companyURL(lead):"";
+  // Private assignment is not a publication or permission to disclose a CV.
+  const cv="";
   const body=hello+"\n\n"+intro+cv+(rejection?"":suggestion(lead))+(en?"\n\nKind regards,\nChristian Gabriel Arleo":"\n\nQuedo atento.\nChristian Gabriel Arleo");
   return {subject,body};
  }
@@ -290,87 +288,68 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,buck
   card.append(box);
  }
  function cvSection(lead,parent){
-  const section=n("section",undefined,"crmStep crmCompact");
-  section.append(n("h4","1 · CV"));
-  if(!/^[\p{L}\p{N}][\p{L}\p{N} ._/#&()-]{0,63}$/u.test(lead.ruc||"")){section.append(small("Esta empresa no tiene un identificador válido. No es posible asociar documentos automáticamente."));parent.append(section);return;}
-  const docs=validDocs(lead),current=doc(lead);
-  const r=row("crmLine");
-  const select=n("select");select.setAttribute("aria-label","CV asociado a la propuesta");
-  select.append(new Option("Elegir un CV existente…",""));
-  for(const entry of docs)select.append(new Option(entry.role_name+" · "+entry.original_filename,entry.id));
-  select.value=current?.id||"";
-  select.addEventListener("change",async()=>{
-   if(!select.value)return;
-   select.disabled=true;select.setAttribute("aria-busy","true");
-   try{await persist(lead,{cv_document_id:select.value},"cv_asociado",{cv_id:select.value});notice("CV asociado. Ya está disponible en el portal de esa empresa.");}
-   catch(error){notice(error.message,true);await load();}
-  });
+  const section=n("section",undefined,"crmStep crmCompact");section.append(n("h4","1 · CV"));
+  const current=doc(lead),r=row("crmLine"),select=n("select");
+  select.setAttribute("aria-label","Seleccionar CV de mi biblioteca");
+  select.append(new Option("Consultando biblioteca…",""));select.disabled=true;
+  const save=btn("Guardar asignación","crmAccent");save.disabled=true;
+  const reload=btn("Actualizar");reload.dataset.cgaIcon="refresh";
+  const upload=btn("Nuevo CV");upload.dataset.cgaIcon="plus";
   const inp=n("input");inp.type="file";inp.accept=".pdf,application/pdf";inp.hidden=true;
-  const upload=btn("Subir PDF","crmAccent");upload.dataset.cgaIcon="upload";
-  upload.addEventListener("click",()=>inp.click());
-  inp.addEventListener("change",async()=>{
-   const file=inp.files?.[0];if(!file)return;
-   if(file.size>30*1024*1024||file.size<1024||!file.name.toLowerCase().endsWith(".pdf")){notice("Seleccioná un PDF de hasta 30 MB.",true);inp.value="";return;}
-   const magic=new TextDecoder("latin1").decode(await file.slice(0,8).arrayBuffer());
-   if(!magic.startsWith("%PDF-")){notice("El archivo no parece ser un PDF válido.",true);inp.value="";return;}
-   upload.disabled=true;upload.setAttribute("aria-busy","true");upload.textContent="Subiendo…";
-   const path="companies/"+crypto.randomUUID()+".pdf";
+  const status=small(current?"CV asignado · privado: "+current.original_filename:"Sin CV asignado");
+  status.setAttribute("role","status");
+  let busy=false,version=0;
+  const selected=()=>select.value&&select.value!==current?.library_file_id;
+  function controls(){select.disabled=busy;save.disabled=busy||!selected();reload.disabled=busy;upload.disabled=busy;}
+  select.addEventListener("change",controls);
+  async function refresh(preferred=current?.library_file_id){
+   const g=++version;busy=true;controls();
    try{
-    const stored=await sb.storage.from(bucket).upload(path,file,{contentType:"application/pdf",cacheControl:"0",upsert:false});
-    if(stored.error)throw stored.error;
-    const added=await sb.from("portfolio_cv_documents").insert({
-      ruc:lead.ruc,company_name:lead.company_name,role_name:lead.position_or_project||"CV personalizado",
-      original_filename:file.name,storage_path:path,is_active:true,
-      is_main:!getDocuments().some(x=>x.ruc===lead.ruc&&x.is_main),application_status:"preparado"
-    }).select("id").single();
-    if(added.error||!added.data){await sb.storage.from(bucket).remove([path]);throw Error(added.error?.message||"No se pudo registrar el PDF.");}
-    const linked=await sb.from("portfolio_cv_leads").update({cv_document_id:added.data.id}).eq("id",lead.id).select("id").single();
-    if(linked.error||!linked.data){await loadDocuments();await load();throw Error("CV subido, pero no se pudo asociar. Elegilo en la lista.");}
-    await audit(lead,"cv_subido_asociado",{cv_id:added.data.id,filename:file.name});
-    await loadDocuments();await load();notice("PDF subido y asociado. Ya podés compartirlo.");
-   }catch(error){notice(error.message||"Error al subir el PDF.",true);}
-   finally{upload.disabled=false;upload.removeAttribute("aria-busy");upload.textContent="+ Subir PDF";inp.value="";}
+    const files=(await cvLibrary.list()).filter(f=>!f.library_archived&&f.scan_status==="clean"&&f.scan_sha===f.sha);
+    if(g!==version||!section.isConnected)return;
+    select.replaceChildren(new Option(files.length?"Seleccionar CV de mi biblioteca…":"No hay CV disponibles",""));
+    for(const f of files)select.append(new Option(f.library_title,f.id));
+    if(files.some(f=>f.id===preferred))select.value=preferred;
+   }catch(e){if(g===version&&section.isConnected){select.replaceChildren(new Option("Biblioteca no disponible",""));notice(e.message,true);}}
+   finally{if(g===version){busy=false;controls();}}
+  }
+  reload.addEventListener("click",()=>{if(!busy)void refresh(select.value||current?.library_file_id);});
+  upload.addEventListener("click",()=>{if(!busy)inp.click();});
+  inp.addEventListener("change",async()=>{
+   const file=inp.files?.[0];inp.value="";if(!file||busy)return;
+   busy=true;controls();
+   try{
+    if(!await window.CGADialog.confirm("¿Incorporar este PDF propio a la biblioteca privada? No se asignará ni publicará automáticamente."))return;
+    const title=await window.CGADialog.edit("Nombre del CV",file.name.replace(/\.pdf$/i,"").slice(0,140));
+    if(title===null||!section.isConnected)return;
+    const result=await cvLibrary.upload(file,title,"personalizado");
+    if(!section.isConnected)return;
+    notice(result.archived?"El PDF ya está archivado en la biblioteca.":result.scan_status==="clean"?"CV disponible para seleccionar.":"CV guardado en la biblioteca. Actualizá cuando termine el antivirus.");
+    await refresh(result.id);
+   }catch(e){notice(e.message||"No se pudo incorporar el PDF.",true);}
+   finally{busy=false;controls();}
   });
-  const chooseLibrary=btn("Desde mi biblioteca","crmAccent");chooseLibrary.dataset.cgaIcon="file";
-  const libraryBox=n("div",undefined,"crmField");libraryBox.hidden=true;
-  const librarySelect=n("select");librarySelect.setAttribute("aria-label","Elegir CV de la biblioteca");
-  const publish=btn("Asignar al portal","crmAccent");publish.disabled=true;
-  const cancel=btn("Cancelar");cancel.addEventListener("click",()=>{libraryBox.hidden=true;chooseLibrary.focus();});
-  librarySelect.addEventListener("change",()=>{publish.disabled=!librarySelect.value;});
-  libraryBox.append(small("Elegí un CV disponible. Se publicará en el portal de esta empresa sin copiar el archivo."),librarySelect,publish,cancel);
-  action(chooseLibrary,async()=>{
-   if(!libraryBox.hidden){libraryBox.hidden=true;return;}
-   const files=(await cvLibrary.list()).filter(f=>!f.library_archived&&f.scan_status==="clean"&&f.scan_sha===f.sha);
-   librarySelect.replaceChildren(new Option(files.length?"Elegir CV…":"No hay CV disponibles",""));
-   for(const file of files)librarySelect.append(new Option(file.library_title,file.id));
-   publish.disabled=true;libraryBox.hidden=false;librarySelect.focus();
-  });
-  action(publish,async()=>{
-   const id=librarySelect.value;if(!id)return;
-   if(!await window.CGADialog.confirm("¿Asignar este CV al portal de la empresa? Cualquier persona con el identificador de empresa podrá consultar su portal. Los CV anteriores no se desactivan automáticamente."))return;
-   const {data,error}=await sb.rpc("assign_portfolio_library_cv",{p_lead:lead.id,p_file:id});
-   if(error||!data)throw Error(error?.message||"No se pudo asignar el CV.");
-   await audit(lead,"cv_asociado",{cv_id:data});
-   await loadDocuments();await load();notice("CV de biblioteca asociado. Disponible en el portal de la empresa.");
-  });
-  r.append(select,chooseLibrary,upload,inp);
-  section.append(r,libraryBox);
+  async function setAssignment(file){
+   if(busy)return;busy=true;controls();
+   try{
+    if(!await window.CGADialog.confirm(file?(current?"¿Reemplazar el CV de esta solicitud? El acceso anterior de esta solicitud quedará retirado.":"¿Guardar esta asignación privada? No se publicará ni enviará el CV."):"¿Retirar la asignación de esta solicitud? El PDF seguirá en tu biblioteca."))return;
+    if(!section.isConnected)return;
+    const {error}=await sb.rpc("set_portfolio_request_cv",{p_lead:lead.id,p_file:file,p_expected:lead.cv_document_id||null});
+    if(error)throw Error(error.message||"No se pudo guardar.");
+    await loadDocuments();await load();notice(file?"Asignación privada guardada.":"Asignación retirada. El PDF se conserva.");
+   }catch(e){notice(e.message,true);}
+   finally{busy=false;controls();}
+  }
+  save.addEventListener("click",()=>{if(selected())void setAssignment(select.value);});
+  r.append(select,upload,inp,reload,save);section.append(status,r);
   if(current){
-   const links=row("crmInlineLinks");
-   const portalLink=n("a","Ver portal");portalLink.dataset.cgaIcon="external";portalLink.href=companyURL(lead);portalLink.target="_blank";portalLink.rel="noopener noreferrer";
-   const download=btn("Descargar PDF");download.dataset.cgaIcon="download";
-   action(download,async()=>{
-    if(current.library_file_id){
-     const file=await cvLibrary.download(current.library_file_id),url=URL.createObjectURL(file.blob);
-     try{const a=n("a");a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}return;
-    }
-    const {data,error}=await sb.storage.from(bucket).createSignedUrl(current.storage_path,90,{download:current.original_filename});
-    if(error||!data?.signedUrl)throw Error(error?.message||"No se pudo generar la descarga.");
-    window.open(data.signedUrl,"_blank","noopener,noreferrer");
-   });
-   links.append(n("span","✓ "+current.role_name,"crmLinked"),portalLink,download);section.append(links);
-  }else section.append(small("Sin CV asociado."));
-  parent.append(section);
+   const links=row("crmInlineLinks"),download=btn("Descargar PDF"),remove=btn("Retirar asignación");
+   download.dataset.cgaIcon="download";remove.dataset.cgaIcon="close";
+   action(download,async()=>{const f=await cvLibrary.download(current.library_file_id),url=URL.createObjectURL(f.blob);try{const a=n("a");a.href=url;a.download=f.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}});
+   remove.addEventListener("click",()=>void setAssignment(null));
+   links.append(download,remove);section.append(links,small("Compartir requiere una acción independiente."));
+  }
+  parent.append(section);queueMicrotask(()=>{if(section.isConnected)void refresh();});
  }
 
  function meetingSection(lead,parent){
@@ -449,7 +428,7 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,buck
    section.append(authorize);parent.append(section);return;
   }
   const current=doc(lead);
-  if(!current)section.append(small("Asociá un CV antes de responder si querés incluirlo en el enlace."));
+  if(current)section.append(small("El CV asignado es privado. Compartilo explícitamente antes de incluir un enlace."));
   const data=draft(lead);
   const subject=n("input");subject.type="text";subject.maxLength=180;subject.value=data.subject;
   const body=n("textarea");body.rows=7;body.maxLength=5000;body.value=data.body;
