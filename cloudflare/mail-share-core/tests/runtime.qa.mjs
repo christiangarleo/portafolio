@@ -88,6 +88,7 @@ try{
    await page.getByRole("button",{name:"Generar nuevo enlace",exact:true}).click();await page.locator("#rotate-dialog").waitFor({state:"visible"});
    await page.locator("#rotate-slug").fill("qa-rotated");const rotatedResponse=page.waitForResponse(r=>r.url()===origin+"/admin/share/api/rotate"&&r.request().method()==="POST");await page.locator("#rotate-submit").click();assert.equal((await rotatedResponse).status(),200);
    await page.waitForFunction(()=>document.getElementById("link").value.includes("/descargar/qa-rotated#t="));const rotatedLink=await page.locator("#link").inputValue();
+   await page.waitForFunction(()=>!document.getElementById("create").disabled&&document.getElementById("list").textContent.includes("qa-rotated"));
    assert.equal((await post("/api/redeem",{slug,token:new URL(link).hash.slice(3)})).status(),404);
    page.once("dialog",d=>d.accept());const revoked=page.waitForResponse(r=>r.url()===origin+"/admin/share/api/revoke"&&r.request().method()==="POST");await page.getByRole("button",{name:"Revocar y eliminar copia",exact:true}).click();assert.equal((await revoked).status(),200);
    assert.equal((await post("/api/redeem",{slug:"qa-rotated",token:new URL(rotatedLink).hash.slice(3)})).status(),404);
