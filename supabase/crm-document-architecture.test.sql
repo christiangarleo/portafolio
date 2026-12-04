@@ -7,6 +7,7 @@ alter table public.portfolio_cv_lead_activities enable row level security;
 grant insert,select on public.portfolio_cv_lead_activities to authenticated;
 create policy fixture_activity on public.portfolio_cv_lead_activities to authenticated using(actor_user_id=auth.uid()) with check(actor_user_id=auth.uid());
 -- Simulate an older permissive upload policy; the cut must override it.
+insert into storage.buckets(id,name,public) values('cv-personalizados','cv-personalizados',false);
 create policy fixture_legacy_upload on storage.objects for insert to authenticated with check(bucket_id='cv-personalizados');
 \ir crm-document-architecture.review.sql
 set role authenticated;
