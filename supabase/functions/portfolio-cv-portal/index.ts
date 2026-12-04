@@ -193,7 +193,7 @@ Deno.serve(async (req: Request) => {
   // No exponer el estado interno de las postulaciones en este portal.
   const cvSelect = "id,company_name,role_name,storage_path,original_filename,expires_at,is_main,library_file_id";
   const librarySelect = "id,user_id,name,mime,sha,scan_status,scan_sha,library_kind";
-  async function signedLink(row: { storage_path: string | null; original_filename: string; library_file_id: string | null }) {
+  async function signedLink(row: { storage_path: string | null; original_filename: string; library_file_id: string | null }, seconds=90) {
     let file = null;
     if (row.library_file_id) {
       const { data, error: lookupError } = await supabase.from("portfolio_crm_files")
@@ -203,7 +203,7 @@ Deno.serve(async (req: Request) => {
     }
     const source = assignedSource(row,file);
     const { data, error } = await supabase.storage.from(source.bucket)
-      .createSignedUrl(source.path, 90, { download: source.filename });
+      .createSignedUrl(source.path, seconds, { download: source.filename });
     if (error || !data?.signedUrl) throw Error(error?.message || "Signed URL missing");
     return data.signedUrl;
   }
@@ -242,6 +242,19 @@ Deno.serve(async (req: Request) => {
     const {data,error}=await supabase.from("portfolio_cv_leads").select("kind,position_or_project,created_at,status,decision_status,observations,intake_data").eq("ruc",ruc).eq("email",anchor.data.email).order("created_at",{ascending:false}).limit(100);
     if(error)return reply(req,{error:"Consulta temporalmente no disponible"},503);
     return reply(req,{status:"verified",requests:(data||[]).map(row=>({kind:row.kind,position:row.position_or_project,created_at:row.created_at,state:publicHistoryState(row),observations:row.observations,intake:{dedication:row.intake_data?.dedication,work_mode:row.intake_data?.work_mode,project_need:row.intake_data?.project_need,project_timing:row.intake_data?.project_timing}}))});
+  }
+  // Scoped bearer grants: never accept an assignment ID or RUC as authorization.
+  if(input.action==="resolve_private_cv"||input.action==="download_private_cv"){
+    const ruc=companyId(input.ruc),token=input.token;
+    const unavailable=()=>reply(req,{error:"Este acceso no está disponible"},404);
+    if(!validCompanyId(ruc)||typeof token!=="string"||!/^[0-9a-f]{64}$/.test(token))return unavailable();
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,"0")).join("");
+    const {data,error}=await supabase.rpc("resolve_portfolio_request_publication",{p_hash:hash,p_ruc:ruc});
+    if(error||!Array.isArray(data)||data.length!==1)return unavailable();
+    const row=data[0];
+    if(input.action==="resolve_private_cv")return reply(req,{status:"company",company:row.company_name,items:[{id:row.id,position:row.role_name,expires_at:row.portal_expires_at,available:true}]});
+    if(input.id!==row.id)return unavailable();
+    try{return reply(req,{status:"ready",url:await signedLink(row,30)});}catch{return unavailable();}
   }
   if (input.action === "resolve") {
     const identifier = companyId(input.ruc);
