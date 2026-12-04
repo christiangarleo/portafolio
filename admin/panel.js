@@ -2,8 +2,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { attachMailFormat } from "./mail-format-ui.js?v=12-share-integration-qa";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
-import { createMailLibrary } from "./mail-library.js?v=3";
-import { createCVLibrary } from "./cv-library.js?v=1";
+import { createDocumentService } from "./document-service.js?v=1";
 import { mountCVLibrary } from "./cv-library-ui.js?v=1";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
@@ -55,8 +54,9 @@ if (hashParams.get("error_code")) {
 }
 let currentUser=null, isAdmin=false, documents=[];let draftOpening=false,activeDraftFlush=null,draftDirty=false;
 window.addEventListener("beforeunload",e=>{if(draftDirty){e.preventDefault();e.returnValue="";}});
-const mailLibrary=createMailLibrary({sb,actor:()=>isAdmin?currentUser?.id:null});
-const cvLibrary=createCVLibrary({sb,actor:()=>isAdmin?currentUser?.id:null});
+const documentService=createDocumentService({sb,actor:()=>isAdmin?currentUser?.id:null});
+const mailLibrary=documentService;
+const cvLibrary={list:documentService.listCV,upload:documentService.uploadCV,edit:documentService.editCV,download:id=>documentService.download(id,{cvOnly:true}),clear:documentService.clear};
 let cvLibraryCount=null;
 const libraryUI=mountCVLibrary({library:cvLibrary,el,notice,onCount:value=>{cvLibraryCount=value;el("statCV").textContent=value===null?"—":String(value);}});
 const signatureStore=createSignatureStore({richVersion:2,auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
@@ -69,7 +69,7 @@ function show(screen){
   el("pendingPanel").hidden=screen!=="pending";
   el("app").hidden=screen!=="app";
   el("adminLogoutHeader").hidden=screen!=="app";
-  if(screen!=="app"){libraryUI.clear();mailLibrary.clear();signatureStore.reset();signatureManager.reset();el("crmMailbox").replaceChildren();++mailboxGeneration;}
+  if(screen!=="app"){libraryUI.clear();signatureStore.reset();signatureManager.reset();el("crmMailbox").replaceChildren();++mailboxGeneration;}
 }
 async function verifyAdmin(){
   const {data:{user},error}=await sb.auth.getUser();
