@@ -1,12 +1,18 @@
 import {POLICY,ShareCore,syncCleanupAlarm} from "./core.mjs";
-import {verifyOperator,validKey,credentialOk,passwordOk,passwordMode,credentialTag,newSession,digest,equal,cookie,ttl,readCookie} from "./auth.mjs";
+import {verifyOperator,validKey,credentialOk,keyOk,passwordOk,passwordMode,credentialTag,newSession,digest,equal,cookie,ttl,readCookie} from "./auth.mjs";
 const H={"Cache-Control":"no-store, private","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow, noarchive","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","Cross-Origin-Resource-Policy":"same-origin"};
 const reply=(status,body)=>Response.json(body,{status,headers:H});
 const bad=()=>reply(400,{status:"invalid"});
 const unavailable=()=>reply(404,{status:"unavailable"});
 const blocked=()=>reply(503,{status:"disabled"});
 const fixtureHashes=new Map([[1024,"2bed9156aba1b147f6b0bb56d1bb3acea649ee3f2c234c9e50607bfea9c9f699"],[1048576,"3d76ea533c587bae5827279ee6c5dfe1278e0a81e260609333f11637b791df50"],[5242880,"04b1662e8d8158118e684bee917e9004e6e543524cfa52d96ec589156f793816"]]);
-const modeOk=env=>(env.SHARE_MODE==="synthetic"||env.SHARE_MODE==="own")&&credentialOk(env);
+const modeOk=env=>env.SHARE_MODE==="synthetic"||env.SHARE_MODE==="own";
+// Log only fixed diagnostic categories, never values, lengths or submitted credentials.
+function authConfigError(env){
+ if(!keyOk(env.ADMIN_KEY))console.warn("CGA_AUTH_CONFIG: ADMIN_KEY missing or invalid");
+ if(passwordMode(env)&&!passwordOk(env.ADMIN_PASSWORD))console.warn("CGA_AUTH_CONFIG: ADMIN_PASSWORD invalid format");
+ return reply(503,{status:"auth_unavailable"});
+}
 const routes=new Set(["/admin/share/api/login","/admin/share/api/logout","/admin/share/api/create","/admin/share/api/list","/admin/share/api/rotate","/admin/share/api/revoke","/api/redeem"]);
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 const random=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -73,6 +79,7 @@ export class ShareVault {
   if(this.env.SHARE_ENABLED!=="true"||!modeOk(this.env)||u.origin!==expectedOrigin||u.search)return blocked();
   // Internal routes are never forwarded from the public entrypoint.
   if(u.pathname==="/__session/start"&&req.method==="POST"){
+   if(!credentialOk(this.env))return authConfigError(this.env);
    let input;try{input=await readJson(req);}catch{return bad();}
    if(!exact(input,["valid","tag"])||typeof input.valid!=="boolean")return bad();
    const now=Date.now(),tag=await credentialTag(this.env),short=passwordMode(this.env),token=input.valid?newSession():null;
@@ -95,6 +102,7 @@ export class ShareVault {
   if(u.pathname==="/__session/check"&&req.method==="GET")return new Response(null,{status:await verifyOperator(req,this.env,this.storage)?204:403,headers:H});
   const r=route(req,this.env);if(r.error)return r.error;const {path,expected}=r,now=Date.now();
   if(path==="/admin/share/api/login")return unavailable();
+  if(path!=="/api/redeem"&&!credentialOk(this.env))return authConfigError(this.env);
   if(path!=="/api/redeem"&&!await verifyOperator(req,this.env,this.storage,now))return reply(403,{status:"forbidden"});
   if(path==="/api/redeem"&&!this.allowPublic(now))return reply(429,{status:"unavailable"});
   let input;
@@ -142,10 +150,11 @@ async function page(req,env,guard){
  if(env.SHARE_ENABLED!=="true"||!modeOk(env)||!expected)return blocked();
  if(u.origin!==expected)return unavailable();
  let path=u.pathname,type=staticPaths.get(path);
+ if(path==="/"&&!u.search)return new Response(null,{status:302,headers:{...H,Location:"/admin/share/"}});
  if(path==="/admin/share/"){
   if(u.search)return unavailable();
   let authorized=false;
-  if(readCookie(req)){
+  if(credentialOk(env)&&readCookie(req)){
    if(!guard(req,"admin"))return limited();
    const check=await vault(env).fetch(new Request(expected+"/__session/check",{headers:{Cookie:req.headers.get("Cookie")||""}}));authorized=check.status===204;
   }
@@ -168,6 +177,7 @@ export function createWorker(guard=createEdgeGuard()){return {async fetch(req,en
  // Legacy key guesses stay at edge; short-password attempts share a durable global lock.
  if(r.path==="/admin/share/api/login"){
   if(!guard(req,"login"))return limited();
+  if(!credentialOk(env))return authConfigError(env);
   let input;try{input=await readJson(req);}catch{return bad();}
   if(!exact(input,["key"])||(passwordMode(env)&&!passwordOk(input.key)))return reply(403,{status:"forbidden"});
   const valid=await validKey(input.key,env);
@@ -183,6 +193,7 @@ export function createWorker(guard=createEdgeGuard()){return {async fetch(req,en
  }
  if(!readCookie(req))return reply(403,{status:"forbidden"});
  if(!guard(req,"admin"))return limited();
+ if(!credentialOk(env))return authConfigError(env);
  if(r.path==="/admin/share/api/create"){
   const len=req.headers.get("Content-Length");
   if(len!==null&&(!/^\d+$/.test(len)||Number(len)>POLICY.maxBytes))return bad();
