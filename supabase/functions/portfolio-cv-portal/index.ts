@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
+import { readyLibrary, assignedSource } from "./library-access.mjs";
 
 const PROJECT_URL = Deno.env.get("SUPABASE_URL")!;
 const SECRET_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -192,21 +193,17 @@ Deno.serve(async (req: Request) => {
   // No exponer el estado interno de las postulaciones en este portal.
   const cvSelect = "id,company_name,role_name,storage_path,original_filename,expires_at,is_main,library_file_id";
   const librarySelect = "id,user_id,name,mime,sha,scan_status,scan_sha,library_kind";
-  function readyLibrary(file: any) {
-    return Boolean(file && file.library_kind && file.mime === "application/pdf" &&
-      file.scan_status === "clean" && file.scan_sha === file.sha);
-  }
   async function signedLink(row: { storage_path: string | null; original_filename: string; library_file_id: string | null }) {
-    let bucket = "cv-personalizados", path = row.storage_path, filename = row.original_filename;
+    let file = null;
     if (row.library_file_id) {
-      const { data: file, error: lookupError } = await supabase.from("portfolio_crm_files")
+      const { data, error: lookupError } = await supabase.from("portfolio_crm_files")
         .select(librarySelect).eq("id",row.library_file_id).maybeSingle();
-      if (lookupError || !readyLibrary(file)) throw Error("CV unavailable");
-      bucket = "cga-mail-files"; path = file.user_id + "/" + file.id; filename = file.name;
+      if (lookupError) throw Error("CV unavailable");
+      file = data;
     }
-    if (!path) throw Error("CV unavailable");
-    const { data, error } = await supabase.storage.from(bucket)
-      .createSignedUrl(path, 90, { download: filename });
+    const source = assignedSource(row,file);
+    const { data, error } = await supabase.storage.from(source.bucket)
+      .createSignedUrl(source.path, 90, { download: source.filename });
     if (error || !data?.signedUrl) throw Error(error?.message || "Signed URL missing");
     return data.signedUrl;
   }
