@@ -7,7 +7,7 @@ import { createCVLibrary } from "./cv-library.js?v=1";
 import { mountCVLibrary } from "./cv-library-ui.js?v=1";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
-import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=23-crm-limit90s";
+import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=24-library-assign";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const el=id=>document.getElementById(id);
 const status=el("status");
@@ -459,7 +459,11 @@ el("documents").addEventListener("click",async e=>{
   const action=btn.dataset.action;btn.disabled=true;
   try{
     if(action==="download"){
-      const {data,error}=await sb.storage.from(bucket).createSignedUrl(x.storage_path,60,{download:x.original_filename});
+      if(x.library_file_id){
+         const file=await cvLibrary.download(x.library_file_id),url=URL.createObjectURL(file.blob);
+         try{const a=node("a");a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}return;
+       }
+       const {data,error}=await sb.storage.from(bucket).createSignedUrl(x.storage_path,60,{download:x.original_filename});
       if(error)throw error;window.open(data.signedUrl,"_blank","noopener");
     }else if(action==="edit"){
       const newName=await window.CGADialog.edit("Nombre de la vacante o puesto",x.role_name);
@@ -479,14 +483,14 @@ el("documents").addEventListener("click",async e=>{
       const a=await sb.from("portfolio_cv_documents").update({is_active:!x.is_active}).eq("id",x.id);
       if(a.error)throw a.error;notice(x.is_active?"CV desactivado.":"CV activado.");await loadDocuments();
     }else if(action==="delete"){
-      if(!await window.CGADialog.confirm("¿Eliminar definitivamente este CV y su archivo?",{danger:true}))return;
-      const a=await sb.storage.from(bucket).remove([x.storage_path]);if(a.error)throw a.error;
+      if(!await window.CGADialog.confirm(x.library_file_id?"¿Eliminar la asignación de esta empresa? El PDF seguirá en tu biblioteca.":"¿Eliminar definitivamente este CV y su archivo?",{danger:true}))return;
+      if(!x.library_file_id){const a=await sb.storage.from(bucket).remove([x.storage_path]);if(a.error)throw a.error;}
       const b=await sb.from("portfolio_cv_documents").delete().eq("id",x.id);if(b.error)throw b.error;
       notice("CV eliminado.");await loadDocuments();
     }
   }catch(err){notice(err.message,true);}finally{btn.disabled=false;}
 });
-const leadCRM=createLeadCRM({sb,el,node,notice,getDocuments:()=>documents,loadDocuments,bucket});
+const leadCRM=createLeadCRM({sb,el,node,notice,getDocuments:()=>documents,loadDocuments,bucket,cvLibrary});
 async function loadLeads(){await leadCRM.load();refreshOverview();}
 el("reloadLeads").addEventListener("click",loadLeads);
 verifyAdmin().catch(e=>notice(e.message,true));
