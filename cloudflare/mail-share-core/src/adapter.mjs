@@ -1,5 +1,5 @@
-import {POLICY,ShareCore} from "./core.mjs";
-import {verifyOperator,validKey,keyOk,newSession,digest,cookie,ttl} from "./auth.mjs";
+import {POLICY,ShareCore,syncCleanupAlarm} from "./core.mjs";
+import {verifyOperator,validKey,keyOk,newSession,digest,cookie,ttl,readCookie} from "./auth.mjs";
 const H={"Cache-Control":"no-store, private","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow, noarchive","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","Cross-Origin-Resource-Policy":"same-origin"};
 const reply=(status,body)=>Response.json(body,{status,headers:H});
 const bad=()=>reply(400,{status:"invalid"});
@@ -40,18 +40,41 @@ function link(expected,slug,token){return expected+"/descargar/"+slug+"#t="+toke
 const mapStatus={ready:200,ok:200,revoked:200,invalid:400,limit:429,conflict:409,unavailable:404};
 function result(r){return reply(mapStatus[r.status]||503,r);}
 const interval=3600000;
+// Best-effort, bounded isolate-local throttling. Not a global quota or DDoS guarantee.
+// Use Cloudflare's connecting IP when present; missing/invalid values share a bucket.
+const edgeLimits={login:[8,60],redeem:[30,120],admin:[60,120]};
+export function createEdgeGuard(clock=Date.now){
+ let minute=-1,buckets=new Map(),totals=new Map();
+ return (req,kind)=>{
+  const m=Math.floor(clock()/60000);
+  if(m!==minute){minute=m;buckets.clear();totals.clear();}
+  const [perIp,global]=edgeLimits[kind];
+  const raw=req.headers.get("CF-Connecting-IP")||"";
+  const ip=/^[0-9a-f:.]{2,64}$/i.test(raw)?raw.toLowerCase():"unknown";
+  const k=kind+":"+ip,n=buckets.get(k)||0,g=totals.get(kind)||0;
+  if(n>=perIp||g>=global||(!buckets.has(k)&&buckets.size>=1024))return false;
+  buckets.set(k,n+1);totals.set(kind,g+1);return true;
+ };
+}
+const limited=()=>new Response(JSON.stringify({status:"limit"}),{status:429,headers:{...H,"Content-Type":"application/json","Retry-After":"60"}});
+
 export class ShareVault {
- constructor(state,env){this.storage=state.storage;this.env=env;this.core=new ShareCore(state.storage);this.minute=-1;this.attempts=0;}
+ constructor(state,env){this.storage=state.storage;this.env=env;this.core=new ShareCore(state.storage,{alarms:true});this.minute=-1;this.attempts=0;}
  allowPublic(now){const m=Math.floor(now/60000);if(m!==this.minute){this.minute=m;this.attempts=0;}return ++this.attempts<=30;}
- // Periodic alarm: always schedule before cleanup, so failures cannot lose the next cleanup.
- // This candidate intentionally keeps 24 alarm invocations/day after first upload; review before production.
- async alarm(){await this.storage.setAlarm(Date.now()+interval);await this.core.cleanup(Date.now());}
+ // A fallback is retained on cleanup failure; successful cleanup replaces it
+ // with the earliest remaining expiry or cancels it. Works even with gate off.
+ async alarm(){
+  const now=Date.now(),retry=now+interval;
+  await this.storage.transaction(async tx=>{const a=await tx.getAlarm();if(a===null||a<=now||a>retry)await tx.setAlarm(retry);});
+  await this.core.cleanup(now);
+ }
  async fetch(req){
   const u=new URL(req.url),expectedOrigin=origin(this.env);
   if(this.env.SHARE_ENABLED!=="true"||!modeOk(this.env)||u.origin!==expectedOrigin||u.search)return blocked();
   // Internal routes are never forwarded from the public entrypoint.
   if(u.pathname==="/__session/start"&&req.method==="POST"){
-   const token=newSession(),now=Date.now();await this.storage.put("admin_session",{hash:await digest(token),keyHash:await digest(this.env.ADMIN_KEY),expires:now+ttl});
+   const token=newSession(),now=Date.now(),session={hash:await digest(token),keyHash:await digest(this.env.ADMIN_KEY),expires:now+ttl};
+   await this.storage.transaction(async tx=>{await tx.put("admin_session",session);await syncCleanupAlarm(tx,await tx.get("state"),now);});
    return Response.json({status:"ok"},{headers:{...H,"Set-Cookie":cookie(token)}});
   }
   if(u.pathname==="/__session/check"&&req.method==="GET")return new Response(null,{status:await verifyOperator(req,this.env,this.storage)?204:403,headers:H});
@@ -70,16 +93,19 @@ export class ShareVault {
   }catch{return bad();}
   try{
    if(path==="/admin/share/api/create"){
-    // Schedule before storing any data. Do not overwrite an earlier scheduled cleanup.
+    // Verify synthetic bytes before storing; successful core writes schedule expiry atomically.
     if(this.env.SHARE_MODE==="synthetic"){
      const expectedHash=fixtureHashes.get(input.bytes.length);
      if(!expectedHash||hex(new Uint8Array(await crypto.subtle.digest("SHA-256",input.bytes)))!==expectedHash)return bad();
     }
-    const alarm=await this.storage.getAlarm();if(alarm===null||alarm>now+interval)await this.storage.setAlarm(now+interval);
     const token=random(32),id=random(16),created=await this.core.create({...input,id,hash:await hash(token),now});
     return created.status==="ready"?reply(201,{...created,link:link(expected,input.slug,token)}):result(created);
    }
-   if(path==="/admin/share/api/logout"){if(!exact(input,[]))return bad();await this.storage.delete("admin_session");return Response.json({status:"ok"},{headers:{...H,"Set-Cookie":cookie("",true)}});}
+   if(path==="/admin/share/api/logout"){
+    if(!exact(input,[]))return bad();
+    const removed=await this.storage.transaction(async tx=>{if(!await verifyOperator(req,this.env,tx,Date.now()))return false;await tx.delete("admin_session");await syncCleanupAlarm(tx,await tx.get("state"),Date.now());return true;});
+    if(!removed)return reply(403,{status:"forbidden"});return Response.json({status:"ok"},{headers:{...H,"Set-Cookie":cookie("",true)}});
+   }
    if(path==="/admin/share/api/list"){if(!exact(input,[]))return bad();return result(await this.core.list(now));}
    if(path==="/admin/share/api/revoke"){if(!exact(input,["id"]))return bad();return result(await this.core.revoke({id:input.id,now}));}
    if(path==="/admin/share/api/rotate"){
@@ -96,15 +122,19 @@ export class ShareVault {
 
 // Static assets are restricted to an explicit allowlist, never repository root.
 const staticPaths=new Map([["/ui/client.mjs","text/javascript; charset=utf-8"],["/ui/admin/share.mjs","text/javascript; charset=utf-8"],["/ui/admin/login.mjs","text/javascript; charset=utf-8"],["/ui/admin/slug-policy.mjs","text/javascript; charset=utf-8"],["/ui/download/header.js","text/javascript; charset=utf-8"],["/ui/download/download.mjs","text/javascript; charset=utf-8"],["/theme/theme.css","text/css; charset=utf-8"],["/theme/theme.js","text/javascript; charset=utf-8"],["/assets/download/portrait-editorial.webp","image/webp"]]);
-async function page(req,env){
+async function page(req,env,guard){
  const u=new URL(req.url),expected=origin(env);
  if(env.SHARE_ENABLED!=="true"||!modeOk(env)||!expected)return blocked();
  if(u.origin!==expected)return unavailable();
  let path=u.pathname,type=staticPaths.get(path);
  if(path==="/admin/share/"){
   if(u.search)return unavailable();
-  const check=await vault(env).fetch(new Request(expected+"/__session/check",{headers:{Cookie:req.headers.get("Cookie")||""}}));
-  path=check.status===204?"/ui/admin/index.html":"/ui/admin/login.html";type="text/html; charset=utf-8";
+  let authorized=false;
+  if(readCookie(req)){
+   if(!guard(req,"admin"))return limited();
+   const check=await vault(env).fetch(new Request(expected+"/__session/check",{headers:{Cookie:req.headers.get("Cookie")||""}}));authorized=check.status===204;
+  }
+  path=authorized?"/ui/admin/index.html":"/ui/admin/login.html";type="text/html; charset=utf-8";
  }else if(/^\/descargar\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)&&path.slice(11).length<=64&&!u.search){
   path="/ui/download/index.html";type="text/html; charset=utf-8";
  }
@@ -117,14 +147,25 @@ async function page(req,env){
 }
 
 const vault=env=>env.SHARE_VAULT.get(env.SHARE_VAULT.idFromName("private-vault-v1"));
-export default {async fetch(req,env){
- if(req.method==="GET")return page(req,env);
+export function createWorker(guard=createEdgeGuard()){return {async fetch(req,env){
+ if(req.method==="GET")return page(req,env,guard);
  const r=route(req,env);if(r.error)return r.error;
  // Reject invalid login keys at edge before using the vault. No durable writes for guesses.
  if(r.path==="/admin/share/api/login"){
+  if(!guard(req,"login"))return limited();
   let input;try{input=await readJson(req);}catch{return bad();}
   if(!exact(input,["key"])||!await validKey(input.key,env))return reply(403,{status:"forbidden"});
   return vault(env).fetch(new Request(r.expected+"/__session/start",{method:"POST"}));
  }
+ if(r.path==="/api/redeem"){
+  if(!guard(req,"redeem"))return limited();
+  let input;try{input=await readJson(req);}catch{return bad();}
+  if(!exact(input,["token","slug"])||!tokenOk(input.token)||!slugOk(input.slug))return unavailable();
+  // Rebuild only the validated, bounded payload; do not forward recipient cookies.
+  return vault(env).fetch(new Request(r.expected+r.path,{method:"POST",headers:{Origin:r.expected,"Content-Type":"application/json"},body:JSON.stringify(input)}));
+ }
+ if(!readCookie(req))return reply(403,{status:"forbidden"});
+ if(!guard(req,"admin"))return limited();
  return vault(env).fetch(req);
-}};
+}};}
+export default createWorker();
