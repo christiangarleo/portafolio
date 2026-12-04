@@ -14,7 +14,7 @@ function fixture(){
  };return q;},storage:{from(){return {async upload(path,blob){if(objects.has(path))return {error:{statusCode:"409"}};objects.set(path,blob);writes++;return {};},async download(path){return {data:objects.get(path)};}};}}};
  const service=createDocumentService({sb,actor:()=>actor});
  const lib={list:service.listCV,upload:service.uploadCV,edit:service.editCV,download:id=>service.download(id,{cvOnly:true}),clear:service.clear};
- return {lib,rows,objects,writes:()=>writes,logout:()=>{actor=null;lib.clear();}};
+ return {lib,service,rows,objects,writes:()=>writes,logout:()=>{actor=null;lib.clear();}};
 }
 const file=()=>new File(["%PDF-1.4\n%%EOF\n"],"CV.pdf",{type:"application/pdf"});
 test("same PDF uses one immutable object even when title or kind changes",async()=>{
@@ -33,3 +33,5 @@ test("reject non-PDF and oversize before storage",async()=>{
  await assert.rejects(h.lib.upload(new File([new Uint8Array(5242881)],"x.pdf"),"x","general"),/5 MiB/);
  assert.equal(h.rows.length,0);assert.equal(h.writes(),0);
 });
+
+test("traditional attachment reuses an existing catalog CV without another object",async()=>{const h=fixture(),a=await h.lib.upload(file(),"Marketing","general");Object.assign(h.rows[0],{scan_status:"clean",scan_sha:h.rows[0].sha});const b=await h.service.upload(file());assert.equal(a.id,b.id);assert.equal(h.writes(),1);await h.lib.edit(a.id,{archived:true});await assert.rejects(h.service.upload(file()),/archivado/);assert.equal(h.writes(),1);});
