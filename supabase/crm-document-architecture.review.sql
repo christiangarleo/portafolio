@@ -66,7 +66,7 @@ begin
  select * into l from public.portfolio_cv_leads where id=p_lead for update;
  if not found then raise exception 'Request unavailable' using errcode='42501'; end if;
  old_id:=l.cv_document_id;
- if old_id is not null and not exists(select 1 from public.portfolio_cv_documents d join public.portfolio_crm_files f on f.id=d.library_file_id where d.id=old_id and d.lead_id=l.id and d.retired_at is null and f.user_id=actor) then raise exception 'Current assignment unavailable' using errcode='42501'; end if;
+ if old_id is not null and not exists(select 1 from public.portfolio_cv_documents d join public.portfolio_crm_files source_file on source_file.id=d.library_file_id where d.id=old_id and d.lead_id=l.id and d.retired_at is null and source_file.user_id=actor) then raise exception 'Current assignment unavailable' using errcode='42501'; end if;
  if old_id is distinct from p_expected then raise exception 'Assignment changed; refresh' using errcode='40001'; end if;
  if p_file is not null then
   select * into f from public.portfolio_crm_files where id=p_file and user_id=actor and library_kind is not null and not library_archived and mime='application/pdf' and scan_status='clean' and scan_sha=sha;
