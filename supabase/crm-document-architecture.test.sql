@@ -21,6 +21,9 @@ do $$declare a uuid;b uuid;c uuid;f uuid:='00000000-0000-4000-8000-000000000021'
  b:=public.set_portfolio_request_cv(l2,f,null);
  if a=b then raise exception 'scope conflated';end if;
  if exists(select 1 from public.portfolio_cv_documents where is_active or is_main or storage_path is not null) then raise exception 'automatic publication';end if;
+ if public.set_portfolio_request_publication(l1,a,repeat('a',64))<=now() then raise exception 'publication expiry';end if;
+ if not exists(select 1 from public.portfolio_cv_documents where id=a and portal_token_hash=repeat('a',64)) then raise exception 'grant not saved';end if;
+ begin perform public.resolve_portfolio_request_publication(repeat('a',64),'QA-A');raise exception 'client grant lookup';exception when insufficient_privilege then null;end;
  if public.set_portfolio_request_cv(l1,f,a)<>a then raise exception 'not idempotent';end if;
  begin perform public.set_portfolio_request_cv(l1,g,null);raise exception 'stale update accepted';exception when serialization_failure then null;end;
  begin update public.portfolio_cv_leads set cv_document_id=b where id=l1;raise exception 'cross-request pointer accepted';exception when insufficient_privilege then null;end;
@@ -28,12 +31,13 @@ do $$declare a uuid;b uuid;c uuid;f uuid:='00000000-0000-4000-8000-000000000021'
  begin delete from public.portfolio_cv_documents where id=a;raise exception 'direct deletion accepted';exception when insufficient_privilege then null;end;
  begin insert into public.portfolio_cv_lead_activities(lead_id,event_type,details) values(l1,'cv_retirado','{}');raise exception 'spoofed audit accepted';exception when insufficient_privilege then null;end;
  c:=public.set_portfolio_request_cv(l1,g,a);
+ if exists(select 1 from public.portfolio_cv_documents where id=a and portal_token_hash is not null) then raise exception 'replacement retained grant';end if;
  if c=a or not exists(select 1 from public.portfolio_cv_documents where id=a and retired_at is not null) then raise exception 'replacement did not retire previous scope';end if;
  if not exists(select 1 from public.portfolio_cv_documents where id=b and retired_at is null) then raise exception 'other request changed';end if;
  if public.set_portfolio_request_cv(l1,null,c) is not null then raise exception 'withdrawal result';end if;
  if exists(select 1 from public.portfolio_cv_leads where id=l1 and cv_document_id is not null) then raise exception 'withdrawal pointer';end if;
  if not exists(select 1 from public.portfolio_crm_files where id=f) then raise exception 'source deleted';end if;
- if (select count(*) from public.portfolio_cv_lead_activities)<>4 then raise exception 'audit not atomic';end if;
+ if (select count(*) from public.portfolio_cv_lead_activities)<>5 then raise exception 'audit not atomic';end if;
  begin update public.portfolio_cv_documents set is_active=true where id=b;raise exception 'RUC publication accepted';exception when insufficient_privilege then null;end;
  begin perform public.assign_portfolio_library_cv(l1,f);raise exception 'legacy RPC still callable';exception when insufficient_privilege then null;end;
 end$$;
@@ -45,6 +49,24 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 do $$begin
  begin perform public.set_portfolio_request_cv('00000000-0000-4000-8000-000000000031',null,null);raise exception 'mismatched admin accepted';exception when insufficient_privilege then null;end;
 end$$;
+reset role;
+grant select on public.portfolio_cv_documents,public.portfolio_cv_leads to service_role;
+set role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","email":"a@example.invalid"}',false);
+select public.set_portfolio_request_publication('00000000-0000-4000-8000-000000000032',(select cv_document_id from public.portfolio_cv_leads where id='00000000-0000-4000-8000-000000000032'),repeat('b',64));
+reset role;
+set role service_role;
+do $$begin
+ if (select count(*) from public.resolve_portfolio_request_publication(repeat('b',64),'QA-B'))<>1 then raise exception 'valid scoped grant missing';end if;
+ if exists(select 1 from public.resolve_portfolio_request_publication(repeat('b',64),'QA-A')) then raise exception 'cross company token accepted';end if;
+ if exists(select 1 from public.resolve_portfolio_request_publication(repeat('a',64),'QA-A')) then raise exception 'retired token accepted';end if;
+end$$;
+reset role;
+set role authenticated;
+select public.set_portfolio_request_publication('00000000-0000-4000-8000-000000000032',(select cv_document_id from public.portfolio_cv_leads where id='00000000-0000-4000-8000-000000000032'),null);
+reset role;
+set role service_role;
+do $$begin if exists(select 1 from public.resolve_portfolio_request_publication(repeat('b',64),'QA-B')) then raise exception 'revoked token accepted';end if;end$$;
 reset role;
 set role anon;
 do $$begin
