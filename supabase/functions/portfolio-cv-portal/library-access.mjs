@@ -9,6 +9,5 @@ export function assignedSource(row,file){
   if(row.storage_path!==null||!readyLibrary(file)||file.id!==row.library_file_id)throw Error("CV unavailable");
   return {bucket:"cga-mail-files",path:file.user_id+"/"+file.id,filename:file.name};
  }
- if(!row.storage_path)throw Error("CV unavailable");
- return {bucket:"cv-personalizados",path:row.storage_path,filename:row.original_filename};
+ throw Error("CV unavailable");
 }
