@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
-import { readyLibrary, assignedSource } from "./library-access.mjs";
+import { assignedSource } from "./library-access.mjs";
 import { createShareBridge } from "./document-share-bridge.mjs";
 
 const PROJECT_URL = Deno.env.get("SUPABASE_URL")!;
@@ -198,7 +198,6 @@ Deno.serve(async (req: Request) => {
   // El identificador de empresa es público y NO autentica al reclutador.
   // El campo ruc conserva su nombre por compatibilidad con versiones anteriores.
   // No exponer el estado interno de las postulaciones en este portal.
-  const cvSelect = "id,company_name,role_name,storage_path,original_filename,expires_at,is_main,library_file_id";
   const librarySelect = "id,user_id,name,mime,sha,scan_status,scan_sha,library_kind";
   async function signedLink(row: { storage_path: string | null; original_filename: string; library_file_id: string | null }, seconds=90) {
     let file = null;
@@ -263,52 +262,12 @@ Deno.serve(async (req: Request) => {
     if(input.id!==row.id)return unavailable();
     try{return reply(req,{status:"ready",url:await signedLink(row,30)});}catch{return unavailable();}
   }
-  if (input.action === "resolve") {
-    const identifier = companyId(input.ruc);
-    if (!validCompanyId(identifier)) return reply(req, { error: "Ingresá un identificador de empresa válido (hasta 64 caracteres)." }, 400);
-    const { data, error } = await supabase.from("portfolio_cv_documents")
-      .select(cvSelect)
-      .eq("ruc", identifier).eq("is_active", true)
-      .order("is_main", { ascending: false }).order("created_at", { ascending: false }).limit(100);
-    if (error) { console.error("cv_lookup", error.message); return reply(req, { error: "Error temporal de consulta" }, 503); }
-    const now = Date.now();
-    const rows = data || [];
-    // El portal existe para cada empresa con CV registrados, incluso si hay uno solo.
-    // También muestra vencidos como historial, sin permitir descargarlos.
-    if (!rows.length) return reply(req, { status: "not_found" });
-    const fileIds = [...new Set(rows.map((row: any) => row.library_file_id).filter(Boolean))];
-    const availableFiles = new Set<string>();
-    if (fileIds.length) {
-      const { data: files, error: filesError } = await supabase.from("portfolio_crm_files")
-        .select(librarySelect).in("id",fileIds);
-      if (filesError) return reply(req,{error:"Error temporal de consulta"},503);
-      for (const file of files || []) if (readyLibrary(file)) availableFiles.add(file.id);
-    }
-    const items = rows.map((row: any) => ({
-      id: row.id, position: row.role_name, expires_at: row.expires_at,
-      available: (!row.expires_at || new Date(row.expires_at).getTime() > now)
-        && (!row.library_file_id || availableFiles.has(row.library_file_id))
-    })).sort((a: any,b: any) => Number(b.available) - Number(a.available));
-    return reply(req, { status: "company", company: rows[0].company_name, items });
+  // Legacy callers may still open the public intake form, never enumerate/download CVs by RUC.
+  if(input.action==="resolve"){
+    if(!validCompanyId(companyId(input.ruc)))return reply(req,{error:"Identificador inválido"},400);
+    return reply(req,{status:"not_found"});
   }
-  if (input.action === "download") {
-    const id = text(input.id, 50);
-    const identifier = companyId(input.ruc);
-    if (!validCompanyId(identifier) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
-      return reply(req, { error: "Solicitud invalida" }, 400);
-    const { data: row, error } = await supabase.from("portfolio_cv_documents")
-      .select(cvSelect).eq("id", id).eq("ruc", identifier).eq("is_active", true).maybeSingle();
-    if (error) { console.error("cv_download_lookup",error.message); return reply(req,{ error:"No se pudo consultar el archivo" },503); }
-    if (!row || (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()))
-      return reply(req,{ error:"Este CV ya no está disponible" },404);
-    try {
-      const url = await signedLink(row);
-      return reply(req, { status:"ready", url, company:row.company_name, position:row.role_name });
-    } catch (error) {
-      console.error("cv_download_sign",String(error));
-      return reply(req,{ error:"No se pudo preparar el archivo" },503);
-    }
-  }
+  if(input.action==="download")return reply(req,{error:"Este CV ya no está disponible"},404);
   // Formulario breve por buyer persona. La v2 se conserva para sesiones cacheadas.
   if (input.action === "lead_v3") {
     if (text(input.website, 100)) return reply(req, { status: "received" });
