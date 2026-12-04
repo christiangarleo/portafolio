@@ -26,6 +26,17 @@ test("login denies wrong keys and foreign origins, internal routes inaccessible"
  assert.equal((await h.call(prefix+"list")).status,403);const s=await h.login();assert.equal((await h.call(prefix+"list",{session:s})).status,200);
  assert.ok(!JSON.stringify([...h.storage.data]).includes(s.split("=")[1]));assert.ok(!JSON.stringify([...h.storage.data]).includes(key));
 });
+test("indefinite validity does not schedule a document alarm and finite expiry does",async()=>{
+ const h=harness(),session=await h.login();
+ const permanent=await h.call(prefix+"create",{...upload,session,extra:{...upload.extra,"X-Expiry-Days":"0"}});
+ assert.equal(permanent.status,201);assert.equal((await permanent.json()).item.expires,null);
+ const timed=await h.call(prefix+"create",{...upload,session,extra:{...upload.extra,"X-Expiry-Days":"30"}});
+ assert.equal(timed.status,201);const item=(await timed.json()).item;
+ assert.equal((await h.call(prefix+"logout",{session})).status,200);assert.equal(h.storage.alarmAt,item.expires);
+ const next=await h.login();assert.equal((await h.call(prefix+"revoke",{session:next,body:{id:item.id}})).status,200);
+ assert.equal((await h.call(prefix+"logout",{session:next})).status,200);assert.equal(h.storage.alarmAt,null);
+ assert.equal(h.storage.data.get("state").items.length,1);
+});
 test("session expiry, rotation, logout and new login invalidate older sessions",async()=>{
  const h=harness(),s=await h.login(),s2=await h.login();assert.equal((await h.call(prefix+"list",{session:s})).status,403);
  assert.equal((await h.call(prefix+"list",{session:s2+"; "+s2})).status,403);
