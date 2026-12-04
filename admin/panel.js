@@ -6,7 +6,7 @@ import { createDocumentService } from "./document-service.js?v=1";
 import { mountCVLibrary } from "./cv-library-ui.js?v=1";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
-import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=24-library-assign";
+import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=25-private-assignment";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const el=id=>document.getElementById(id);
 const status=el("status");
@@ -33,7 +33,6 @@ function notice(msg,error=false,options={}){
   status.append(close);status.dataset.error=String(error);status.hidden=false;
   if(success)noticeTimer=setTimeout(()=>{status.hidden=true;},4000);
 }
-const bucket="cv-personalizados";
 const publicPortfolioBucket="portafolio";
 const publicPortfolioFiles={
   en:"Christian_Arleo_Portfolio_EN.pdf",
@@ -69,7 +68,7 @@ function show(screen){
   el("pendingPanel").hidden=screen!=="pending";
   el("app").hidden=screen!=="app";
   el("adminLogoutHeader").hidden=screen!=="app";
-  if(screen!=="app"){libraryUI.clear();signatureStore.reset();signatureManager.reset();el("crmMailbox").replaceChildren();++mailboxGeneration;}
+  if(screen!=="app"){libraryUI.clear();documents=[];documentsLoaded=false;++assignmentGeneration;signatureStore.reset();signatureManager.reset();el("crmMailbox").replaceChildren();++mailboxGeneration;}
 }
 async function verifyAdmin(){
   const {data:{user},error}=await sb.auth.getUser();
@@ -212,38 +211,6 @@ function refreshOverview(){
     target.append(p);
   }
 }
-function applyDocumentFilter(){
-  const query=el("documentsFilter").value.toLocaleLowerCase().trim();
-  const cards=[...el("documents").querySelectorAll("article.item")];
-  let visible=0;
-  for(const card of cards){
-    const fits=!query||card.textContent.toLocaleLowerCase().includes(query);
-    card.hidden=!fits;
-    if(fits)visible++;
-  }
-  const label=el("documentsCount");
-  if(!documentsLoaded)label.textContent="Consultando documentos…";
-  else label.textContent=visible===documents.length
-    ?documents.length+" CV registrados"
-    :"Mostrando "+visible+" de "+documents.length+" CV";
-}
-el("documentsFilter").addEventListener("input",applyDocumentFilter);
-
-/* Formularios por demanda: nunca se abre una carga sin decisión del titular. */
-function setCVFormOpen(open){
-  const panel=el("cvUploadForm");
-  panel.hidden=!open;
-  el("newCVToggle").setAttribute("aria-expanded",String(open));
-  if(open){
-    el("company").focus();
-    panel.scrollIntoView({block:"nearest",behavior:"smooth"});
-  }else{
-    el("uploadForm").reset();
-    el("newCVToggle").focus();
-  }
-}
-el("newCVToggle").addEventListener("click",()=>setCVFormOpen(el("cvUploadForm").hidden));
-el("cancelCVUpload").addEventListener("click",()=>setCVFormOpen(false));
 function togglePortfolioForm(lang,open){
   const form=el("publicPortfolioForm"+portfolioSuffix[lang]);
   const toggle=el("editPublicPortfolio"+portfolioSuffix[lang]);
@@ -354,143 +321,25 @@ for(const lang of Object.keys(publicPortfolioDisplay)){
   });
 }
 function node(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
+let assignmentGeneration=0;
 async function loadDocuments(){
- const {data,error}=await sb.from("portfolio_cv_documents").select("*").order("created_at",{ascending:false}).limit(200);
- const target=el("documents"), group=el("companyDocuments");
- target.replaceChildren();
- if(error){
-   group.hidden=false;
-   target.textContent=error.message;
-   return;
- }
- documents=data||[];
- documentsLoaded=true;
- group.hidden=documents.length===0;
- refreshOverview();
- if(!documents.length){applyDocumentFilter();return;}
- for(const x of documents){
-   const box=node("article",undefined,"item");const title=node("strong",x.company_name+" · "+x.ruc+" · "+x.role_name);
-   const tags=node("div");
-   for(const label of [x.is_active?"Activo":"Desactivado",x.is_main?"Principal":"Alternativo",x.expires_at? (new Date(x.expires_at)>new Date()?"Vence "+new Date(x.expires_at).toLocaleString("es-PE"):"Vencido"):"Sin vencimiento"]){
-     tags.append(node("span",label,"pill"));
-   }
-   box.append(title,tags,node("small",x.original_filename+" · Subido "+new Date(x.created_at).toLocaleString("es-PE")));
-   const stateRow=node("div",undefined,"itemStatus");
-   const stateLabel=node("label","Estado interno: ");
-   stateLabel.htmlFor="state-"+x.id;
-   const stateSelect=node("select");
-   stateSelect.id="state-"+x.id;
-   stateSelect.dataset.statusId=x.id;
-   const statuses=[["preparado","Preparado"],["postulado","Postulado"],["en_proceso","En proceso"],["finalizado","Finalizado"]];
-   for(const [value,label] of statuses) {
-     const option=node("option",label);option.value=value;
-     stateSelect.append(option);
-   }
-   stateSelect.value=x.application_status||"preparado";
-   stateRow.append(stateLabel,stateSelect);
-   box.append(stateRow);
-   const actions=node("div",undefined,"itemActions");
-   const portal=node("a","Abrir portal de la empresa ↗");
-   portal.href="/empresa/?ruc="+encodeURIComponent(x.ruc);
-   portal.target="_blank";
-   portal.rel="noopener noreferrer";
-   portal.dataset.cgaIcon="external";
-   actions.append(portal);
-   const availableActions=[["download","Ver PDF"],["edit","Editar"],["toggle",x.is_active?"Desactivar":"Activar"],["delete","Eliminar"]];
-   if(!x.is_main) availableActions.splice(2,0,["main","Marcar principal"]);
-   for(const [action,label] of availableActions){
-     const b=node("button",label);b.type="button";b.dataset.id=x.id;b.dataset.action=action;
-     b.dataset.cgaIcon={download:"eye",edit:"edit",main:"check",toggle:x.is_active?"close":"check",delete:"trash"}[action];
-     if(action==="delete")b.title="Eliminar definitivamente este CV";
-     actions.append(b);
-   }
-   box.append(actions);target.append(box);
- }
- applyDocumentFilter();
-}
-el("reloadDocuments").addEventListener("click",loadDocuments);
-el("documents").addEventListener("change", async e => {
-  const control=e.target.closest("select[data-status-id]");
-  if(!control || !isAdmin) return;
-  const id=control.dataset.statusId;
-  const selected=control.value;
-  if(!["preparado","postulado","en_proceso","finalizado"].includes(selected))return;
-  control.disabled=true;control.setAttribute("aria-busy","true");
-  const {error}=await sb.from("portfolio_cv_documents").update({application_status:selected}).eq("id",id);
-  if(error) {
-    notice("No se pudo actualizar el estado: "+error.message,true);
-    await loadDocuments();
-  } else {
-    notice("Estado de postulación actualizado (visible solo en administración).");
-    await loadDocuments();
+ const actor=currentUser?.id,g=++assignmentGeneration;
+ if(!isAdmin||!actor){documents=[];documentsLoaded=false;return;}
+ const result=[];
+ try{
+  for(let from=0;;from+=200){
+   const {data,error}=await sb.from("portfolio_cv_documents")
+    .select("id,lead_id,library_file_id,original_filename,company_name,role_name,retired_at")
+    .is("retired_at",null).order("id",{ascending:true}).range(from,from+199);
+   if(g!==assignmentGeneration||currentUser?.id!==actor||!isAdmin)return;
+   if(error)throw Error(error.message||"No se pudieron consultar las asignaciones.");
+   result.push(...(data||[]));if(!data||data.length<200)break;
   }
-});
-el("uploadForm").addEventListener("submit",async e=>{
-  e.preventDefault();if(!isAdmin){notice("Sin autorización",true);return;}
-  const file=el("pdf").files[0],ruc=el("ruc").value.trim().replace(/\s+/g," ").toUpperCase();
-  if(!file||!/^[\p{L}\p{N}][\p{L}\p{N} ._/#&()-]{0,63}$/u.test(ruc)||!file.name.toLowerCase().endsWith(".pdf")||file.size>30*1024*1024){notice("Revisá el identificador de empresa y el PDF (máximo 30 MB).",true);return;}
-  const main=el("principal").checked;const expiry=el("expires").value;
-  const path="companies/"+crypto.randomUUID()+".pdf";const btn=el("uploadButton");btn.disabled=true;
-  notice("Subiendo archivo privado…");
-  try {
-    const upload=await sb.storage.from(bucket).upload(path,file,{cacheControl:"0",upsert:false,contentType:"application/pdf"});
-    if(upload.error)throw upload.error;
-    if(main){
-      const {error:offError}=await sb.from("portfolio_cv_documents").update({is_main:false}).eq("ruc",ruc).eq("is_main",true);
-      if(offError)throw offError;
-    }
-    const added=await sb.from("portfolio_cv_documents").insert({
-       company_name:el("company").value.trim(),ruc,role_name:el("position").value.trim(),
-       original_filename:file.name,storage_path:path,is_active:true,is_main:main,
-       application_status:el("applicationStatus").value,
-       expires_at:expiry?new Date(expiry).toISOString():null
-    });
-    if(added.error){await sb.storage.from(bucket).remove([path]);throw added.error;}
-    e.target.reset();el("principal").checked=true;el("applicationStatus").value="preparado";
-    notice("CV guardado y disponible para esta empresa.");
-    setCVFormOpen(false);
-    await loadDocuments();
-  } catch(err){notice("No se pudo subir: "+err.message,true);}
-  finally{btn.disabled=false;}
-});
-el("documents").addEventListener("click",async e=>{
-  const btn=e.target.closest("button[data-id]");if(!btn)return;
-  const x=documents.find(v=>v.id===btn.dataset.id);if(!x)return;
-  const action=btn.dataset.action;btn.disabled=true;
-  try{
-    if(action==="download"){
-      if(x.library_file_id){
-         const file=await cvLibrary.download(x.library_file_id),url=URL.createObjectURL(file.blob);
-         try{const a=node("a");a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}return;
-       }
-       const {data,error}=await sb.storage.from(bucket).createSignedUrl(x.storage_path,60,{download:x.original_filename});
-      if(error)throw error;window.open(data.signedUrl,"_blank","noopener");
-    }else if(action==="edit"){
-      const newName=await window.CGADialog.edit("Nombre de la vacante o puesto",x.role_name);
-      if(newName===null)return;
-      const value=newName.trim();
-      if(!value || value.length>180){notice("Ingresá una vacante de 1 a 180 caracteres.",true);return;}
-      const {error}=await sb.from("portfolio_cv_documents").update({role_name:value}).eq("id",x.id);
-      if(error)throw error;
-      notice("Vacante actualizada.");await loadDocuments();
-    }else if(action==="main"){
-      const a=await sb.from("portfolio_cv_documents").update({is_main:false}).eq("ruc",x.ruc).eq("is_main",true);
-      if(a.error)throw a.error;
-      const b=await sb.from("portfolio_cv_documents").update({is_main:true}).eq("id",x.id);
-      if(b.error)throw b.error;
-      notice("CV principal actualizado.");await loadDocuments();
-    }else if(action==="toggle"){
-      const a=await sb.from("portfolio_cv_documents").update({is_active:!x.is_active}).eq("id",x.id);
-      if(a.error)throw a.error;notice(x.is_active?"CV desactivado.":"CV activado.");await loadDocuments();
-    }else if(action==="delete"){
-      if(!await window.CGADialog.confirm(x.library_file_id?"¿Eliminar la asignación de esta empresa? El PDF seguirá en tu biblioteca.":"¿Eliminar definitivamente este CV y su archivo?",{danger:true}))return;
-      if(!x.library_file_id){const a=await sb.storage.from(bucket).remove([x.storage_path]);if(a.error)throw a.error;}
-      const b=await sb.from("portfolio_cv_documents").delete().eq("id",x.id);if(b.error)throw b.error;
-      notice("CV eliminado.");await loadDocuments();
-    }
-  }catch(err){notice(err.message,true);}finally{btn.disabled=false;}
-});
-const leadCRM=createLeadCRM({sb,el,node,notice,getDocuments:()=>documents,loadDocuments,bucket,cvLibrary});
+  documents=result;documentsLoaded=true;
+ }catch(e){if(g===assignmentGeneration&&currentUser?.id===actor){documents=[];documentsLoaded=false;notice(e.message,true);}}
+ if(g===assignmentGeneration&&currentUser?.id===actor&&isAdmin)await libraryUI.refresh();
+}
+const leadCRM=createLeadCRM({sb,el,node,notice,getDocuments:()=>documents,loadDocuments,cvLibrary});
 async function loadLeads(){await leadCRM.load();refreshOverview();}
 el("reloadLeads").addEventListener("click",loadLeads);
 verifyAdmin().catch(e=>notice(e.message,true));
