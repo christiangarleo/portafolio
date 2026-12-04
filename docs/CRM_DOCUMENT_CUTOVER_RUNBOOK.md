@@ -1,0 +1,30 @@
+# CGA CRM — Corte documental coordinado (candidato, NO_GO producción)
+Fecha: 2026-12-04. Autoridad: 04_HANDOFF_OPERATIVO_WEB_MASTER — CRM Mail. No ejecutar este documento como script ni aplicar DDL sin gate de release.
+## Baselines y alcance
+- Web main previo: b8cf4c062b031c27a47726c6a30d8cb3c2a992eb.
+- Share previo de repositorio: b0ab9c346732ee501d6772feb7c4ddfffd468c32; candidato exacto 73677c2bde3c94226e74633ab1383feb21c4ff30. Comprobar versión desplegada real antes de corte; Git no demuestra runtime.
+- CRM: congelar SHA final tras QA, no usar rama mutable en el release.
+- Inventario productivo de lectura 04/12: 14 solicitudes, 0 asignaciones, 0 punteros, 0 objetos cv-personalizados, 15 metadata/15 objetos cga-mail-files, 4 CV catalogados. Repetir justo antes de corte. No borrar datos ni tocar el buzón.
+- Share: inventario real de grants y copias NO_VERIFICADO; consultar listado administrativo sin exportar tokens o bytes. No eliminar los grants existentes, ni cambiar DO namespace, nombre o migraciones.
+## Gates previos obligatorios
+1. Ambos candidatos y workflow cruzado verdes; revisión de diff y prueba de portal privado real (token válido, incorrecto, vencido, RUC ajeno, sustitución, revocación, historial y formulario). Prueba sintética, sin destinatarios reales. Revisar Deno/Edge build, gateway y CORS; web público no verificado aquí.
+2. Inventario de dependencias, políticas, grants, DDL, versión activa Edge/Worker/web; backup privado recuperable y prueba de restauración en entorno aislado. Capturar definiciones ACL exactas; no exportar secretos. Confirmar compatibilidad de límites y catálogo.
+3. Preparar secretos independientes de 256 bits: CGA_SHARE_BRIDGE_KEY (Supabase) = SHARE_BRIDGE_KEY (Worker); CGA_SHARE_REFERENCE_KEY solo Supabase, distinto. No pegar valores en chat, Git, logs, frontend ni argumentos visibles. Probar ruta de servidor y negar peticiones sin credencial. Comprobar acceso interno al runtime, no contratar infraestructura.
+4. Validar experiencia standalone Share: la antigua pantalla de carga debe dirigir al CRM antes de activar SHARE_REFERENCE_ONLY. Mantener listado, rotación y revocación. Validar UX y capacidades del operador.
+5. Aprobación titular del corte, congelar escrituras administrativas y emisiones. No abrir cambios a usuarios hasta que todas las capas aprueben. Si no existe ventana de mantenimiento verificable, NO_GO.
+## Secuencia de corte (a ejecutar únicamente tras gates)
+A. Registrar manifest con SHA, versiones reales y evidencia de backup. Mantener main y release históricos. En mantenimiento, repetir preflight y abortar si cambia el inventario legacy.
+B. Aplicar SQL revisado en una transacción con precondiciones; comprobar RLS/grants/advisors y funciones. No aplicar una copia no revisada. Confirmar que nuevas asignaciones son privadas.
+C. Preparar Worker compatible (mismo DO), desplegar Edge y web candidato coordinadamente; gate referencia-only desactivado durante compatibilidad controlada y emisiones congeladas. No emitir enlaces reales. Validar comunicación con fixture de QA, no usar CV real. Activar gate legacy, comprobar que nueva emisión desde catálogo funciona, y que lista/rotación/revocación histórica funciona.
+D. Validar formulario y request_history, mail sin envío real, asignación/reemplazo/retirada, portal, Share, hash, caducidad, cuotas y ausencia de nuevas copias. Verificar que cargas legacy se deniegan. Registrar resultados y aprobar apertura única.
+## Retirada de legado
+- Candidato: rutas públicas de CV por RUC devuelven not_found/404, helper rechaza bucket viejo; DML y RPC antigua bloqueados; políticas restrictivas impiden nuevas escrituras en bucket vacío. Mantener forma pública y request_history.
+- Share: bloquear nuevas copias con gate, permitir descarga de copias históricas según sus reglas existentes. No borrar links sin inventario y aprobación. Archivar código anterior en Git; conservar esquema/bucket histórico hasta período de observación y comprobación de dependencias. No DROP CASCADE ni borrar ramas.
+- Cierre físico separado: solo tras inventario vacío, backup y aceptación; no autorizado por este documento. Dedup alcanza CV ya catalogado en carga tradicional; no es dedup retroactivo de inbound ni garantía universal frente a clientes API simultáneos.
+## Rollback: frontera de datos
+Antes de cualquier emisión/asignación nueva: congelar escrituras, comprobar 0 filas y 0 grants nuevos. Revertir web y Edge a versiones verificadas únicamente si no reabren acceso público; preferir modo mantenimiento. Revertir Worker solo si no existen referencias nuevas. SQL revertir únicamente con script revisado que restaure ACL exactas y esquema anterior, dentro de transacción, tras repetir precondiciones. No improvisar DROP ni restaurar base completa sobre solicitudes nuevas.
+Después de cualquier nueva asignación o referencia: NO downgrade del Worker a versión que solo interpreta chunks; NO deshacer esquema por pérdida de historial. Congelar nuevas emisiones y cambios; conservar runtime compatible con lectura/revocación, mantener fuente y grants; restaurar frontend compatible o aplicar fix-forward. Si existe exposición, bloquear descargas afectadas y revocar los grants pertinentes (no eliminar fuente). No volver a abrir RPC antigua, bucket ni consulta por RUC. Registrar interrupción y acciones. Recuperar servicio mediante versión compatible y replay de pruebas; preservar solicitudes recibidas durante la ventana.
+## Criterios de aborto
+Cualquier fallo de CI, prueba real, falta de backup probado, pérdida de enlace anterior, bypass de permisos, exposición, divergencia de hash, duplicación persistente, error de proveedor o imposibilidad de inventariar: NO_GO, mantener mantenimiento y aplicar rollback según frontera.
+## Estado
+Preparación solamente. No despliegue, migración, cambio de credenciales, eliminación física ni envío de correo ejecutados. Web externa deshabilitada: no se verificaron docs actuales ni runtime Cloudflare. Esta versión no contiene un script SQL de downgrade: las ACL reales y la restauración deben validarse antes del gate, para no reactivar el legado inseguro.
