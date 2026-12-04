@@ -190,10 +190,23 @@ Deno.serve(async (req: Request) => {
   // El identificador de empresa es público y NO autentica al reclutador.
   // El campo ruc conserva su nombre por compatibilidad con versiones anteriores.
   // No exponer el estado interno de las postulaciones en este portal.
-  const cvSelect = "id,company_name,role_name,storage_path,original_filename,expires_at,is_main";
-  async function signedLink(row: { storage_path: string; original_filename: string }) {
-    const { data, error } = await supabase.storage.from("cv-personalizados")
-      .createSignedUrl(row.storage_path, 90, { download: row.original_filename });
+  const cvSelect = "id,company_name,role_name,storage_path,original_filename,expires_at,is_main,library_file_id";
+  const librarySelect = "id,user_id,name,mime,sha,scan_status,scan_sha,library_kind";
+  function readyLibrary(file: any) {
+    return Boolean(file && file.library_kind && file.mime === "application/pdf" &&
+      file.scan_status === "clean" && file.scan_sha === file.sha);
+  }
+  async function signedLink(row: { storage_path: string | null; original_filename: string; library_file_id: string | null }) {
+    let bucket = "cv-personalizados", path = row.storage_path, filename = row.original_filename;
+    if (row.library_file_id) {
+      const { data: file, error: lookupError } = await supabase.from("portfolio_crm_files")
+        .select(librarySelect).eq("id",row.library_file_id).maybeSingle();
+      if (lookupError || !readyLibrary(file)) throw Error("CV unavailable");
+      bucket = "cga-mail-files"; path = file.user_id + "/" + file.id; filename = file.name;
+    }
+    if (!path) throw Error("CV unavailable");
+    const { data, error } = await supabase.storage.from(bucket)
+      .createSignedUrl(path, 90, { download: filename });
     if (error || !data?.signedUrl) throw Error(error?.message || "Signed URL missing");
     return data.signedUrl;
   }
@@ -246,9 +259,18 @@ Deno.serve(async (req: Request) => {
     // El portal existe para cada empresa con CV registrados, incluso si hay uno solo.
     // También muestra vencidos como historial, sin permitir descargarlos.
     if (!rows.length) return reply(req, { status: "not_found" });
+    const fileIds = [...new Set(rows.map((row: any) => row.library_file_id).filter(Boolean))];
+    const availableFiles = new Set<string>();
+    if (fileIds.length) {
+      const { data: files, error: filesError } = await supabase.from("portfolio_crm_files")
+        .select(librarySelect).in("id",fileIds);
+      if (filesError) return reply(req,{error:"Error temporal de consulta"},503);
+      for (const file of files || []) if (readyLibrary(file)) availableFiles.add(file.id);
+    }
     const items = rows.map((row: any) => ({
       id: row.id, position: row.role_name, expires_at: row.expires_at,
-      available: !row.expires_at || new Date(row.expires_at).getTime() > now
+      available: (!row.expires_at || new Date(row.expires_at).getTime() > now)
+        && (!row.library_file_id || availableFiles.has(row.library_file_id))
     })).sort((a: any,b: any) => Number(b.available) - Number(a.available));
     return reply(req, { status: "company", company: rows[0].company_name, items });
   }
