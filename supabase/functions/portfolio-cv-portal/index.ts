@@ -1,12 +1,14 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { readyLibrary, assignedSource } from "./library-access.mjs";
+import { createShareBridge } from "./document-share-bridge.mjs";
 
 const PROJECT_URL = Deno.env.get("SUPABASE_URL")!;
 const SECRET_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const supabase = createClient(PROJECT_URL, SECRET_KEY, {
   auth: { autoRefreshToken: false, persistSession: false }
 });
+const shareBridge=createShareBridge({db:supabase,bridgeKey:Deno.env.get("CGA_SHARE_BRIDGE_KEY"),referenceKey:Deno.env.get("CGA_SHARE_REFERENCE_KEY")});
 const trustedOrigins = new Set(["https://christianarleo.com", "https://www.christianarleo.com"]);
 function headers(req: Request) {
   const origin = req.headers.get("origin") || "";
@@ -188,6 +190,11 @@ Deno.serve(async (req: Request) => {
   let input: Record<string, unknown>;
   try { input = await req.json(); if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error(); }
   catch { return reply(req, { error: "Solicitud invalida" }, 400); }
+  if(input.action==="share_issue"||input.action==="share_read"){
+    const result=await shareBridge(req,input);
+    if(result.bytes)return new Response(result.bytes,{status:200,headers:{"Content-Type":"application/pdf","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
+    return reply(req,result.body||{error:"CGA Share no disponible"},result.status);
+  }
   // El identificador de empresa es público y NO autentica al reclutador.
   // El campo ruc conserva su nombre por compatibilidad con versiones anteriores.
   // No exponer el estado interno de las postulaciones en este portal.
