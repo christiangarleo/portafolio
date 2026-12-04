@@ -1,0 +1,92 @@
+function buildCore(){
+ const MiB=1048576,DAY=86400000;
+ const POLICY=Object.freeze({maxBytes:5*MiB,chunkBytes:65536,maxActive:5,maxIssues:5,maxDownloads:10,maxDailyBytes:250*MiB,dayMs:DAY,days:[1,3,7]});
+ const idOk=v=>typeof v==="string"&&/^[0-9a-f]{32}$/.test(v);
+ const hashOk=v=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
+ const slugOk=v=>typeof v==="string"&&v.length<=64&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v);
+ const fileOk=v=>typeof v==="string"&&v.length<=120&&/^[A-Za-z0-9][A-Za-z0-9 ._-]*\.pdf$/i.test(v)&&!v.includes("..");
+ const validTime=v=>Number.isSafeInteger(v)&&v>=0&&v<=Number.MAX_SAFE_INTEGER-7*DAY;
+ const fail=status=>({status});
+ const split=bytes=>{const a=[];for(let i=0;i<bytes.length;i+=POLICY.chunkBytes)a.push(bytes.slice(i,i+POLICY.chunkBytes));return a;};
+ function pdfShape(bytes){
+  if(!(bytes instanceof Uint8Array)||bytes.length<16||bytes.length>POLICY.maxBytes)return false;
+  const ascii=(start,end)=>String.fromCharCode(...bytes.subarray(start,end));
+  return /^%PDF-[12]\.[0-9](?:\r|\n)/.test(ascii(0,10))&&/%%EOF[\t\r\n ]*$/.test(ascii(Math.max(0,bytes.length-1024),bytes.length));
+ }
+ function assemble(parts,size){
+  if(!Number.isSafeInteger(size)||size<16||size>POLICY.maxBytes||parts.length!==Math.ceil(size/POLICY.chunkBytes))throw Error("invalid stored metadata");
+  const out=new Uint8Array(size);let offset=0;
+  for(const part of parts){if(!(part instanceof Uint8Array)||part.length!==Math.min(POLICY.chunkBytes,size-offset))throw Error("invalid stored chunk");out.set(part,offset);offset+=part.length;}
+  return out;
+ }
+ const key=(id,i)=>"pdf:"+id+":"+i;
+ const fresh=()=>({items:[],issues:[],bytes:[]});
+ const view=({id,filename,slug,size,expires,requests})=>({id,filename,slug,size,expires,requests});
+ async function clean(tx,state,now){
+  state.issues=state.issues.filter(t=>t>now-DAY);
+  state.bytes=state.bytes.filter(e=>e.at>now-DAY);
+  for(const m of state.items.filter(m=>m.expires<=now)){for(let i=0;i<m.count;i++)await tx.delete(key(m.id,i));}
+  state.items=state.items.filter(m=>m.expires>now);
+ }
+ // Schedule only when a document or administrative session needs expiry cleanup.
+ // Called inside the same storage transaction as the corresponding mutation.
+ async function syncCleanupAlarm(tx,state,now){
+  const session=await tx.get("admin_session");
+  let next=Infinity;
+  for(const item of state?.items||[])next=Math.min(next,item.expires);
+  if(session){
+   if(!Number.isSafeInteger(session.expires)||session.expires<=now)await tx.delete("admin_session");
+   else next=Math.min(next,session.expires);
+  }
+  const current=await tx.getAlarm();
+  if(next===Infinity){if(current!==null)await tx.deleteAlarm();}
+  else {const due=Math.max(now+1,next);if(current!==due)await tx.setAlarm(due);}
+ }
+ class ShareCore {
+  constructor(storage,{alarms=false}={}){this.storage=storage;this.alarms=alarms;}
+  async save(tx,state,now){await tx.put("state",state);if(this.alarms)await syncCleanupAlarm(tx,state,now);}
+  // All admin operations require trusted, server-side authorization BEFORE invoking this core.
+  async create({id,hash,filename,slug,days,own,bytes,now}){
+   if(!validTime(now)||!idOk(id)||!hashOk(hash)||!fileOk(filename)||!slugOk(slug)||!POLICY.days.includes(days)||own!==true||!pdfShape(bytes))return fail("invalid");
+   const parts=split(bytes);
+   return this.storage.transaction(async tx=>{
+    const s=await tx.get("state")||fresh();await clean(tx,s,now);
+    if(s.items.length>=POLICY.maxActive||s.issues.length>=POLICY.maxIssues){await this.save(tx,s,now);return fail("limit");}
+    if(s.items.some(m=>m.id===id||m.hash===hash)){await this.save(tx,s,now);return fail("conflict");}
+    const m={id,hash,filename,slug,size:bytes.length,count:parts.length,expires:now+days*DAY,requests:0};
+    for(let i=0;i<parts.length;i++)await tx.put(key(id,i),parts[i]);
+    s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
+   });
+  }
+  async list(now){
+   if(!validTime(now))return fail("invalid");
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await this.save(tx,s,now);return {status:"ok",items:s.items.map(view)};});
+  }
+  async redeem({hash,slug,now}){
+   if(!validTime(now)||!hashOk(hash)||!slugOk(slug))return fail("unavailable");
+   return this.storage.transaction(async tx=>{
+    const s=await tx.get("state")||fresh();const m=s.items.find(m=>m.hash===hash&&m.slug===slug&&m.expires>now&&m.requests<POLICY.maxDownloads);
+    // Do not write or scan chunks on invalid/public unauthenticated guesses.
+    if(!m)return fail("unavailable");
+    const recent=s.bytes.filter(e=>e.at>now-DAY);
+    if(recent.reduce((sum,e)=>sum+e.size,0)+m.size>POLICY.maxDailyBytes)return fail("unavailable");
+    const parts=[];for(let i=0;i<m.count;i++)parts.push(await tx.get(key(m.id,i)));
+    const bytes=assemble(parts,m.size);m.requests++;s.bytes=recent.concat({at:now,size:m.size});await tx.put("state",s);
+    return {status:"ready",bytes,filename:m.filename};
+   });
+  }
+  async revoke({id,now}){
+   if(!idOk(id)||!validTime(now))return fail("invalid");
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(m=>m.id===id);if(!m){await this.save(tx,s,now);return fail("unavailable");}
+    for(let i=0;i<m.count;i++)await tx.delete(key(id,i));s.items=s.items.filter(x=>x.id!==id);await this.save(tx,s,now);return fail("revoked");});
+  }
+  async rotate({id,hash,slug,now}){
+   if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now))return fail("invalid");
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&x.requests<POLICY.maxDownloads);if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
+    m.hash=hash;m.slug=slug;await this.save(tx,s,now);return {status:"ready",item:view(m)};});
+  }
+  async cleanup(now){return this.list(now);}
+ }
+ return {POLICY,pdfShape,ShareCore,syncCleanupAlarm};
+}
+export const {POLICY,pdfShape,ShareCore,syncCleanupAlarm}=buildCore();

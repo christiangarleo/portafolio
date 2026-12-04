@@ -1,0 +1,34 @@
+{
+  "name": "cga-mail-share-candidate",
+  "main": "src/adapter.mjs",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "SHARE_ENABLED": "false",
+    "SHARE_MODE": "synthetic"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SHARE_VAULT",
+        "class_name": "ShareVault"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "ShareVault"
+      ]
+    }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  }
+}

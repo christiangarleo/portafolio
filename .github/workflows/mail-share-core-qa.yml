@@ -1,0 +1,47 @@
+name: CGA Mail private share candidate QA
+on:
+  push:
+    branches: ['pilot/cloudflare-mail-share-core']
+    paths: ['cloudflare/mail-share-core/**', '.github/workflows/mail-share-core-qa.yml']
+permissions:
+  contents: read
+jobs:
+  isolated-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test storage and HTTP adapter with synthetic identities
+        run: node --test cloudflare/mail-share-core/tests/*.test.mjs
+
+  local-worker-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      CI: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned QA tools in temporary directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/cga-share-tools"
+          npm install --prefix "$RUNNER_TEMP/cga-share-tools" --no-audit --no-fund --save-exact wrangler@4.171.0 playwright@1.56.1
+          "$RUNNER_TEMP/cga-share-tools/node_modules/.bin/playwright" install chromium
+      - name: Compile candidate without deploying
+        working-directory: cloudflare/mail-share-core
+        run: |
+          "$RUNNER_TEMP/cga-share-tools/node_modules/.bin/wrangler" deploy --config wrangler.candidate.jsonc --dry-run --outdir "$RUNNER_TEMP/cga-share-build"
+          "$RUNNER_TEMP/cga-share-tools/node_modules/.bin/wrangler" deploy --config wrangler.ui-qa.jsonc --dry-run --outdir "$RUNNER_TEMP/cga-share-ui-qa-build"
+      - name: Local SQLite Durable Object and Chromium integration
+        working-directory: cloudflare/mail-share-core
+        run: node tests/runtime.qa.mjs
