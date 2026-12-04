@@ -126,6 +126,22 @@ test("short password disables legacy login, locks globally and retains existing 
  assert.equal((await h.call(prefix+"list",{session:next})).status,403);
  assert.ok(!JSON.stringify([...h.storage.data]).includes("Qx!7az"));
 });
-test("invalid short password configuration fails closed",async()=>{
- const h=harness();h.env.ADMIN_PASSWORD="abc";assert.equal((await h.call(prefix+"login",{body:{key}})).status,503);
+test("invalid administrative secret blocks login and mutations, not recipient downloads",async()=>{
+ const h=harness(),session=await h.login();
+ const created=await h.call(prefix+"create",{...upload,session});assert.equal(created.status,201);
+ const {link}=await created.json(),u=new URL(link);
+ h.env.ADMIN_PASSWORD="abc";
+ const root=await h.worker.fetch(new Request(base+"/"),h.env);assert.equal(root.status,302);assert.equal(root.headers.get("Location"),"/admin/share/");
+ const page=await h.worker.fetch(new Request(base+"/admin/share/",{headers:{Cookie:session}}),h.env);
+ assert.equal(page.status,200);assert.equal(await page.text(),"/ui/admin/login.html");
+ const login=await h.call(prefix+"login",{body:{key}});assert.equal(login.status,503);assert.deepEqual(await login.json(),{status:"auth_unavailable"});
+ assert.equal((await h.call(prefix+"list",{session})).status,503);
+ assert.equal((await h.call(prefix+"create",{...upload,session})).status,503);
+ const download=await h.call("/api/redeem",{body:{token:u.hash.slice(3),slug:"cv-marketing"}});
+ assert.equal(download.status,200);assert.deepEqual(new Uint8Array(await download.arrayBuffer()),fixture);
+ h.env.SHARE_ENABLED="false";assert.equal((await h.call("/api/redeem",{body:{token:u.hash.slice(3),slug:"cv-marketing"}})).status,503);
+});
+test("question mark is an accepted password symbol",async()=>{
+ const h=harness();h.env.ADMIN_PASSWORD="Qx?7az";
+ assert.equal((await h.call(prefix+"login",{body:{key:"Qx?7az"}})).status,200);
 });
