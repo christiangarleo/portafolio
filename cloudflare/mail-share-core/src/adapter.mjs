@@ -110,7 +110,7 @@ export class ShareVault {
    if(path==="/admin/share/api/create"){
     if(req.headers.get("Content-Type")!=="application/pdf"||req.headers.get("X-Own-Document")!=="true")return bad();
     const filename=req.headers.get("X-Filename"),slug=req.headers.get("X-Document-Slug"),days=req.headers.get("X-Expiry-Days");
-    if(!filename||filename.length>120||!slugOk(slug)||!["1","3","7"].includes(days))return bad();
+    if(!filename||filename.length>120||!slugOk(slug)||!POLICY.days.map(String).includes(days))return bad();
     input={filename,slug,days:Number(days),own:true,bytes:await readBounded(req,POLICY.maxBytes)};
    }else input=await readJson(req);
   }catch{return bad();}
