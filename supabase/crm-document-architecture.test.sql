@@ -38,13 +38,13 @@ do $$declare a uuid;b uuid;c uuid;f uuid:='00000000-0000-4000-8000-000000000021'
  begin perform public.assign_portfolio_library_cv(l1,f);raise exception 'legacy RPC still callable';exception when insufficient_privilege then null;end;
 end$$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000002","email":"b@example.invalid"}',false);
-do $begin
+do $$begin
  begin perform public.set_portfolio_request_cv('00000000-0000-4000-8000-000000000032',null,(select cv_document_id from public.portfolio_cv_leads where id='00000000-0000-4000-8000-000000000032'));raise exception 'other owner withdrawal accepted';exception when insufficient_privilege then null;end;
-end$;
+end$$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","email":"wrong@example.invalid"}',false);
-do $begin
+do $$begin
  begin perform public.set_portfolio_request_cv('00000000-0000-4000-8000-000000000031',null,null);raise exception 'mismatched admin accepted';exception when insufficient_privilege then null;end;
-end$;
+end$$;
 reset role;
 set role anon;
 do $$begin
