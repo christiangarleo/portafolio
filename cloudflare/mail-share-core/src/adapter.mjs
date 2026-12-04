@@ -150,7 +150,7 @@ export class ShareVault {
     const removed=await this.storage.transaction(async tx=>{if(!await verifyOperator(req,this.env,tx,Date.now()))return false;await tx.delete("admin_session");await syncCleanupAlarm(tx,await tx.get("state"),Date.now());return true;});
     if(!removed)return reply(403,{status:"forbidden"});return Response.json({status:"ok"},{headers:{...H,"Set-Cookie":cookie("",true)}});
    }
-   if(path==="/admin/share/api/list"){if(!exact(input,[]))return bad();return result(await this.core.list(now));}
+   if(path==="/admin/share/api/list"){if(!exact(input,[]))return bad();const data=await this.core.list(now);return result(this.env.SHARE_REFERENCE_ONLY==="true"?{...data,referenceOnly:true}:data);}
    if(path==="/admin/share/api/revoke"){if(!exact(input,["id"]))return bad();return result(await this.core.revoke({id:input.id,now}));}
    if(path==="/admin/share/api/rotate"){
     if(!exact(input,["id","slug"])||!slugOk(input.slug))return bad();
