@@ -1,5 +1,5 @@
 // UI for the private CV catalog. No portal publishing or sending in phase one.
-export function mountCVLibrary({library,el,notice,onCount}){
+export function mountCVLibrary({library,el,notice,onCount,getUses=()=>null}){
  let rows=[],generation=0,busy=false,loaded=false;
  const form=el("libraryForm"),status=el("libraryStatus"),target=el("libraryRows"),save=el("librarySave");
  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -18,8 +18,17 @@ export function mountCVLibrary({library,el,notice,onCount}){
    const down=btn("Descargar",async()=>{const g=generation;const file=await library.download(row.id);if(g!==generation)return;const url=URL.createObjectURL(file.blob);try{const a=make("a");a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}});
    down.disabled=row.scan_status!=="clean"||row.scan_sha!==row.sha;
    btn("Renombrar",async()=>{const g=generation;const value=await window.CGADialog.edit("Nombre del CV",row.library_title);if(value===null||g!==generation)return;await library.edit(row.id,{title:value});if(g===generation)await refresh();});
-   btn(row.library_archived?"Restaurar":"Archivar",async()=>{await library.edit(row.id,{archived:!row.library_archived});await refresh();});
-   article.append(title,tags,meta,actions);target.append(article);
+   const uses=getUses(row.id);
+   const usage=make("details"),summary=make("summary",uses===null?"Usos: sin verificar":uses.length===1?"1 solicitud asignada":uses.length+" solicitudes asignadas");
+   usage.append(summary);
+   if(uses===null)usage.append(make("p","Actualizá la biblioteca para consultar las asignaciones."));
+   else if(!uses.length)usage.append(make("p","Sin asignaciones vigentes."));
+   else for(const item of uses)usage.append(make("p",item.company_name+" · "+item.role_name));
+   btn(row.library_archived?"Restaurar":"Archivar",async()=>{const g=generation;
+    if(!row.library_archived&&!await window.CGADialog.confirm("¿Archivar este CV? No estará disponible para nuevas selecciones. Las asignaciones existentes se conservan."))return;
+    if(g!==generation)return;await library.edit(row.id,{archived:!row.library_archived});if(g===generation)await refresh();
+   });
+   article.append(title,tags,meta,usage,actions);target.append(article);
   }
  }
  async function refresh(){
