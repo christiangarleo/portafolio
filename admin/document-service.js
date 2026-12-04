@@ -38,6 +38,15 @@ export function createDocumentService({sb,actor}){
  async function editCV(id,patch){const u=owner(),g=epoch;if(!FILE_UUID.test(id))throw Error("Documento inválido.");const change={};if(Object.hasOwn(patch,"title"))change.library_title=titleOf(patch.title);if(Object.hasOwn(patch,"archived")){if(typeof patch.archived!=="boolean")throw Error("Estado inválido.");change.library_archived=patch.archived;}const r=await sb.from(table).update(change).eq("user_id",u).eq("id",id).not("library_kind","is",null).select("id").single();guard(u,g);if(r.error||r.data?.id!==id)throw Error("No se pudo actualizar el CV.");}
  async function preview(id){const u=owner(),g=epoch,key=u+"/"+id;if(urls.has(key))return urls.get(key);const row=await get(id);if(row.scan_status!=="clean")throw Error("Imagen en cuarentena: todavía no fue aprobada por el antivirus.");if(!IMAGE_TYPES.includes(row.mime))throw Error("No es una imagen.");const object=await sb.storage.from(FILE_BUCKET).download(key);guard(u,g);if(object.error||!object.data||object.data.size!==row.size)throw Error("Imagen no disponible.");const bytes=new Uint8Array(await object.data.arrayBuffer());await verifyFileBytes(bytes,descriptor(row,"i"));guard(u,g);if(urls.has(key))return urls.get(key);if(urls.size>=24||previewBytes+bytes.byteLength>24*1024*1024)throw Error("Límite de vistas previas de esta sesión. Volvé a ingresar.");const url=URL.createObjectURL(new Blob([bytes],{type:row.mime}));urls.set(key,url);previewBytes+=bytes.byteLength;return url;}
  async function download(id,{cvOnly=false}={}){const u=owner(),g=epoch,row=await get(id);guard(u,g);if(cvOnly&&!row.library_kind)throw Error("Documento fuera de la biblioteca.");if(row.scan_status!=="clean"||row.scan_sha!==row.sha)throw Error("Archivo no aprobado por el antivirus.");const object=await sb.storage.from(FILE_BUCKET).download(u+"/"+id);guard(u,g);if(object.error||!object.data||object.data.size!==row.size)throw Error("Archivo no disponible.");const bytes=new Uint8Array(await object.data.arrayBuffer());await verifyFileBytes(bytes,descriptor(row,"a"));guard(u,g);return {name:row.name,blob:new Blob([bytes],{type:cvOnly?"application/pdf":"application/octet-stream"})};}
+ async function sharePDF(id,{slug,days=7}={}){
+  const u=owner(),g=epoch,row=await selectAttachment(id);guard(u,g);
+  if(row.mime!=="application/pdf"||typeof slug!=="string"||slug.length>64||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||![0,1,3,7,15,30].includes(days))throw Error("Documento o vigencia inválidos.");
+  const r=await sb.functions.invoke("portfolio-cv-portal",{body:{action:"share_issue",file_id:id,slug,days}});guard(u,g);
+  if(r.error||r.data?.status!=="ready")throw Error("No se pudo crear el enlace de CGA Share.");
+  const url=new URL(r.data.link);
+  if(url.origin!=="https://compartir.christianarleo.com"||url.pathname!=="/descargar/"+slug||url.search||url.username||url.password||!/^#t=[a-f0-9]{64}$/.test(url.hash))throw Error("Enlace de Share inválido.");
+  return url.href;
+ }
  function clear(){epoch++;for(const url of urls.values())URL.revokeObjectURL(url);urls.clear();previewBytes=0;}
- return {get,list,listCV,listAttachments,selectAttachment,upload,uploadCV,editCV,preview,download,descriptor,clear};
+ return {get,list,listCV,listAttachments,selectAttachment,sharePDF,upload,uploadCV,editCV,preview,download,descriptor,clear};
 }
