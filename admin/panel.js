@@ -6,7 +6,7 @@ import { createDocumentService } from "./document-service.js?v=2";
 import { mountCVLibrary } from "./cv-library-ui.js?v=2";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
-import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=25-private-assignment";
+import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=26-private-publication-qa";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const el=id=>document.getElementById(id);
 const status=el("status");
@@ -327,7 +327,7 @@ async function loadDocuments(){
  try{
   for(let from=0;;from+=200){
    const {data,error}=await sb.from("portfolio_cv_documents")
-    .select("id,lead_id,library_file_id,original_filename,company_name,role_name,retired_at")
+    .select("id,lead_id,library_file_id,original_filename,company_name,role_name,retired_at,portal_expires_at")
     .is("retired_at",null).order("id",{ascending:true}).range(from,from+199);
    if(g!==assignmentGeneration||currentUser?.id!==actor||!isAdmin)return;
    if(error)throw Error(error.message||"No se pudieron consultar las asignaciones.");
