@@ -45,17 +45,17 @@ create trigger guard_portfolio_cv_lead_pointer before insert or update of cv_doc
 -- Private definer has explicit authorization; public RPC is invoker and never accepts an actor.
 revoke insert,update,delete,truncate on public.portfolio_cv_documents from public,anon,authenticated;
 create function cga_document_private.require_admin() returns uuid
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $$
 declare actor uuid := auth.uid();
 begin
  if actor is null or not exists(select 1 from public.portfolio_cv_admins a where a.user_id=actor and lower(a.approved_email)=lower(auth.jwt()->>'email')) then
   raise exception 'Admin unavailable' using errcode='42501';
  end if;
  return actor;
-end $;
+end $$;
 revoke all on function cga_document_private.require_admin() from public,anon,authenticated;
 create function cga_document_private.set_request_cv(p_lead uuid,p_file uuid,p_expected uuid) returns uuid
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $$
 declare l public.portfolio_cv_leads%rowtype; f public.portfolio_crm_files%rowtype; old_id uuid; assigned uuid; actor uuid;
 begin
  actor:=cga_document_private.require_admin();
@@ -88,25 +88,25 @@ end $$;
 revoke all on function cga_document_private.set_request_cv(uuid,uuid,uuid) from public,anon,authenticated;
 grant execute on function cga_document_private.set_request_cv(uuid,uuid,uuid) to authenticated;
 create function public.set_portfolio_request_cv(p_lead uuid,p_file uuid,p_expected uuid) returns uuid
-language sql security invoker set search_path='' as $select cga_document_private.set_request_cv(p_lead,p_file,p_expected)$;
+language sql security invoker set search_path='' as $$select cga_document_private.set_request_cv(p_lead,p_file,p_expected)$$;
 revoke all on function public.set_portfolio_request_cv(uuid,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.set_portfolio_request_cv(uuid,uuid,uuid) to authenticated;
 -- Deny bypass even if a column-level grant survived; privileged RPC is the sole browser path.
-create function public.guard_portfolio_cv_direct_write() returns trigger language plpgsql security invoker set search_path='' as $
+create function public.guard_portfolio_cv_direct_write() returns trigger language plpgsql security invoker set search_path='' as $$
 begin
  if current_user in ('authenticated','anon') then raise exception 'Assignment changes require RPC' using errcode='42501'; end if;
  if tg_op='DELETE' then return old; end if;
  return new;
-end $;
+end $$;
 revoke all on function public.guard_portfolio_cv_direct_write() from public,anon,authenticated;
 create trigger guard_portfolio_cv_direct_write before insert or update or delete on public.portfolio_cv_documents for each row execute function public.guard_portfolio_cv_direct_write();
-create function public.guard_portfolio_cv_audit_event() returns trigger language plpgsql security invoker set search_path='' as $
+create function public.guard_portfolio_cv_audit_event() returns trigger language plpgsql security invoker set search_path='' as $$
 begin
  if current_user in ('authenticated','anon') and new.event_type in ('cv_asociado','cv_reemplazado','cv_retirado','cv_publicado','cv_revocado') then
   raise exception 'Reserved assignment audit event' using errcode='42501';
  end if;
  return new;
-end $;
+end $$;
 revoke all on function public.guard_portfolio_cv_audit_event() from public,anon,authenticated;
 create trigger guard_portfolio_cv_audit_event before insert on public.portfolio_cv_lead_activities for each row execute function public.guard_portfolio_cv_audit_event();
 commit;
