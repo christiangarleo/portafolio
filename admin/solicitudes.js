@@ -298,7 +298,7 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
   const reload=btn("Actualizar");reload.dataset.cgaIcon="refresh";
   const upload=btn("Nuevo CV");upload.dataset.cgaIcon="plus";
   const inp=n("input");inp.type="file";inp.accept=".pdf,application/pdf";inp.hidden=true;
-  const status=small(current?"CV asignado · privado: "+current.original_filename:"Sin CV asignado");
+  const status=small(current?"CV asignado · "+(current.portal_expires_at&&Date.parse(current.portal_expires_at)>Date.now()?"enlace vigente: ":"privado: ")+current.original_filename:"Sin CV asignado");
   status.setAttribute("role","status");
   let busy=false,version=0;
   const selected=()=>select.value&&select.value!==current?.library_file_id;
@@ -349,7 +349,26 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
    download.dataset.cgaIcon="download";remove.dataset.cgaIcon="close";
    action(download,async()=>{const f=await cvLibrary.download(current.library_file_id),url=URL.createObjectURL(f.blob);try{const a=n("a");a.href=url;a.download=f.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}});
    remove.addEventListener("click",()=>void setAssignment(null));
-   links.append(download,remove);section.append(links,small("Compartir requiere una acción independiente."));
+   const publish=btn("Generar enlace privado"),revoke=btn("Revocar enlace");
+   action(publish,async()=>{
+    if(!lead.ruc)throw Error("La solicitud necesita un identificador de empresa.");
+    if(!await window.CGADialog.confirm("¿Generar un enlace privado de 7 días para este CV? Un enlace anterior de esta solicitud quedará revocado. No se enviará automáticamente."))return;
+    const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,"0")).join("");
+    const {error}=await sb.rpc("set_portfolio_request_publication",{p_lead:lead.id,p_expected:current.id,p_hash:hash});
+    if(error)throw Error(error.message||"No se pudo generar el enlace.");
+    const url=new URL("/empresa/",location.origin);url.searchParams.set("ruc",lead.ruc);url.hash="cv_access="+token;
+    await window.CGADialog.edit("Enlace privado (copialo antes de cerrar)",url.href);
+    await loadDocuments();await load();notice("Enlace privado generado. No se envió ningún mensaje.");
+   });
+   action(revoke,async()=>{
+    if(!await window.CGADialog.confirm("¿Revocar el enlace de esta solicitud? El CV seguirá asignado."))return;
+    const {error}=await sb.rpc("set_portfolio_request_publication",{p_lead:lead.id,p_expected:current.id,p_hash:null});
+    if(error)throw Error(error.message||"No se pudo revocar.");
+    await loadDocuments();await load();notice("Enlace revocado.");
+   });
+   links.append(download,remove,publish);if(current.portal_expires_at)links.append(revoke);
+   section.append(links,small("El enlace es de acceso por posesión: compartilo únicamente con el destinatario previsto."));
   }
   parent.append(section);queueMicrotask(()=>{if(section.isConnected)void refresh();});
  }
