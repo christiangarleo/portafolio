@@ -1,11 +1,13 @@
 function buildCore(){
  const MiB=1048576,DAY=86400000;
- const POLICY=Object.freeze({maxBytes:5*MiB,chunkBytes:65536,maxActive:5,maxIssues:5,maxDownloads:10,maxDailyBytes:250*MiB,dayMs:DAY,days:[1,3,7]});
+ const POLICY=Object.freeze({maxBytes:5*MiB,chunkBytes:65536,maxActive:5,maxIssues:5,maxDownloads:10,maxDailyBytes:250*MiB,dayMs:DAY,days:Object.freeze([0,1,3,7,15,30])});
  const idOk=v=>typeof v==="string"&&/^[0-9a-f]{32}$/.test(v);
  const hashOk=v=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
  const slugOk=v=>typeof v==="string"&&v.length<=64&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v);
  const fileOk=v=>typeof v==="string"&&v.length<=120&&/^[A-Za-z0-9][A-Za-z0-9 ._-]*\.pdf$/i.test(v)&&!v.includes("..");
- const validTime=v=>Number.isSafeInteger(v)&&v>=0&&v<=Number.MAX_SAFE_INTEGER-7*DAY;
+ const validTime=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000-30*DAY;
+ // null is an explicit no-expiry marker; never coerce it to epoch zero.
+ const active=(m,now)=>m.expires===null||(Number.isSafeInteger(m.expires)&&m.expires>now);
  const fail=status=>({status});
  const split=bytes=>{const a=[];for(let i=0;i<bytes.length;i+=POLICY.chunkBytes)a.push(bytes.slice(i,i+POLICY.chunkBytes));return a;};
  function pdfShape(bytes){
@@ -25,15 +27,15 @@ function buildCore(){
  async function clean(tx,state,now){
   state.issues=state.issues.filter(t=>t>now-DAY);
   state.bytes=state.bytes.filter(e=>e.at>now-DAY);
-  for(const m of state.items.filter(m=>m.expires<=now)){for(let i=0;i<m.count;i++)await tx.delete(key(m.id,i));}
-  state.items=state.items.filter(m=>m.expires>now);
+  for(const m of state.items.filter(m=>!active(m,now))){for(let i=0;i<m.count;i++)await tx.delete(key(m.id,i));}
+  state.items=state.items.filter(m=>active(m,now));
  }
  // Schedule only when a document or administrative session needs expiry cleanup.
  // Called inside the same storage transaction as the corresponding mutation.
  async function syncCleanupAlarm(tx,state,now){
   const session=await tx.get("admin_session");
   let next=Infinity;
-  for(const item of state?.items||[])next=Math.min(next,item.expires);
+  for(const item of state?.items||[])if(item.expires!==null)next=Math.min(next,item.expires);
   if(session){
    if(!Number.isSafeInteger(session.expires)||session.expires<=now)await tx.delete("admin_session");
    else next=Math.min(next,session.expires);
@@ -53,7 +55,7 @@ function buildCore(){
     const s=await tx.get("state")||fresh();await clean(tx,s,now);
     if(s.items.length>=POLICY.maxActive||s.issues.length>=POLICY.maxIssues){await this.save(tx,s,now);return fail("limit");}
     if(s.items.some(m=>m.id===id||m.hash===hash)){await this.save(tx,s,now);return fail("conflict");}
-    const m={id,hash,filename,slug,size:bytes.length,count:parts.length,expires:now+days*DAY,requests:0};
+    const m={id,hash,filename,slug,size:bytes.length,count:parts.length,expires:days===0?null:now+days*DAY,requests:0};
     for(let i=0;i<parts.length;i++)await tx.put(key(id,i),parts[i]);
     s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
    });
@@ -65,7 +67,7 @@ function buildCore(){
   async redeem({hash,slug,now}){
    if(!validTime(now)||!hashOk(hash)||!slugOk(slug))return fail("unavailable");
    return this.storage.transaction(async tx=>{
-    const s=await tx.get("state")||fresh();const m=s.items.find(m=>m.hash===hash&&m.slug===slug&&m.expires>now&&m.requests<POLICY.maxDownloads);
+    const s=await tx.get("state")||fresh();const m=s.items.find(m=>m.hash===hash&&m.slug===slug&&active(m,now)&&m.requests<POLICY.maxDownloads);
     // Do not write or scan chunks on invalid/public unauthenticated guesses.
     if(!m)return fail("unavailable");
     const recent=s.bytes.filter(e=>e.at>now-DAY);
