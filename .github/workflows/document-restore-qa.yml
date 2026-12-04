@@ -1,0 +1,56 @@
+name: CGA document backup restore rehearsal
+on:
+  push:
+    branches: ['qa/crm-document-architecture-20261204']
+permissions:
+  contents: read
+jobs:
+  restore-synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Backup and restore real PostgreSQL using synthetic data only
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -d --name cga-restore-qa -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
+          trap 'docker rm -f cga-restore-qa >/dev/null 2>&1 || true; rm -f "$RUNNER_TEMP/cga-fixture.dump" "$RUNNER_TEMP/cga-fixture.sha256"' EXIT
+          for i in $(seq 1 30); do
+            if docker exec cga-restore-qa pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          for f in crm-files crm-cv-library crm-cv-library-assign crm-document-architecture; do
+            docker cp "supabase/$f.review.sql" "cga-restore-qa:/tmp/$f.review.sql"
+            docker cp "supabase/$f.test.sql" "cga-restore-qa:/tmp/$f.test.sql"
+            docker exec cga-restore-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f "/tmp/$f.test.sql"
+          done
+          docker exec -i cga-restore-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+          set role authenticated;
+          select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","email":"a@example.invalid"}',false);
+          select public.set_portfolio_request_publication('00000000-0000-4000-8000-000000000032',(select cv_document_id from public.portfolio_cv_leads where id='00000000-0000-4000-8000-000000000032'),repeat('c',64));
+          reset role;
+          SQL
+          docker exec cga-restore-qa pg_dump -U postgres -Fc -d postgres > "$RUNNER_TEMP/cga-fixture.dump"
+          (cd "$RUNNER_TEMP" && sha256sum cga-fixture.dump > cga-fixture.sha256 && sha256sum -c cga-fixture.sha256)
+          docker exec cga-restore-qa createdb -U postgres cga_restored
+          docker exec -i cga-restore-qa pg_restore -U postgres --exit-on-error -d cga_restored < "$RUNNER_TEMP/cga-fixture.dump"
+          fingerprint() {
+            docker exec -i cga-restore-qa psql -X -At -v ON_ERROR_STOP=1 -U postgres -d "$1" <<'SQL'
+          select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by t.id),'')) from public.portfolio_cv_leads t;
+          select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by t.id),'')) from public.portfolio_cv_documents t;
+          select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by t.id),'')) from public.portfolio_crm_files t;
+          select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by t.id),'')) from public.portfolio_cv_lead_activities t;
+          select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by t.bucket_id,t.name),'')) from storage.objects t;
+          select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by t.schemaname,t.tablename,t.policyname),'')) from pg_policies t where schemaname in ('public','storage');
+          SQL
+          }
+          before=$(fingerprint postgres)
+          after=$(fingerprint cga_restored)
+          test "$before" = "$after"
+          echo "PASS database rows, storage metadata, RLS policies restored identically"
+          docker cp supabase/crm-document-restore.test.sql cga-restore-qa:/tmp/restore.test.sql
+          docker exec cga-restore-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d cga_restored -f /tmp/restore.test.sql
+          echo "PASS synthetic pg_dump/pg_restore rehearsal; no production files or credentials"
