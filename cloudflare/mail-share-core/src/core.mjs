@@ -28,24 +28,39 @@ function buildCore(){
   for(const m of state.items.filter(m=>m.expires<=now)){for(let i=0;i<m.count;i++)await tx.delete(key(m.id,i));}
   state.items=state.items.filter(m=>m.expires>now);
  }
+ // Schedule only when a document or administrative session needs expiry cleanup.
+ // Called inside the same storage transaction as the corresponding mutation.
+ async function syncCleanupAlarm(tx,state,now){
+  const session=await tx.get("admin_session");
+  let next=Infinity;
+  for(const item of state?.items||[])next=Math.min(next,item.expires);
+  if(session){
+   if(!Number.isSafeInteger(session.expires)||session.expires<=now)await tx.delete("admin_session");
+   else next=Math.min(next,session.expires);
+  }
+  const current=await tx.getAlarm();
+  if(next===Infinity){if(current!==null)await tx.deleteAlarm();}
+  else {const due=Math.max(now+1,next);if(current!==due)await tx.setAlarm(due);}
+ }
  class ShareCore {
-  constructor(storage){this.storage=storage;}
+  constructor(storage,{alarms=false}={}){this.storage=storage;this.alarms=alarms;}
+  async save(tx,state,now){await tx.put("state",state);if(this.alarms)await syncCleanupAlarm(tx,state,now);}
   // All admin operations require trusted, server-side authorization BEFORE invoking this core.
   async create({id,hash,filename,slug,days,own,bytes,now}){
    if(!validTime(now)||!idOk(id)||!hashOk(hash)||!fileOk(filename)||!slugOk(slug)||!POLICY.days.includes(days)||own!==true||!pdfShape(bytes))return fail("invalid");
    const parts=split(bytes);
    return this.storage.transaction(async tx=>{
     const s=await tx.get("state")||fresh();await clean(tx,s,now);
-    if(s.items.length>=POLICY.maxActive||s.issues.length>=POLICY.maxIssues){await tx.put("state",s);return fail("limit");}
-    if(s.items.some(m=>m.id===id||m.hash===hash)){await tx.put("state",s);return fail("conflict");}
+    if(s.items.length>=POLICY.maxActive||s.issues.length>=POLICY.maxIssues){await this.save(tx,s,now);return fail("limit");}
+    if(s.items.some(m=>m.id===id||m.hash===hash)){await this.save(tx,s,now);return fail("conflict");}
     const m={id,hash,filename,slug,size:bytes.length,count:parts.length,expires:now+days*DAY,requests:0};
     for(let i=0;i<parts.length;i++)await tx.put(key(id,i),parts[i]);
-    s.items.push(m);s.issues.push(now);await tx.put("state",s);return {status:"ready",item:view(m)};
+    s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
    });
   }
   async list(now){
    if(!validTime(now))return fail("invalid");
-   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await tx.put("state",s);return {status:"ok",items:s.items.map(view)};});
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await this.save(tx,s,now);return {status:"ok",items:s.items.map(view)};});
   }
   async redeem({hash,slug,now}){
    if(!validTime(now)||!hashOk(hash)||!slugOk(slug))return fail("unavailable");
@@ -62,16 +77,16 @@ function buildCore(){
   }
   async revoke({id,now}){
    if(!idOk(id)||!validTime(now))return fail("invalid");
-   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(m=>m.id===id);if(!m){await tx.put("state",s);return fail("unavailable");}
-    for(let i=0;i<m.count;i++)await tx.delete(key(id,i));s.items=s.items.filter(x=>x.id!==id);await tx.put("state",s);return fail("revoked");});
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(m=>m.id===id);if(!m){await this.save(tx,s,now);return fail("unavailable");}
+    for(let i=0;i<m.count;i++)await tx.delete(key(id,i));s.items=s.items.filter(x=>x.id!==id);await this.save(tx,s,now);return fail("revoked");});
   }
   async rotate({id,hash,slug,now}){
    if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now))return fail("invalid");
-   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&x.requests<POLICY.maxDownloads);if(!m||s.items.some(x=>x.hash===hash)){await tx.put("state",s);return fail("unavailable");}
-    m.hash=hash;m.slug=slug;await tx.put("state",s);return {status:"ready",item:view(m)};});
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&x.requests<POLICY.maxDownloads);if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
+    m.hash=hash;m.slug=slug;await this.save(tx,s,now);return {status:"ready",item:view(m)};});
   }
   async cleanup(now){return this.list(now);}
  }
- return {POLICY,pdfShape,ShareCore};
+ return {POLICY,pdfShape,ShareCore,syncCleanupAlarm};
 }
-export const {POLICY,pdfShape,ShareCore}=buildCore();
+export const {POLICY,pdfShape,ShareCore,syncCleanupAlarm}=buildCore();
