@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {webcrypto} from "node:crypto";
 import {createWorker,createEdgeGuard,ShareVault} from "../src/adapter.mjs";
-import {verifyOperator} from "../src/auth.mjs";
+import {verifyOperator,passwordOk,credentialTag,digest} from "../src/auth.mjs";
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const base="https://qa.example",key="a".repeat(64),prefix="/admin/share/api/";
 class Store{
@@ -16,7 +16,7 @@ function harness(enabled=true){
  const env={SHARE_ENABLED:String(enabled),SHARE_ORIGIN:base,SHARE_MODE:"own",ADMIN_KEY:key};
  const storage=new Store(),vault=new ShareVault({storage},env),worker=createWorker(createEdgeGuard(()=>0));let calls=0;env.SHARE_VAULT={idFromName:n=>n,get:()=>({fetch:r=>{calls++;return vault.fetch(r);}})};env.ASSETS={fetch:async req=>new Response(new URL(req.url).pathname)};
  const call=(path,{session,body={},origin=base,extra={},raw=false}={})=>worker.fetch(new Request(base+path,{method:"POST",headers:{Origin:origin,"Content-Type":raw?"application/pdf":"application/json",...(session?{Cookie:session}:{}),...extra},body:raw?body:JSON.stringify(body)}),env);
- const login=async()=>{const r=await call(prefix+"login",{body:{key}});assert.equal(r.status,200);const c=r.headers.get("Set-Cookie");assert.match(c,/Secure; HttpOnly; SameSite=Strict; Max-Age=900/);return c.split(";")[0];};
+ const login=async()=>{const r=await call(prefix+"login",{body:{key}});assert.equal(r.status,200);const c=r.headers.get("Set-Cookie");assert.match(c,/Secure; HttpOnly; SameSite=Strict; Max-Age=86400/);return c.split(";")[0];};
  return {env,storage,vault,call,login,worker,calls:()=>calls};
 }
 const upload={raw:true,body:fixture,extra:{"X-Own-Document":"true","X-Filename":"CV.pdf","X-Document-Slug":"cv-marketing","X-Expiry-Days":"1"}};
@@ -97,4 +97,35 @@ test("declared oversized uploads rejected before Durable Object forwarding",asyn
  const h=harness(),session=await h.login(),before=h.calls();
  assert.equal((await h.call(prefix+"create",{...upload,session,extra:{...upload.extra,"Content-Length":String(5*1048576+1)}})).status,400);
  assert.equal(h.calls(),before);
+});
+
+test("short password accepts exactly six printable characters with uppercase and symbol",()=>{
+ assert.equal(passwordOk("Qx!7az"),true);
+ for(const p of ["Qx!7a","Qx!7azz","qx!7az","Qxa7az","Qx 7az","Qx!7az\n","éX!7az"])assert.equal(passwordOk(p),false);
+});
+test("short password disables legacy login, locks globally and retains existing sessions",async()=>{
+ const h=harness();const legacy=await h.login();h.env.ADMIN_PASSWORD="Qx!7az";
+ assert.equal((await h.call(prefix+"list",{session:legacy})).status,403);
+ assert.equal((await h.call(prefix+"login",{body:{key}})).status,403);
+ const r=await h.call(prefix+"login",{body:{key:h.env.ADMIN_PASSWORD}});
+ assert.equal(r.status,200);assert.match(r.headers.get("Set-Cookie"),/Max-Age=86400/);
+ const session=r.headers.get("Set-Cookie").split(";")[0],record=h.storage.data.get("admin_session");
+ assert.equal(record.keyHash,await credentialTag(h.env));assert.notEqual(record.keyHash,await digest(h.env.ADMIN_PASSWORD));
+ for(let i=0;i<5;i++){
+  const denied=await h.call(prefix+"login",{body:{key:"Zz!7az"},extra:{"CF-Connecting-IP":"192.0.2."+i}});
+  assert.equal(denied.status,i===4?429:403);
+ }
+ const locked=await h.call(prefix+"login",{body:{key:h.env.ADMIN_PASSWORD},extra:{"CF-Connecting-IP":"198.51.100.3"}});
+ assert.equal(locked.status,429);assert.ok(Number(locked.headers.get("Retry-After"))>0);
+ assert.equal((await h.call(prefix+"list",{session})).status,200);
+ assert.equal(h.storage.data.get("admin_login_guard").failures,5);
+ h.storage.data.get("admin_login_guard").until=Date.now()-1;
+ const resumed=await h.call(prefix+"login",{body:{key:h.env.ADMIN_PASSWORD}});assert.equal(resumed.status,200);
+ assert.equal(h.storage.data.has("admin_login_guard"),false);
+ const next=resumed.headers.get("Set-Cookie").split(";")[0];h.env.ADMIN_PASSWORD="Ny!8zx";
+ assert.equal((await h.call(prefix+"list",{session:next})).status,403);
+ assert.ok(!JSON.stringify([...h.storage.data]).includes("Qx!7az"));
+});
+test("invalid short password configuration fails closed",async()=>{
+ const h=harness();h.env.ADMIN_PASSWORD="abc";assert.equal((await h.call(prefix+"login",{body:{key}})).status,503);
 });
