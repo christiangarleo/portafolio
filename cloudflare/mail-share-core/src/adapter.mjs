@@ -1,12 +1,12 @@
 import {POLICY,ShareCore,syncCleanupAlarm} from "./core.mjs";
-import {verifyOperator,validKey,keyOk,newSession,digest,cookie,ttl,readCookie} from "./auth.mjs";
+import {verifyOperator,validKey,credentialOk,passwordOk,passwordMode,credentialTag,newSession,digest,cookie,ttl,readCookie} from "./auth.mjs";
 const H={"Cache-Control":"no-store, private","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow, noarchive","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","Cross-Origin-Resource-Policy":"same-origin"};
 const reply=(status,body)=>Response.json(body,{status,headers:H});
 const bad=()=>reply(400,{status:"invalid"});
 const unavailable=()=>reply(404,{status:"unavailable"});
 const blocked=()=>reply(503,{status:"disabled"});
 const fixtureHashes=new Map([[1024,"2bed9156aba1b147f6b0bb56d1bb3acea649ee3f2c234c9e50607bfea9c9f699"],[1048576,"3d76ea533c587bae5827279ee6c5dfe1278e0a81e260609333f11637b791df50"],[5242880,"04b1662e8d8158118e684bee917e9004e6e543524cfa52d96ec589156f793816"]]);
-const modeOk=env=>(env.SHARE_MODE==="synthetic"||env.SHARE_MODE==="own")&&keyOk(env.ADMIN_KEY);
+const modeOk=env=>(env.SHARE_MODE==="synthetic"||env.SHARE_MODE==="own")&&credentialOk(env);
 const routes=new Set(["/admin/share/api/login","/admin/share/api/logout","/admin/share/api/create","/admin/share/api/list","/admin/share/api/rotate","/admin/share/api/revoke","/api/redeem"]);
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 const random=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -73,8 +73,22 @@ export class ShareVault {
   if(this.env.SHARE_ENABLED!=="true"||!modeOk(this.env)||u.origin!==expectedOrigin||u.search)return blocked();
   // Internal routes are never forwarded from the public entrypoint.
   if(u.pathname==="/__session/start"&&req.method==="POST"){
-   const token=newSession(),now=Date.now(),session={hash:await digest(token),keyHash:await digest(this.env.ADMIN_KEY),expires:now+ttl};
-   await this.storage.transaction(async tx=>{await tx.put("admin_session",session);await syncCleanupAlarm(tx,await tx.get("state"),now);});
+   let input;try{input=await readJson(req);}catch{return bad();}
+   if(!exact(input,["valid"])||typeof input.valid!=="boolean")return bad();
+   const now=Date.now(),tag=await credentialTag(this.env),short=passwordMode(this.env),token=input.valid?newSession():null;
+   const session=token?{hash:await digest(token),keyHash:tag,expires:now+ttl}:null;
+   const outcome=await this.storage.transaction(async tx=>{
+    if(short){
+     let g=await tx.get("admin_login_guard");
+     if(!g||g.keyHash!==tag||!Number.isSafeInteger(g.until)||g.until<=now||!Number.isInteger(g.failures))g={keyHash:tag,failures:0,until:now+900000};
+     if(g.failures>=5)return {status:429,retry:Math.max(1,Math.ceil((g.until-now)/1000))};
+     if(!input.valid){g.failures++;if(g.failures===5)g.until=now+900000;await tx.put("admin_login_guard",g);return g.failures===5?{status:429,retry:900}:{status:403};}
+     await tx.delete("admin_login_guard");
+    }else if(!input.valid)return {status:403};
+    await tx.put("admin_session",session);await syncCleanupAlarm(tx,await tx.get("state"),now);return {status:200};
+   });
+   if(outcome.status===429)return new Response(JSON.stringify({status:"limit"}),{status:429,headers:{...H,"Content-Type":"application/json","Retry-After":String(outcome.retry)}});
+   if(outcome.status!==200)return reply(403,{status:"forbidden"});
    return Response.json({status:"ok"},{headers:{...H,"Set-Cookie":cookie(token)}});
   }
   if(u.pathname==="/__session/check"&&req.method==="GET")return new Response(null,{status:await verifyOperator(req,this.env,this.storage)?204:403,headers:H});
@@ -150,12 +164,14 @@ const vault=env=>env.SHARE_VAULT.get(env.SHARE_VAULT.idFromName("private-vault-v
 export function createWorker(guard=createEdgeGuard()){return {async fetch(req,env){
  if(req.method==="GET")return page(req,env,guard);
  const r=route(req,env);if(r.error)return r.error;
- // Reject invalid login keys at edge before using the vault. No durable writes for guesses.
+ // Legacy key guesses stay at edge; short-password attempts share a durable global lock.
  if(r.path==="/admin/share/api/login"){
   if(!guard(req,"login"))return limited();
   let input;try{input=await readJson(req);}catch{return bad();}
-  if(!exact(input,["key"])||!await validKey(input.key,env))return reply(403,{status:"forbidden"});
-  return vault(env).fetch(new Request(r.expected+"/__session/start",{method:"POST"}));
+  if(!exact(input,["key"])||(passwordMode(env)&&!passwordOk(input.key)))return reply(403,{status:"forbidden"});
+  const valid=await validKey(input.key,env);
+  if(!passwordMode(env)&&!valid)return reply(403,{status:"forbidden"});
+  try{return await vault(env).fetch(new Request(r.expected+"/__session/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({valid})}));}catch{return reply(503,{status:"unavailable"});}
  }
  if(r.path==="/api/redeem"){
   if(!guard(req,"redeem"))return limited();
