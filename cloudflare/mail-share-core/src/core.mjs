@@ -60,6 +60,17 @@ function buildCore(){
     s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
    });
   }
+  // Reference-only grants share the exact same quota, lifetime and revocation state.
+  async createReference({id,hash,filename,slug,days,reference,sha,size,now}){
+   if(!validTime(now)||!idOk(id)||!hashOk(hash)||!fileOk(filename)||!slugOk(slug)||!POLICY.days.includes(days)||!hashOk(sha)||!Number.isSafeInteger(size)||size<16||size>POLICY.maxBytes||typeof reference!=="string"||reference.length>700||!/^[A-Za-z0-9_-]+\.[a-f0-9]{64}$/.test(reference))return fail("invalid");
+   return this.storage.transaction(async tx=>{
+    const s=await tx.get("state")||fresh();await clean(tx,s,now);
+    if(s.items.length>=POLICY.maxActive||s.issues.length>=POLICY.maxIssues){await this.save(tx,s,now);return fail("limit");}
+    if(s.items.some(m=>m.id===id||m.hash===hash)){await this.save(tx,s,now);return fail("conflict");}
+    const m={id,hash,filename,slug,size,count:0,reference,sha,expires:days===0?null:now+days*DAY,requests:0};
+    s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
+   });
+  }
   async list(now){
    if(!validTime(now))return fail("invalid");
    return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await this.save(tx,s,now);return {status:"ok",items:s.items.map(view)};});
@@ -72,6 +83,11 @@ function buildCore(){
     if(!m)return fail("unavailable");
     const recent=s.bytes.filter(e=>e.at>now-DAY);
     if(recent.reduce((sum,e)=>sum+e.size,0)+m.size>POLICY.maxDailyBytes)return fail("unavailable");
+    if(m.reference){
+     // Reserve BEFORE external retrieval. Failed retrieval consumes the reservation conservatively.
+     m.requests++;s.bytes=recent.concat({at:now,size:m.size});await tx.put("state",s);
+     return {status:"ready",reference:m.reference,sha:m.sha,size:m.size,filename:m.filename};
+    }
     const parts=[];for(let i=0;i<m.count;i++)parts.push(await tx.get(key(m.id,i)));
     const bytes=assemble(parts,m.size);m.requests++;s.bytes=recent.concat({at:now,size:m.size});await tx.put("state",s);
     return {status:"ready",bytes,filename:m.filename};
