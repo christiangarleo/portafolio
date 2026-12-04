@@ -12,7 +12,7 @@ const require=createRequire(join(tools,"package.json"));
 const {chromium,request}=require("playwright");
 const bin=join(tools,"node_modules",".bin","wrangler");
 const dir=await mkdtemp(join(tmpdir(),"cga-share-runtime-"));
-const origin="https://127.0.0.1:8787",key=randomBytes(32).toString("hex"),password="Q!"+randomBytes(2).toString("hex");
+const origin="https://127.0.0.1:8787",key=randomBytes(32).toString("hex"),password="Q?"+randomBytes(2).toString("hex").slice(0,3);
 const configPath="wrangler.local.qa.generated.jsonc";
 const config=JSON.parse(await readFile("wrangler.candidate.jsonc","utf8"));
 config.name="cga-mail-share-local-ci";config.vars={SHARE_ENABLED:"true",SHARE_ORIGIN:origin,SHARE_MODE:"synthetic",ADMIN_KEY:key,ADMIN_PASSWORD:password};
