@@ -294,7 +294,7 @@ button.primary{background:#171717;color:white;border-color:#171717;font-weight:7
 <div class="adminSectionHeader">
   <div><h1>CV por empresa</h1></div>
   <div class="adminSectionActions">
-    <button id="newCVToggle" type="button" data-cga-icon="plus" class="primary" aria-expanded="false" aria-controls="cvUploadForm">Nuevo CV</button>
+    <button id="newCVToggle" type="button" data-cga-icon="plus" class="primary" aria-expanded="false" aria-controls="cvUploadForm">Cargar CV específico</button>
   </div>
 </div>
 <div id="cvUploadForm" class="adminCompactForm cgaGlassForm cgaFormControls" hidden>
@@ -318,16 +318,16 @@ button.primary{background:#171717;color:white;border-color:#171717;font-weight:7
 </div><p><button class="primary" type="submit" id="uploadButton" data-cga-icon="upload">Guardar CV</button></p>
 </form>
 </div>
-</section>
-<section class="panel"><div class="adminSectionHeader">
-  <div><h2>CV asignados por empresa</h2><p id="documentsCount" class="adminTiny">Cargando…</p></div>
+<div id="companyDocuments" hidden>
+<div class="adminSectionHeader">
+  <div><p id="documentsCount" class="adminTiny">Cargando…</p></div>
   <div class="adminFilterLine">
     <div class="adminSearchWrap cgaFormControls"><label for="documentsFilter" class="srOnly">Buscar CV</label>
       <svg class="cgaIcon" viewBox="0 0 24 24" aria-hidden="true"><use href="/theme/icons.svg#search"></use></svg>
       <input id="documentsFilter" type="search" placeholder="Buscar empresa, ID o vacante…" autocomplete="off" aria-label="Buscar CV"></div>
     <button id="reloadDocuments" type="button" class="cgaIconOnly cgaSoftButton" data-cga-icon="refresh" aria-label="Actualizar documentos" title="Actualizar documentos"></button>
   </div>
-</div><div id="documents" class="cgaFormControls">Sin documentos todavía.</div></section></div>
+</div><div id="documents" class="cgaFormControls"></div></div></section></div>
  <div id="adminPanePortfolio" class="adminPane" role="tabpanel" aria-labelledby="adminTabPortfolio" hidden><section class="panel" id="publicPortfolios">
   <div class="adminSectionHeader">
     <div><h1>Portafolios</h1><p class="cgaMeta">Administrá los PDF en cada idioma.</p></div>
@@ -401,7 +401,7 @@ button.primary{background:#171717;color:white;border-color:#171717;font-weight:7
 <aside id="mailSettingsPanel" aria-label="Configuración rápida de correo" hidden><div class="cgaComposerHeader"><strong>Configuración rápida</strong><button id="mailSettingsClose" type="button" aria-label="Cerrar configuración">×</button></div><div id="mailSignatureSettings" class="cgaFormControls"></div></aside><div id="mailComposerHost" class="cgaFormControls"></div>
 <div id="status" role="status" aria-live="polite" hidden></div>
 </main>
-<script type="module" src="./panel.js?v=20261204-library-qa"></script>
+<script type="module" src="./panel.js?v=20261204-library-compact"></script>
 <script src="/theme/modern.js?v=20261126-crm-dialog1" defer></script>
   <script src="/theme/theme.js?v=20261126-svg-morph2" defer></script>
 </body></html>
