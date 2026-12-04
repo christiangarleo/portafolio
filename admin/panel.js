@@ -356,23 +356,18 @@ for(const lang of Object.keys(publicPortfolioDisplay)){
 function node(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
 async function loadDocuments(){
  const {data,error}=await sb.from("portfolio_cv_documents").select("*").order("created_at",{ascending:false}).limit(200);
- const target=el("documents");target.replaceChildren();
- if(error){target.textContent=error.message;return;}
+ const target=el("documents"), group=el("companyDocuments");
+ target.replaceChildren();
+ if(error){
+   group.hidden=false;
+   target.textContent=error.message;
+   return;
+ }
  documents=data||[];
  documentsLoaded=true;
+ group.hidden=documents.length===0;
  refreshOverview();
- if(!documents.length){
-   target.textContent="";
-   const empty=node("div",undefined,"adminEmptyState");
-   const title=node("h3","Sin CV asignados por empresa");
-   const subtitle=node("p","Agregá el primer CV personalizado.");
-   const button=node("button","Nuevo CV");
-   button.type="button";button.dataset.cgaIcon="plus";
-   button.addEventListener("click",()=>setCVFormOpen(true));
-   empty.append(title,subtitle,button);target.append(empty);
-   window.CGAIcons?.decorate(empty);
-   applyDocumentFilter();return;
- }
+ if(!documents.length){applyDocumentFilter();return;}
  for(const x of documents){
    const box=node("article",undefined,"item");const title=node("strong",x.company_name+" · "+x.ruc+" · "+x.role_name);
    const tags=node("div");
