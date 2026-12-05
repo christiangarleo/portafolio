@@ -21,7 +21,7 @@ export function createDocumentService({sb,actor}){
   if(reusable&&!IMAGE_TYPES.includes(mime))throw Error("Seleccioná una imagen.");
   if(catalog&&(reusable||!["general","personalizado","otro"].includes(catalog.kind)||(catalog.kind!=="otro"&&mime!=="application/pdf")||![0,1,3,7,15,30].includes(catalog.days)))throw Error("Tipo de documento, formato o permanencia inválidos.");
   const bytes=new Uint8Array(await file.arrayBuffer());checkFileBytes(bytes,mime);const sha=await fileDigest(bytes);guard(u,g);
-  let row=(catalog||mime==="application/pdf")?await findCV(u,g,sha):null,existing=Boolean(row);
+  let row=!reusable?await findCV(u,g,sha):null,existing=Boolean(row);
   if(row&&!catalog&&row.library_expires_at!=null)throw Error("Un documento temporal no puede usarse como adjunto tradicional.");
   if(row&&catalog&&(row.library_kind!==catalog.kind||(row.library_retention_days??0)!==catalog.days))throw Error("El mismo archivo ya existe con otra clasificación o permanencia. No se creará otra copia ni se cambiará su vencimiento.");
   if(row&&!catalog&&row.library_archived)throw Error("El PDF ya está archivado en la biblioteca. Reactivalo antes de adjuntarlo.");
