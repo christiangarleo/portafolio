@@ -24,7 +24,7 @@ function modal(title,build){
  if(active)return Promise.resolve(null);
  return new Promise(resolve=>{
   const previous=document.activeElement,d=make("dialog"),form=make("form"),h=make("h2",title),actions=make("div");
-  d.className="cgaGlassForm cgaFormControls cgaAdminDialog";h.id="cgaShareDialogTitle";d.setAttribute("aria-labelledby",h.id);
+  d.className="cgaGlassForm cgaFormControls cgaAdminDialog cgaShareDialog";h.id="cgaShareDialogTitle";d.setAttribute("aria-labelledby",h.id);
   actions.className="cgaDialogActions";form.append(h);d.append(form);document.body.append(d);active=true;
   let result=null;
   const finish=value=>{result=value;d.close();};
@@ -50,10 +50,10 @@ export const shareDialog={
   const temporary=expiresAt!==null,deadline=temporary?Date.parse(expiresAt):Infinity;
   for(const n of [0,30,15,7,3,1]){if(temporary&&n!==0&&Date.now()+n*86400000+60000>deadline)continue;const opt=make("option",n===0?(temporary?"Hasta que venza el archivo":"Indefinido"):n===1?"1 día":n+" días");opt.value=String(n);days.append(opt);}days.value=temporary?"0":"7";
   const note=make("p");note.className="cgaMeta";
-  const consentLabel=make("label"),consent=make("input");consent.type="checkbox";consentLabel.append(consent,document.createTextNode(" Autorizo el acceso sin código: cualquier persona que conozca o adivine esta dirección podrá descargar el PDF."));
+  const consentLabel=make("label"),consent=make("input");consent.type="checkbox";consentLabel.className="cgaShareConsent";const consentText=make("span","Autorizo el acceso sin código: cualquier persona que conozca o adivine esta dirección podrá descargar el PDF.");consentLabel.append(consent,consentText);
   const error=make("p");error.setAttribute("role","alert");
-  const update=()=>{const prefix=mode.value==="private"?LEGACY_PREFIX:SHARE_PREFIX;consentLabel.hidden=mode.value!=="public";consent.required=mode.value==="public";if(mode.value!=="public")consent.checked=false;note.textContent=(mode.value==="public"?"La URL pública no es una contraseña. Al reutilizar el nombre, una URL anterior podrá apuntar al nuevo documento.":mode.value==="protected"?"Se generará un código de acceso separado de la URL. Compartilo por otro canal.":"La URL contiene un token privado.")+" Máximo 10 descargas. "+(rotation?"Se conservan los usos y vencimiento del enlace actual.":"La vigencia del archivo original no cambia.")+(temporary&&!rotation?" Este archivo vence el "+new Date(deadline).toLocaleString("es-PE")+".":"");try{preview.textContent=prefix+accessSlug(field.value,mode.value);error.textContent="";}catch{preview.textContent=prefix+"…";}};
-  field.oninput=update;mode.onchange=()=>{consent.checked=false;update();};update();
+  const update=()=>{const prefix=mode.value==="private"?LEGACY_PREFIX:SHARE_PREFIX;consentLabel.hidden=mode.value!=="public";consent.required=mode.value==="public";if(mode.value!=="public")consent.checked=false;note.textContent=(mode.value==="public"?"La URL pública no es una contraseña. Al reutilizar el nombre, una URL anterior podrá apuntar al nuevo documento.":mode.value==="protected"?"Se generará un código de acceso separado de la URL. Compartilo por otro canal.":"La URL contiene un token privado.")+((rotation?"":days.value==="0"&&!temporary?" Los enlaces indefinidos nuevos no tienen tope acumulado de descargas; se aplican cuotas diarias. ":" Máximo 10 descargas. ")) +(rotation?"Se conservan los usos y vencimiento. Si es indefinido, se habilita la nueva política de descargas sin tope acumulado.":"La vigencia del archivo original no cambia.")+(temporary&&!rotation?" Este archivo vence el "+new Date(deadline).toLocaleString("es-PE")+".":"");try{preview.textContent=prefix+accessSlug(field.value,mode.value);error.textContent="";}catch{preview.textContent=prefix+"…";}};
+  field.oninput=update;days.onchange=update;mode.onchange=()=>{consent.checked=false;update();};update();
   form.append(modeLabel,mode,label,field,preview);if(!rotation)form.append(durationLabel,days);form.append(note,consentLabel,error);
   button("Cancelar").onclick=()=>finish(null);
   const submit=button(rotation?"Confirmar modificación":"Generar enlace",true);submit.type="submit";
