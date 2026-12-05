@@ -1,0 +1,31 @@
+name: CGA CRM authenticated Share management QA
+on:
+  push:
+    branches: ['qa/crm-share-management-20261204']
+permissions:
+  contents: read
+jobs:
+  integrated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 18f04f096089d23de13faf7a64a08d097422631e
+          path: share-management
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and contract tests
+        env:
+          CGA_SHARE_QA_ROOT: ${{ github.workspace }}/share-management
+        run: |
+          node --check admin/document-service.js
+          node --check admin/cv-library-ui.js
+          node --check admin/panel.js
+          node --check supabase/functions/portfolio-cv-portal/document-share-bridge.mjs
+          node --test tests/share-library-ui.test.mjs tests/document-share-cross-component.test.mjs
