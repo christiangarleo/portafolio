@@ -147,7 +147,7 @@ begin
  ), leased as (
   insert into cga_document_private.file_cleanup as t(file_id,owner_id,lease_id,lease_until,attempts)
    select due.id,due.user_id,gen_random_uuid(),clock_timestamp()+interval '5 minutes',1 from due
-   on conflict(file_id) do update set lease_id=excluded.lease_id,lease_until=excluded.lease_until,attempts=t.attempts+1
+   on conflict on constraint file_cleanup_pkey do update set lease_id=excluded.lease_id,lease_until=excluded.lease_until,attempts=t.attempts+1
     where t.completed_at is null and t.lease_until<=clock_timestamp() and t.owner_id=excluded.owner_id
    returning t.file_id,t.owner_id,t.lease_id
  ) select leased.file_id,leased.owner_id,leased.lease_id from leased;
