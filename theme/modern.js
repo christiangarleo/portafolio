@@ -77,7 +77,7 @@
       const form=document.createElement("form");
       const heading=document.createElement("h2");
       heading.id="cgaAdminDialogTitle";
-      heading.textContent=mode==="confirm"?"Confirmar acción":mode==="copy"?"Copiar información":"Editar información";
+      heading.textContent=danger&&mode==="edit"?"Eliminar definitivamente":mode==="confirm"?"Confirmar acción":mode==="copy"?"Copiar información":"Editar información";
       const text=document.createElement("p");text.id="cgaAdminDialogMessage";text.textContent=message;
       form.append(heading,text);
       let field;
@@ -92,7 +92,7 @@
       const cancel=document.createElement("button");cancel.type="button";cancel.className="cgaFormButton";cancel.textContent=mode==="copy"?"Cerrar":"Cancelar";
       cancel.autofocus=true;
       const ok=document.createElement("button");ok.type=mode==="copy"?"button":"submit";ok.className="cgaFormButton cgaDialogConfirm";
-      ok.textContent=mode==="copy"?"Seleccionar texto":mode==="edit"?"Guardar":danger?"Confirmar eliminación":"Confirmar";
+      ok.textContent=mode==="copy"?"Seleccionar texto":mode==="edit"?(danger?"Eliminar":"Guardar"):danger?"Confirmar eliminación":"Confirmar";
       if(danger)ok.classList.add("cgaDialogDanger");
       actions.append(cancel,ok);form.append(actions);dialog.append(form);document.body.append(dialog);activeDialog=dialog;
       let result=mode==="confirm"?false:null;
@@ -108,7 +108,7 @@
   }
   window.CGADialog={
     confirm:(message,options={})=>askDialog(message,{...options,mode:"confirm"}),
-    edit:(message,value)=>askDialog(message,{mode:"edit",value}),
+    edit:(message,value,options={})=>askDialog(message,{...options,mode:"edit",value}),
     copy:(message,value)=>askDialog(message,{mode:"copy",value})
   };
   window.CGAIcons={makeIcon,decorate};
