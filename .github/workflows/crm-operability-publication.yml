@@ -1,0 +1,83 @@
+name: CGA operability production acceptance
+on:
+  push:
+    branches: ['ops/share-worker-deploy-20261205']
+    paths: ['.github/workflows/crm-operability-publication.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b3b19ab62c15848ed3b3bdcf87e334ec5577caba
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify published CRM assets and unavailable paths
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          import {setTimeout as sleep} from 'node:timers/promises';
+          const base='https://christianarleo.com',share='https://compartir.christianarleo.com';
+          const paths=['admin/index.html','admin/panel.js','admin/document-service.js','admin/cv-library-ui.js','admin/share-ui.js','admin/mail-format-ui.js','admin/solicitudes.js','admin/operability.css','theme/modern.js'];
+          let bad=[];
+          for(let i=0;i<7;i++){
+            bad=[];
+            for(const p of paths){
+              try{const r=await fetch(base+'/'+p+'?cga_release=b3b19ab6',{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok||await r.text()!==await readFile(p,'utf8'))bad.push(p);}catch{bad.push(p);}
+            }
+            if(!bad.length)break;
+            if(i<6)await sleep(10000);
+          }
+          assert.deepEqual(bad,[]);
+          console.log('PASS nine production assets match release');
+          const slug='qa-nonexistent-'+crypto.randomUUID().replaceAll('-','');
+          const landing=await fetch(share+'/'+slug,{signal:AbortSignal.timeout(10000)});assert.equal(landing.status,200);
+          const r=await fetch(share+'/api/clean-redeem',{method:'POST',headers:{'Content-Type':'application/json',Origin:share},body:JSON.stringify({slug,code:null}),signal:AbortSignal.timeout(10000)});assert.equal(r.status,404);
+          console.log('PASS nonexistent clean grant fails closed');
+          JS
+      - name: Render real Share dialog in an isolated browser fixture
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html=Path('admin/index.html').read_text()
+          style=re.search(r'<style>.*?</style>',html,re.S).group(0)
+          Path('qa-operability-dialog.html').write_text('''<!doctype html><html class="cgaModern" data-theme="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1">'''+style+'''<link rel="stylesheet" href="/theme/theme.css"><link rel="stylesheet" href="/theme/modern.css"><link rel="stylesheet" href="/admin/operability.css"></head><body><div id="loginPanel" hidden></div><script type="module">
+          import {shareDialog} from "/admin/share-ui.js";
+          const theme=new URLSearchParams(location.search).get("theme")||"dark";
+          document.documentElement.dataset.theme=theme;
+          void shareDialog.configure({name:"Synthetic QA PDF",slug:"professional-cv",defaultAccess:"public"});
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            const d=document.querySelector("dialog"),f=d?.querySelector("form"),c=d?.querySelector('input[type=checkbox]');
+            const r=c?.getBoundingClientRect(),bg=d&&getComputedStyle(d).backgroundImage;
+            const ok=Boolean(d?.open&&r&&Math.abs(r.width-16)<1&&Math.abs(r.height-16)<1&&d.scrollWidth<=d.clientWidth+1&&f.scrollWidth<=f.clientWidth+1&&bg==="none");
+            document.body.dataset.qa=ok?"pass":"fail";
+            document.body.dataset.measure=JSON.stringify({viewport:innerWidth,checkbox:r&&[r.width,r.height],dialog:d&&[d.scrollWidth,d.clientWidth],form:f&&[f.scrollWidth,f.clientWidth],background:bg});
+          }));
+          </script></body></html>''')
+          PY
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/cga-qa-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -n "$browser"
+          for mode in dark light; do
+            for width in 375 1000; do
+              "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size="$width,900" --virtual-time-budget=6000 --dump-dom "http://127.0.0.1:8765/qa-operability-dialog.html?theme=$mode" >/tmp/cga-dialog.html 2>/tmp/cga-browser.log
+              python3 - <<'PY'
+          from pathlib import Path
+          import re, html
+          s=Path('/tmp/cga-dialog.html').read_text()
+          m=re.search(r'<body[^>]*data-measure="([^"]+)"',s)
+          print('Browser measurement:',html.unescape(m.group(1)) if m else 'not available')
+          assert 'data-qa="pass"' in s, 'Dialog overflow, checkbox or flat background failed'
+          PY
+            done
+          done
+          echo "PASS isolated real browser layout in dark/light at both viewport sizes"
