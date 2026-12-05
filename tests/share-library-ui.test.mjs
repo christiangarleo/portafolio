@@ -27,5 +27,5 @@ test("both interfaces use the same service, no misleading redirect",async()=>{
  assert.match(lib,/btn\("Generar enlace"/);assert.match(lib,/issueCatalogLink/);
  assert.match(panel,/sharePDF:documentService.sharePDF/);assert.match(mail,/issueCatalogLink/);
  assert.match(mail,/if\(!cloudflare\|\|!assetLibrary\?\.sharePDF\|\|!assetLibrary\?\.listAttachments\)button/);
- assert.match(html,/Administrar enlaces activos/);
+ assert.match(html,/Enlaces activos de mi biblioteca/);assert.match(lib,/library\.rotateShare/);assert.match(lib,/library\.revokeShare/);assert.match(panel,/listShares:documentService\.listShares/);
 });
