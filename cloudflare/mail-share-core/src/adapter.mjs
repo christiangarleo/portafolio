@@ -58,9 +58,10 @@ async function readJson(req){
 function link(expected,slug,token){return expected+"/descargar/"+slug+"#t="+token;}
 const accessOk=v=>["private","public","protected"].includes(v);
 const publicPath=path=>/^\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)&&path.length<=65&&!["/admin","/api","/ui","/theme","/assets","/descargar","/robots","/favicon","/cdn-cgi"].includes(path);
+const codeOk=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
 const publicRoute=path=>["/api/redeem","/api/clean-info","/api/clean-redeem"].includes(path);
-const issuedLink=(expected,item,token)=>item.access==="public"?{link:expected+"/"+item.slug}:item.access==="protected"?{link:expected+"/"+item.slug,code:token}:{link:link(expected,item.slug,token)};
-const cleanInput=(path,input)=>path==="/api/clean-info"?exact(input,["slug"])&&slugOk(input.slug):exact(input,["slug","code"])&&slugOk(input.slug)&&(input.code===null||tokenOk(input.code));
+const issuedLink=(expected,item,token)=>item.access==="public"?{link:expected+"/"+item.slug}:item.access==="protected"?{link:expected+"/"+item.slug,code:token.slice(0,32)}:{link:link(expected,item.slug,token)};
+const cleanInput=(path,input)=>path==="/api/clean-info"?exact(input,["slug"])&&slugOk(input.slug):exact(input,["slug","code"])&&slugOk(input.slug)&&(input.code===null||codeOk(input.code));
 const mapStatus={ready:200,ok:200,revoked:200,invalid:400,limit:429,conflict:409,unavailable:404};
 function result(r){return reply(mapStatus[r.status]||503,r);}
 const interval=3600000;
@@ -113,11 +114,11 @@ export class ShareVault {
     }
     if(u.pathname==="/api/bridge/rotate"){
      if(!(exact(input,["owner","id","slug"])||exact(input,["owner","id","slug","access"])&&accessOk(input.access))||typeof input.owner!=="string"||!slugOk(input.slug))return bad();
-     const token=random(32),rotated=await this.core.rotate({owner:input.owner,id:input.id,slug:input.slug,access:input.access,hash:await hash(token),now:Date.now()});
+     const token=random(32),rotated=await this.core.rotate({owner:input.owner,id:input.id,slug:input.slug,access:input.access,hash:await hash(token),protectedHash:await hash(token.slice(0,32)),now:Date.now()});
      return rotated.status==="ready"?reply(200,{...rotated,...issuedLink(expectedOrigin,rotated.item,token)}):result(rotated);
     }
     if(!(exact(input,["id","filename","slug","days","reference","sha","size"])||exact(input,["id","filename","slug","days","reference","sha","size","access"])&&accessOk(input.access)))return bad();
-    const token=random(32),created=await this.core.createReference({...input,hash:await hash(token),now:Date.now()});
+    const token=random(32),created=await this.core.createReference({...input,hash:await hash(input.access==="protected"?token.slice(0,32):token),now:Date.now()});
     return created.status==="ready"?reply(201,{...created,...issuedLink(expectedOrigin,created.item,token)}):result(created);
    }catch{return unavailable();}
   }
@@ -178,7 +179,7 @@ export class ShareVault {
    if(path==="/admin/share/api/revoke"){if(!exact(input,["id"]))return bad();return result(await this.core.revoke({id:input.id,now}));}
    if(path==="/admin/share/api/rotate"){
     if(!exact(input,["id","slug"])||!slugOk(input.slug))return bad();
-    const token=random(32),rotated=await this.core.rotate({id:input.id,slug:input.slug,hash:await hash(token),now});
+    const token=random(32),rotated=await this.core.rotate({id:input.id,slug:input.slug,hash:await hash(token),protectedHash:await hash(token.slice(0,32)),now});
     return rotated.status==="ready"?reply(200,{...rotated,...issuedLink(expected,rotated.item,token)}):result(rotated);
    }
    if(path==="/api/clean-info"){if(!cleanInput(path,input))return unavailable();return result(await this.core.cleanInfo({slug:input.slug,now}));}
