@@ -2,8 +2,8 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { attachMailFormat } from "./mail-format-ui.js?v=15-share-library";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
-import { createDocumentService } from "./document-service.js?v=4-cutover-qa";
-import { mountCVLibrary } from "./cv-library-ui.js?v=3-share-library";
+import { createDocumentService } from "./document-service.js?v=5-share-management";
+import { mountCVLibrary } from "./cv-library-ui.js?v=4-share-management";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=26-private-publication-qa";
@@ -55,7 +55,7 @@ let currentUser=null, isAdmin=false, documents=[];let draftOpening=false,activeD
 window.addEventListener("beforeunload",e=>{if(draftDirty){e.preventDefault();e.returnValue="";}});
 const documentService=createDocumentService({sb,actor:()=>isAdmin?currentUser?.id:null});
 const mailLibrary=documentService;
-const cvLibrary={list:documentService.listCV,upload:documentService.uploadCV,edit:documentService.editCV,download:id=>documentService.download(id,{cvOnly:true}),sharePDF:documentService.sharePDF,clear:documentService.clear};
+const cvLibrary={list:documentService.listCV,upload:documentService.uploadCV,edit:documentService.editCV,download:id=>documentService.download(id,{cvOnly:true}),sharePDF:documentService.sharePDF,listShares:documentService.listShares,rotateShare:documentService.rotateShare,revokeShare:documentService.revokeShare,clear:documentService.clear};
 let cvLibraryCount=null;
 const libraryUI=mountCVLibrary({library:cvLibrary,el,notice,refreshUses:loadDocuments,getUses:id=>documentsLoaded?documents.filter(x=>x.library_file_id===id):null,onCount:value=>{cvLibraryCount=value;el("statCV").textContent=value===null?"—":String(value);}});
 const signatureStore=createSignatureStore({richVersion:2,auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
