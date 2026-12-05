@@ -4,6 +4,9 @@ function buildCore(){
  const idOk=v=>typeof v==="string"&&/^[0-9a-f]{32}$/.test(v);
  const hashOk=v=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
  const slugOk=v=>typeof v==="string"&&v.length<=64&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v);
+ const modes=["private","public","protected"],modeOf=m=>m.access||"private";
+ const reserved=new Set(["admin","api","ui","theme","assets","descargar","robots","favicon","cdn-cgi"]);
+ const cleanSlug=s=>slugOk(s)&&!reserved.has(s);
  const fileOk=v=>typeof v==="string"&&v.length<=120&&/^[A-Za-z0-9][A-Za-z0-9 ._-]*\.pdf$/i.test(v)&&!v.includes("..");
  const validTime=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000-30*DAY;
  // null is an explicit no-expiry marker; never coerce it to epoch zero.
@@ -38,7 +41,7 @@ function buildCore(){
  const owned=(m,owner)=>owner===undefined||referenceIdentity(m)?.owner===owner;
  const key=(id,i)=>"pdf:"+id+":"+i;
  const fresh=()=>({items:[],issues:[],bytes:[]});
- const view=({id,filename,slug,size,expires,requests})=>({id,filename,slug,size,expires,requests});
+ const view=({id,filename,slug,size,expires,requests,access})=>({id,filename,slug,size,expires,requests,...(access&&access!=="private"?{access}:{})});
  const quota=(s,now)=>({active:s.items.length,maxActive:POLICY.maxActive,issued:s.issues.length,maxIssues:POLICY.maxIssues,nextIssueAt:s.issues.length>=POLICY.maxIssues?Math.min(...s.issues)+DAY:null});
  async function clean(tx,state,now){
   state.issues=state.issues.filter(t=>t>now-DAY);
@@ -77,8 +80,8 @@ function buildCore(){
    });
   }
   // Reference-only grants share the exact same quota, lifetime and revocation state.
-  async createReference({id,hash,filename,slug,days,reference,sha,size,now}){
-   if(!validTime(now)||!idOk(id)||!hashOk(hash)||!fileOk(filename)||!slugOk(slug)||!POLICY.days.includes(days)||!hashOk(sha)||!Number.isSafeInteger(size)||size<16||size>POLICY.maxBytes||typeof reference!=="string"||reference.length>700||!/^[A-Za-z0-9_-]+\.[a-f0-9]{64}$/.test(reference))return fail("invalid");
+  async createReference({id,hash,filename,slug,days,reference,sha,size,now,access="private"}){
+   if(!modes.includes(access)||(access!=="private"&&!cleanSlug(slug))||!validTime(now)||!idOk(id)||!hashOk(hash)||!fileOk(filename)||!slugOk(slug)||!POLICY.days.includes(days)||!hashOk(sha)||!Number.isSafeInteger(size)||size<16||size>POLICY.maxBytes||typeof reference!=="string"||reference.length>700||!/^[A-Za-z0-9_-]+\.[a-f0-9]{64}$/.test(reference))return fail("invalid");
    return this.storage.transaction(async tx=>{
     const s=await tx.get("state")||fresh();await clean(tx,s,now);
     if(s.items.length>=POLICY.maxActive||s.issues.length>=POLICY.maxIssues){await this.save(tx,s,now);return fail("limit");}
@@ -87,7 +90,7 @@ function buildCore(){
     const deadline=ref?.exp;
     if(deadline!==undefined&&deadline!==null&&(!validTime(deadline)||deadline<=now)){await this.save(tx,s,now);return fail("invalid");}
     const expires=deadline===undefined||deadline===null?requested:requested===null?deadline:Math.min(requested,deadline);
-    const m={id,hash,filename,slug,size,count:0,reference,sha,expires,requests:0};
+    const m={id,hash,filename,slug,size,count:0,reference,sha,expires,requests:0,...(access==="private"?{}:{access})};
     s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
    });
   }
@@ -108,10 +111,14 @@ function buildCore(){
     return {status:"revoked",count:matches.length};
    });
   }
-  async redeem({hash,slug,now}){
-   if(!validTime(now)||!hashOk(hash)||!slugOk(slug))return fail("unavailable");
+  async cleanInfo({slug,now}){
+   if(!cleanSlug(slug)||!validTime(now))return fail("unavailable");
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh(),m=s.items.find(m=>m.slug===slug&&modeOf(m)!=="private"&&active(m,now)&&m.requests<POLICY.maxDownloads);return m?{status:"ok",access:modeOf(m)}:fail("unavailable");});
+  }
+  async redeem({hash,slug,now,cleanLink=false}){
+   if(!validTime(now)||!slugOk(slug)||(cleanLink?(!cleanSlug(slug)||(hash!==null&&!hashOk(hash))):!hashOk(hash)))return fail("unavailable");
    return this.storage.transaction(async tx=>{
-    const s=await tx.get("state")||fresh();const m=s.items.find(m=>m.hash===hash&&m.slug===slug&&active(m,now)&&m.requests<POLICY.maxDownloads);
+    const s=await tx.get("state")||fresh();const m=s.items.find(m=>m.slug===slug&&active(m,now)&&m.requests<POLICY.maxDownloads&&(cleanLink?(modeOf(m)==="public"&&hash===null||modeOf(m)==="protected"&&m.hash===hash):modeOf(m)==="private"&&m.hash===hash));
     // Do not write or scan chunks on invalid/public unauthenticated guesses.
     if(!m)return fail("unavailable");
     const recent=s.bytes.filter(e=>e.at>now-DAY);
@@ -131,11 +138,13 @@ function buildCore(){
    return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(m=>m.id===id&&owned(m,owner));if(!m){await this.save(tx,s,now);return fail("unavailable");}
     for(let i=0;i<m.count;i++)await tx.delete(key(id,i));s.items=s.items.filter(x=>x.id!==id);await this.save(tx,s,now);return fail("revoked");});
   }
-  async rotate({id,hash,slug,now,owner}){
-   if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now)||(owner!==undefined&&!uuid(owner)))return fail("invalid");
+  async rotate({id,hash,slug,now,owner,access}){
+   if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now)||(owner!==undefined&&!uuid(owner))||(access!==undefined&&!modes.includes(access)))return fail("invalid");
    return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&owned(x,owner)&&x.requests<POLICY.maxDownloads);if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
     if(s.items.some(x=>x.id!==id&&x.slug===slug)){await this.save(tx,s,now);return fail("conflict");}
-    m.hash=hash;m.slug=slug;await this.save(tx,s,now);return {status:"ready",item:view(m)};});
+    const next=access??modeOf(m);if(next!=="private"&&(!cleanSlug(slug)||!referenceIdentity(m))){await this.save(tx,s,now);return fail("invalid");}
+    if(modeOf(m)==="public"&&next==="public"&&slug===m.slug){await this.save(tx,s,now);return fail("conflict");}
+    m.hash=hash;m.slug=slug;if(next==="private")delete m.access;else m.access=next;await this.save(tx,s,now);return {status:"ready",item:view(m)};});
   }
   async cleanup(now){return this.list(now);}
  }
