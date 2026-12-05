@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {webcrypto} from "node:crypto";
-import {createWorker,createEdgeGuard,ShareVault} from "../src/adapter.mjs";
+import {createWorker,createEdgeGuard,ShareVault,fetchReference} from "../src/adapter.mjs";
 import {verifyOperator,passwordOk,credentialTag,digest} from "../src/auth.mjs";
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const base="https://qa.example",key="a".repeat(64),prefix="/admin/share/api/";
@@ -170,4 +170,24 @@ test("server bridge is gated, stores only references, verifies retrieved bytes a
  corrupt=true;assert.equal((await h.call("/api/redeem",{body:{token,slug:"cv-reference"}})).status,404);assert.equal(h.storage.data.get("state").items.find(x=>x.id===d.item.id).requests,2);
  h.env.SHARE_REFERENCE_ONLY="true";const listed=await (await h.call(prefix+"list",{session:s})).json();assert.equal(listed.referenceOnly,true);assert(!JSON.stringify(listed).includes(ref));assert.equal((await h.call(prefix+"create",{...upload,session:s})).status,403);assert.equal((await h.call("/api/redeem",{body:{token:legacyToken,slug:"cv-marketing"}})).status,200);
  await h.call(prefix+"revoke",{session:s,body:{id:d.item.id}});assert.equal((await h.call("/api/redeem",{body:{token,slug:"cv-reference"}})).status,404);
+});
+
+test("provider fetch uses compatible manual redirects and rejects every non-200 or redirected response",async()=>{
+ const env={SHARE_BRIDGE_KEY:"c".repeat(64)},ref="synthetic.reference";
+ let calls=0;
+ const checked=response=>async(url,options)=>{
+  calls++;assert.equal(url,"https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-cv-portal");
+  assert.equal(options.redirect,"manual");assert.equal(options.headers["Cache-Control"],"no-store");
+  assert.equal(options.headers["X-CGA-Bridge-Key"],env.SHARE_BRIDGE_KEY);
+  assert.equal(options.signal.aborted,false);assert.deepEqual(JSON.parse(options.body),{action:"share_read",reference:ref});
+  return response;
+ };
+ for(const status of [201,206,301,302,303,307,308,403,503]){
+  await assert.rejects(fetchReference(ref,env,checked(new Response(fixture,{status,headers:{"Content-Type":"application/pdf",Location:"https://untrusted.example"}}))),/reference unavailable/);
+ }
+ await assert.rejects(fetchReference(ref,env,checked(new Response(fixture,{headers:{"Content-Type":"text/plain"}}))),/reference unavailable/);
+ const redirected=new Response(fixture,{headers:{"Content-Type":"application/pdf"}});Object.defineProperty(redirected,"redirected",{value:true});
+ await assert.rejects(fetchReference(ref,env,checked(redirected)),/reference unavailable/);
+ assert.deepEqual(await fetchReference(ref,env,checked(new Response(fixture,{headers:{"Content-Type":"application/pdf"}}))),fixture);
+ assert.equal(calls,12);
 });
