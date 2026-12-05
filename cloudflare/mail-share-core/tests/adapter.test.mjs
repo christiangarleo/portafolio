@@ -246,3 +246,38 @@ test("unique active names, rolling quota and exact signed expiry; no cross-file 
  assert.equal(l.quota.issued,4);assert.equal(l.quota.active,2);
  const redir=await h.worker.fetch(new Request(base+"/admin/share"),h.env);assert.equal(redir.status,308);assert.equal(redir.headers.get("Location"),"/admin/share/");
 });
+
+test("clean public/protected URLs: explicit conversion, consent boundary, no token disclosure, preserved quotas",async()=>{
+ const secret="c".repeat(64),owner="00000000-0000-4000-8000-000000000001",other="00000000-0000-4000-8000-000000000002",file="00000000-0000-4000-8000-000000000021",sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",fixture)),b=>b.toString(16).padStart(2,"0")).join("");
+ const h=harness(true,async()=>fixture);h.env.SHARE_BRIDGE_KEY=secret;h.env.SHARE_REFERENCE_ONLY="true";
+ const bridge=(action,body,credential=secret)=>h.worker.fetch(new Request(base+"/api/bridge/"+action,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":credential},body:JSON.stringify(body)}),h.env);
+ const payload=(n,slug,access)=>{const id=String(n).repeat(32),reference=Buffer.from(JSON.stringify({v:1,scope:"cga-share-read",id,file,owner,sha,size:fixture.length,exp:Date.now()+600000})).toString("base64url")+"."+"b".repeat(64);return {id,filename:"QA.pdf",slug,days:1,reference,sha,size:fixture.length,...(access?{access}:{})};};
+ const info=slug=>h.call("/api/clean-info",{body:{slug}});
+ const redeem=(slug,code=null)=>h.call("/api/clean-redeem",{body:{slug,code}});
+ const legacy=await (await bridge("create",payload(1,"old-private"))).json(),old=new URL(legacy.link).hash.slice(3);
+ assert.equal((await info("old-private")).status,404);assert.equal((await redeem("old-private")).status,404);
+ assert.equal((await h.call("/api/redeem",{body:{slug:"old-private",token:old}})).status,200);
+ const pub=await (await bridge("create",payload(2,"cv-marketing","public"))).json();
+ assert.equal(pub.link,base+"/cv-marketing");assert.equal(pub.code,undefined);
+ assert.equal((await h.worker.fetch(new Request(pub.link),h.env)).status,200);
+ assert.deepEqual(await (await info("cv-marketing")).json(),{status:"ok",access:"public"});
+ assert.equal(h.storage.data.get("state").items.find(x=>x.id===pub.item.id).requests,0);
+ assert.deepEqual(new Uint8Array(await (await redeem("cv-marketing")).arrayBuffer()),fixture);
+ const pro=await (await bridge("create",payload(3,"cv-protected","protected"))).json();assert.equal(pro.link,base+"/cv-protected");assert.match(pro.code,/^[a-f0-9]{32}$/);
+ assert.equal((await redeem("cv-protected")).status,404);assert.equal((await redeem("cv-protected","0".repeat(32))).status,404);
+ assert.equal((await redeem("cv-protected",pro.code)).status,200);assert.ok(!JSON.stringify([...h.storage.data]).includes(pro.code));
+ const listed=await (await bridge("list",{owner})).json();assert.equal(listed.items.find(x=>x.id===pro.item.id).access,"protected");assert.ok(!JSON.stringify(listed).includes(pro.code));
+ assert.equal((await bridge("rotate",{owner:other,id:legacy.item.id,slug:"converted",access:"public"})).status,404);
+ const converted=await (await bridge("rotate",{owner,id:legacy.item.id,slug:"converted",access:"public"})).json();assert.equal(converted.link,base+"/converted");assert.equal(converted.item.requests,1);assert.equal(converted.item.expires,legacy.item.expires);
+ assert.equal((await h.call("/api/redeem",{body:{slug:"old-private",token:old}})).status,404);assert.equal((await redeem("converted")).status,200);
+ assert.equal((await bridge("rotate",{owner,id:pub.item.id,slug:"cv-marketing",access:"public"})).status,409);
+ const rotated=await (await bridge("rotate",{owner,id:pro.item.id,slug:"cv-protected",access:"protected"})).json();assert.notEqual(rotated.code,pro.code);assert.equal((await redeem("cv-protected",pro.code)).status,404);assert.equal((await redeem("cv-protected",rotated.code)).status,200);
+ assert.equal((await bridge("create",payload(4,"admin","public"))).status,400);
+ assert.equal((await bridge("create",payload(4,"converted","public"))).status,409);
+ assert.equal((await bridge("revoke",{owner,id:pub.item.id})).status,200);assert.equal((await redeem("cv-marketing")).status,404);
+ const reuse=await bridge("create",payload(4,"cv-marketing","public"));assert.equal(reuse.status,201);
+ assert.equal((await (await bridge("list",{owner})).json()).quota.issued,4);
+ assert.equal((await h.call("/api/clean-redeem",{body:{slug:"converted",code:null},origin:"https://evil.example"})).status,404);
+ h.storage.data.get("state").items.find(x=>x.id===converted.item.id).expires=Date.now()-1;
+ assert.equal((await info("converted")).status,404);assert.equal((await redeem("converted")).status,404);
+});
