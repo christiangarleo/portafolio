@@ -5,7 +5,7 @@ import {canShare,shareSlug,parseShareName,copyText,issueCatalogLink} from "../ad
 const row={id:"synthetic",library_kind:"general",mime:"application/pdf",library_archived:false,scan_status:"clean",scan_sha:"abc",sha:"abc",library_title:"CV de Gestión"};
 test("share availability and safe slugs",()=>{
  assert.equal(shareSlug(row.library_title),"cv-de-gestion");assert.equal(shareSlug(".."),"documento");assert.ok(shareSlug("a".repeat(100)).length<=64);
- assert.ok(canShare(row));for(const patch of [{library_archived:true},{scan_status:"pending"},{scan_sha:"other"},{library_kind:null},{mime:"image/png"}])assert.equal(canShare({...row,...patch}),false);
+ assert.ok(canShare(row));assert.ok(canShare({...row,library_kind:"otro",library_expires_at:new Date(Date.now()+60000).toISOString()}));assert.equal(canShare({...row,library_expires_at:"2000-01-01T00:00:00Z"}),false);for(const patch of [{library_archived:true},{scan_status:"pending"},{scan_sha:"other"},{library_kind:null},{mime:"image/png"}])assert.equal(canShare({...row,...patch}),false);
 });
 test("all allowed durations and custom URL; one issue followed by copy",async()=>{
  for(const days of [0,1,3,7,15,30]){
@@ -34,5 +34,5 @@ test("both interfaces use the same service, no misleading redirect",async()=>{
  assert.match(lib,/btn\("Generar enlace"/);assert.match(lib,/issueCatalogLink/);
  assert.match(panel,/sharePDF:documentService.sharePDF/);assert.match(mail,/issueCatalogLink/);
  assert.match(mail,/if\(!cloudflare\|\|!assetLibrary\?\.sharePDF\|\|!assetLibrary\?\.listAttachments\)button/);
- assert.match(html,/Administrar enlaces activos/);
+ assert.match(html,/Enlaces activos de mi biblioteca/);assert.match(html,/id="libraryRetention"/);assert.match(html,/id="libraryView"/);assert.match(lib,/Indefinidos/);assert.match(lib,/Temporales/);assert.match(panel,/mountCVLibrary\(\{library:documentLibrary/);
 });
