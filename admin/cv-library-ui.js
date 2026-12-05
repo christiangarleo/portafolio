@@ -1,5 +1,5 @@
-import { canShare, issueCatalogLink, shareDialog, accessSlug, copyText, SHARE_PREFIX } from "./share-ui.js?v=4-clean-urls";
-import { ACCEPT_FILES } from "./document-service.js?v=7-clean-urls";
+import { canShare, issueCatalogLink, shareDialog, accessSlug, copyText, SHARE_PREFIX } from "./share-ui.js?v=5-quota";
+import { ACCEPT_FILES } from "./document-service.js?v=8-quota";
 // UI for the private CV catalog. No portal publishing or sending in phase one.
 export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUses=()=>null}){
  let rows=[],generation=0,busy=false,loaded=false,shareGeneration=0,shareRows=[];
