@@ -1,12 +1,12 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=19-quota";
+import { attachMailFormat } from "./mail-format-ui.js?v=20-operability";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
-import { createDocumentService } from "./document-service.js?v=8-quota";
-import { mountCVLibrary } from "./cv-library-ui.js?v=7-quota";
+import { createDocumentService } from "./document-service.js?v=9-operability";
+import { mountCVLibrary } from "./cv-library-ui.js?v=8-operability";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
-import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=26-private-publication-qa";
+import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=27-operability";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const el=id=>document.getElementById(id);
 const status=el("status");
@@ -125,6 +125,28 @@ document.querySelectorAll(".logout").forEach(x=>x.addEventListener("click",async
   show("login");
   notice("Sesión cerrada correctamente.");
 }));
+
+el("maintenanceLocal").onclick=async()=>{
+ if(!isAdmin||signatureManager.isBusy()||draftOpening)return;
+ if(!await window.CGADialog.confirm("¿Cerrar esta sesión y limpiar las preferencias y cachés locales de CGA? Los borradores guardados, archivos y solicitudes del servidor se conservan."))return;
+ const b=el("maintenanceLocal");b.disabled=true;
+ try{
+  if(activeDraftFlush&&!await activeDraftFlush())throw Error("No se pudo guardar el borrador. No se hizo la limpieza.");
+  const {error}=await sb.auth.signOut({scope:"local"});if(error)throw Error("No se pudo cerrar la sesión local.");
+  currentUser=null;isAdmin=false;show("login");
+  let incomplete=false;
+  try{sessionStorage.removeItem("cga-admin-view");localStorage.removeItem("cga-appearance");}catch{incomplete=true;}
+  try{if("caches" in window)for(const key of await caches.keys())if(/^cga[-_:]/i.test(key))await caches.delete(key);}catch{incomplete=true;}
+  notice(incomplete?"Sesión cerrada. Parte de la limpieza local está bloqueada por el navegador.":"Sesión y preferencias locales de CGA limpiadas. El caché HTTP y las cookies protegidas se gestionan en el navegador.");
+ }catch(e){notice(e.message,true);}finally{b.disabled=false;}
+};
+el("maintenanceExpired").onclick=async()=>{
+ if(!isAdmin)return;const b=el("maintenanceExpired"),out=el("maintenanceStatus");b.disabled=true;out.textContent="Comprobando vencimientos…";
+ try{const {data,error}=await sb.rpc("cga_request_expired_cleanup");if(error)throw Error("No se pudo solicitar la limpieza.");
+ const labels={no_expired:"No hay archivos vencidos para eliminar.",in_progress:"La limpieza ya está en curso o esperando su próximo intento.",queued:"Limpieza solicitada. Solo se eliminarán archivos ya vencidos."};
+ if(!labels[data])throw Error("Respuesta de mantenimiento no válida.");out.textContent=labels[data];await libraryUI.refresh();
+ }catch(e){out.textContent=e.message;}finally{b.disabled=false;}
+};
 
 let mailboxMode="received",mailboxAccount="",mailboxPage=0,mailboxGeneration=0;
 const adminViews=["overview","leads","mail","cv","portfolio"];
@@ -338,7 +360,7 @@ async function loadDocuments(){
  }catch(e){if(g===assignmentGeneration&&currentUser?.id===actor){documents=[];documentsLoaded=false;notice(e.message,true);}}
  if(g===assignmentGeneration&&currentUser?.id===actor&&isAdmin)await libraryUI.refresh();
 }
-const leadCRM=createLeadCRM({sb,el,node,notice,getDocuments:()=>documents,loadDocuments,cvLibrary});
+const leadCRM=createLeadCRM({sb,el,node,notice,getDocuments:()=>documents,loadDocuments,cvLibrary,onDeleted:refreshOverview});
 async function loadLeads(){await loadDocuments();await leadCRM.load();refreshOverview();}
 el("reloadLeads").addEventListener("click",loadLeads);
 verifyAdmin().catch(e=>notice(e.message,true));

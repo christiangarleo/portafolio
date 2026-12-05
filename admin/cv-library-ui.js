@@ -1,5 +1,5 @@
-import { canShare, issueCatalogLink, shareDialog, accessSlug, copyText, SHARE_PREFIX } from "./share-ui.js?v=5-quota";
-import { ACCEPT_FILES } from "./document-service.js?v=8-quota";
+import { canShare, issueCatalogLink, shareDialog, accessSlug, copyText, SHARE_PREFIX } from "./share-ui.js?v=6-operability";
+import { ACCEPT_FILES } from "./document-service.js?v=9-operability";
 // UI for the private CV catalog. No portal publishing or sending in phase one.
 export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUses=()=>null}){
  let rows=[],generation=0,busy=false,loaded=false,shareGeneration=0,shareRows=[];
@@ -59,12 +59,12 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
    if(clean)btn("Copiar URL",async()=>{if(await copyText(SHARE_PREFIX+item.slug))notice("URL copiada.");else await shareDialog.copy({url:SHARE_PREFIX+item.slug,access,existing:true});});
    const rotate=btn("Modificar URL",async()=>{
     const g=generation,sg=shareGeneration;
-    const config=await shareDialog.configure({name:source?.library_title||item.filename,slug:item.slug,defaultAccess:access,rotation:true});
+    const config=await shareDialog.configure({name:source?.library_title||item.filename,slug:item.slug,defaultAccess:access,rotation:true,currentExpires:item.expires,allowSame:access==="public"&&item.requests>=10&&item.downloadLimit!==null});
     if(config===null||g!==generation||sg!==shareGeneration)return;
     const url=await library.rotateShare(item.id,accessSlug(config.slug,config.access),config.access);if(g!==generation||sg!==shareGeneration)return;
     await shareDialog.copy(url);await refreshShares();
    });
-   rotate.disabled=(item.requests>=10&&item.expires!==null)||!source||source.scan_status!=="clean"||source.scan_sha!==source.sha||(source.library_expires_at!=null&&Date.parse(source.library_expires_at)<=Date.now());
+   rotate.disabled=!source||source.scan_status!=="clean"||source.scan_sha!==source.sha||(source.library_expires_at!=null&&Date.parse(source.library_expires_at)<=Date.now());
    btn("Revocar",async()=>{const g=generation,sg=shareGeneration;if(!await window.CGADialog.confirm("¿Revocar definitivamente este enlace? El PDF original no se eliminará.")||g!==generation||sg!==shareGeneration)return;await library.revokeShare(item.id);if(g===generation&&sg===shareGeneration){notice("Enlace revocado.");await refreshShares();}});
    article.append(actions);target.append(article);
   }

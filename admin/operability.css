@@ -1,0 +1,32 @@
+
+/* CRM-only restrained visual system; public portfolio and download pages unchanged. */
+html.cgaModern body:has(#loginPanel) :is(.panel,.adminStat,.crmCard,.adminPriorityItem){background:var(--cga-surface)!important;box-shadow:none!important;border:1px solid var(--cga-border)!important;border-radius:8px}
+html.cgaModern body:has(#loginPanel) .adminStat::before{display:none!important}
+html.cgaModern body:has(#loginPanel) .adminNavigation{background:transparent!important;box-shadow:none!important;gap:2px;border:0;border-bottom:1px solid var(--cga-border);padding:0 0 4px}
+html.cgaModern body:has(#loginPanel) .adminNavigation button{background:transparent!important;box-shadow:none!important;border:0!important;border-radius:5px}
+html.cgaModern body:has(#loginPanel) .adminNavigation button[aria-selected=true]{color:var(--cga-text)!important;box-shadow:inset 0 -2px var(--cga-focus)!important}
+html.cgaModern body:has(#loginPanel) dialog.cgaAdminDialog,html.cgaModern body:has(#loginPanel) dialog.cgaAdminDialog:focus-within{background:var(--cga-surface)!important;border:1px solid var(--cga-border-strong)!important;box-shadow:0 12px 40px #0004!important;border-radius:10px;animation:none;box-sizing:border-box;width:min(460px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow-x:hidden;overflow-y:auto;padding:clamp(16px,4vw,26px)}
+html.cgaModern body:has(#loginPanel) dialog.cgaAdminDialog::backdrop{background:#0008;backdrop-filter:none}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog form{gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog form>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog h2{font-size:20px;font-weight:650;letter-spacing:-.025em;line-height:1.3}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog p{font-size:13px;line-height:1.55;color:var(--cga-muted)}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog label{font-size:12px;margin:4px 0 0;font-weight:600}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog :is(input:not([type=checkbox]),select,textarea){background:var(--cga-surface-2)!important;color:var(--cga-text)!important;border:1px solid var(--cga-border-strong)!important;box-shadow:none!important;border-radius:6px;min-height:40px;width:100%;max-width:100%;min-width:0;padding:10px 12px;font-size:14px}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog :is(input,select,textarea):focus-visible{outline:2px solid var(--cga-focus)!important;outline-offset:2px}
+html.cgaModern body:has(#loginPanel) .cgaShareDialog .cgaShareConsent{display:flex;align-items:flex-start;gap:9px;padding:8px 0;font-size:12px;line-height:1.5;font-weight:400}
+html.cgaModern body:has(#loginPanel) .cgaShareDialog .cgaShareConsent[hidden]{display:none!important}
+html.cgaModern body:has(#loginPanel) .cgaShareDialog .cgaShareConsent input[type=checkbox]{appearance:auto!important;transform:none!important;width:16px!important;height:16px!important;min-width:16px!important;max-width:16px!important;min-height:16px!important;flex:0 0 16px;margin:2px 0 0!important;padding:0!important;box-shadow:none!important;accent-color:var(--cga-focus)}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog .cgaDialogActions{border-top:1px solid var(--cga-border);padding-top:14px;margin-top:4px;gap:8px}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog button.cgaFormButton{background:transparent!important;border:1px solid var(--cga-border-strong)!important;color:var(--cga-text)!important;box-shadow:none!important;border-radius:6px;min-height:40px;transform:none!important;font-weight:600}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog button.cgaDialogConfirm{background:var(--cga-text)!important;border-color:var(--cga-text)!important;color:var(--cga-surface)!important}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog button.cgaDialogDanger{background:#9e3544!important;border-color:#9e3544!important;color:white!important}
+html.cgaModern body:has(#loginPanel) .cgaAdminDialog button:hover:not(:disabled){filter:brightness(.92)}
+html.cgaModern body:has(#loginPanel) #status{background:var(--cga-surface)!important;color:var(--cga-text)!important;border:1px solid var(--cga-border-strong)!important;box-shadow:0 6px 20px #0002!important;border-radius:7px}
+html.cgaModern body:has(#loginPanel) #status[data-error=true]{border-inline-start:3px solid #b45762!important}
+html.cgaModern body:has(#loginPanel) .crmDangerActions{display:flex;justify-content:flex-end;border-top:1px solid var(--cga-border);padding-top:14px;margin-top:14px}
+html.cgaModern body:has(#loginPanel) .crmDeleteRequest{background:transparent!important;border:1px solid #a45d65!important;color:#a34553!important;border-radius:5px;box-shadow:none!important}
+:root[data-theme=dark].cgaModern body:has(#loginPanel) .crmDeleteRequest{color:#efb1b8!important}
+html.cgaModern body:has(#loginPanel) .adminMaintenance h2{font-size:16px;margin:0 0 8px}
+html.cgaModern body:has(#loginPanel) .adminMaintenance p{font-size:12px;color:var(--cga-muted);line-height:1.5}
+html.cgaModern body:has(#loginPanel) .adminMaintenance .row{gap:8px}

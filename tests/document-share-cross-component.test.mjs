@@ -100,5 +100,11 @@ test("real bridge + real Worker/core over loopback HTTP: one PDF, legacy compati
  assert.equal(listed.body.quota.issued,4);
  assert.equal((await bridge(adminReq(),{action:"share_revoke",id:reusedItem.id})).status,200);
  assert.equal((await call("/api/clean-redeem",{slug:"cv-protected",code:protectedResult.body.code})).status,404);
+ const finite=await bridge(adminReq(),{action:"share_issue",file_id:file,slug:"finite-clean",days:7,access:"public"});
+ assert.equal(finite.status,200);
+ const stateFinite=storage.data.get("state");const finiteGrant=stateFinite.items.find(x=>x.slug==="finite-clean");assert.ok(finiteGrant.expires);finiteGrant.requests=11;storage.data.set("state",stateFinite);
+ const finiteList=await bridge(adminReq(),{action:"share_list"});assert.equal(finiteList.status,200);assert.equal(finiteList.body.items.find(x=>x.slug==="finite-clean").downloadLimit,null);
+ assert.equal((await call("/api/clean-redeem",{slug:"finite-clean",code:null})).status,200);
+
 
 });
