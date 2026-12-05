@@ -1,7 +1,7 @@
-name: CGA Share CRM management QA
+name: CGA Share clean URLs QA
 on:
   push:
-    branches: ['qa/share-crm-management-20261204']
+    branches: ['qa/share-clean-urls-20261205']
 permissions:
   contents: read
 jobs:
