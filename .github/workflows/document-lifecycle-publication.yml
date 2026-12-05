@@ -1,0 +1,66 @@
+name: CGA document lifecycle publication acceptance
+on:
+  push:
+    branches: ['ops/share-worker-deploy-20261205']
+    paths: ['.github/workflows/document-lifecycle-publication.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 05d7c4858b4c6893e44112e191cfdb61025599cc
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify production release and non-mutating security contracts
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          import {setTimeout as sleep} from 'node:timers/promises';
+          const base='https://christianarleo.com';
+          const endpoint='https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-cv-portal';
+          const paths=['admin/index.html','admin/panel.js','admin/document-service.js','admin/cv-library-ui.js','admin/share-ui.js','admin/mail-format-ui.js'];
+          let bad=[];
+          for(let i=0;i<6;i++){
+            bad=[];
+            for(const p of paths){
+              try {
+                const r=await fetch(base+'/'+p+'?cga_release=05d7c485',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+                if(!r.ok||(await r.text())!==await readFile(p,'utf8'))bad.push(p);
+              }catch{bad.push(p);}
+            }
+            if(!bad.length)break;
+            console.log('Waiting for matching release assets: '+bad.join(', '));
+            if(i<5)await sleep(10000);
+          }
+          assert.deepEqual(bad,[]);
+          console.log('PASS all six production UI assets match approved release');
+          const share='https://compartir.christianarleo.com';
+          const redirect=await fetch(share+'/admin/share',{redirect:'manual',signal:AbortSignal.timeout(12000)});
+          assert.equal(redirect.status,308);
+          assert.equal(redirect.headers.get('location'),'/admin/share/');
+          console.log('PASS Worker canonical admin redirect');
+          async function post(url,body,headers={},status=403){
+            const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(12000)});
+            assert.equal(r.status,status,url+' '+body.action);
+          }
+          for(const action of ['list','revoke-file','rotate','revoke']){
+            await post(share+'/api/bridge/'+action,{owner:'00000000-0000-4000-8000-000000000001',id:'0'.repeat(32),file_id:'00000000-0000-4000-8000-000000000021',slug:'qa'});
+          }
+          console.log('PASS all four new Worker management paths reject missing bridge credentials');
+          for(const body of [{action:'share_list'},{action:'share_rotate',id:'0'.repeat(32),slug:'qa'},{action:'share_revoke',id:'0'.repeat(32)}]){
+            await post(endpoint,body,{Origin:base});
+          }
+          console.log('PASS new CRM management routes reject requests without admin session');
+          await post('https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-document-expiry',{}, {Origin:base});
+          console.log('PASS cleanup rejects browser invocation');
+          await post('https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-document-expiry',{});
+          console.log('PASS cleanup rejects absent nonce');
+          console.log('PRODUCTION LIFECYCLE PUBLICATION: PASS; no mail or link created');
+          JS
