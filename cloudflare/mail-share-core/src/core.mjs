@@ -21,6 +21,21 @@ function buildCore(){
   for(const part of parts){if(!(part instanceof Uint8Array)||part.length!==Math.min(POLICY.chunkBytes,size-offset))throw Error("invalid stored chunk");out.set(part,offset);offset+=part.length;}
   return out;
  }
+ const uuid=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
+ // Only references created through the authenticated server bridge can carry an owner.
+ // Decode the already-stored envelope for scoping; cryptographic authorization of the
+ // source remains exclusively with Supabase share_read. Never return the envelope.
+ const referenceIdentity=m=>{
+  try{
+   if(!m.reference||typeof m.reference!=="string"||!m.reference.includes(".")||m.count!==0)return null;
+   const [body,signature]=m.reference.split(".");
+   if(!hashOk(signature))return null;
+   const p=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(atob(body.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))));
+   if(p.v!==1||p.scope!=="cga-share-read"||p.id!==m.id||p.sha!==m.sha||p.size!==m.size||!uuid(p.owner)||!uuid(p.file))return null;
+   return {owner:p.owner,file_id:p.file};
+  }catch{return null;}
+ };
+ const owned=(m,owner)=>owner===undefined||referenceIdentity(m)?.owner===owner;
  const key=(id,i)=>"pdf:"+id+":"+i;
  const fresh=()=>({items:[],issues:[],bytes:[]});
  const view=({id,filename,slug,size,expires,requests})=>({id,filename,slug,size,expires,requests});
@@ -75,6 +90,10 @@ function buildCore(){
    if(!validTime(now))return fail("invalid");
    return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await this.save(tx,s,now);return {status:"ok",items:s.items.map(view)};});
   }
+  async listReferences({owner,now}){
+   if(!uuid(owner)||!validTime(now))return fail("invalid");
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await this.save(tx,s,now);return {status:"ok",items:s.items.flatMap(m=>{const ref=referenceIdentity(m);return ref?.owner===owner?[{...view(m),file_id:ref.file_id}]:[];})};});
+  }
   async redeem({hash,slug,now}){
    if(!validTime(now)||!hashOk(hash)||!slugOk(slug))return fail("unavailable");
    return this.storage.transaction(async tx=>{
@@ -93,14 +112,14 @@ function buildCore(){
     return {status:"ready",bytes,filename:m.filename};
    });
   }
-  async revoke({id,now}){
-   if(!idOk(id)||!validTime(now))return fail("invalid");
-   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(m=>m.id===id);if(!m){await this.save(tx,s,now);return fail("unavailable");}
+  async revoke({id,now,owner}){
+   if(!idOk(id)||!validTime(now)||(owner!==undefined&&!uuid(owner)))return fail("invalid");
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(m=>m.id===id&&owned(m,owner));if(!m){await this.save(tx,s,now);return fail("unavailable");}
     for(let i=0;i<m.count;i++)await tx.delete(key(id,i));s.items=s.items.filter(x=>x.id!==id);await this.save(tx,s,now);return fail("revoked");});
   }
-  async rotate({id,hash,slug,now}){
-   if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now))return fail("invalid");
-   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&x.requests<POLICY.maxDownloads);if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
+  async rotate({id,hash,slug,now,owner}){
+   if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now)||(owner!==undefined&&!uuid(owner)))return fail("invalid");
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&owned(x,owner)&&x.requests<POLICY.maxDownloads);if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
     m.hash=hash;m.slug=slug;await this.save(tx,s,now);return {status:"ready",item:view(m)};});
   }
   async cleanup(now){return this.list(now);}
