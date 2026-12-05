@@ -39,6 +39,7 @@ function buildCore(){
  const key=(id,i)=>"pdf:"+id+":"+i;
  const fresh=()=>({items:[],issues:[],bytes:[]});
  const view=({id,filename,slug,size,expires,requests})=>({id,filename,slug,size,expires,requests});
+ const quota=(s,now)=>({active:s.items.length,maxActive:POLICY.maxActive,issued:s.issues.length,maxIssues:POLICY.maxIssues,nextIssueAt:s.issues.length>=POLICY.maxIssues?Math.min(...s.issues)+DAY:null});
  async function clean(tx,state,now){
   state.issues=state.issues.filter(t=>t>now-DAY);
   state.bytes=state.bytes.filter(e=>e.at>now-DAY);
@@ -69,7 +70,7 @@ function buildCore(){
    return this.storage.transaction(async tx=>{
     const s=await tx.get("state")||fresh();await clean(tx,s,now);
     if(s.items.length>=POLICY.maxActive||s.issues.length>=POLICY.maxIssues){await this.save(tx,s,now);return fail("limit");}
-    if(s.items.some(m=>m.id===id||m.hash===hash)){await this.save(tx,s,now);return fail("conflict");}
+    if(s.items.some(m=>m.id===id||m.hash===hash||m.slug===slug)){await this.save(tx,s,now);return fail("conflict");}
     const m={id,hash,filename,slug,size:bytes.length,count:parts.length,expires:days===0?null:now+days*DAY,requests:0};
     for(let i=0;i<parts.length;i++)await tx.put(key(id,i),parts[i]);
     s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
@@ -81,18 +82,18 @@ function buildCore(){
    return this.storage.transaction(async tx=>{
     const s=await tx.get("state")||fresh();await clean(tx,s,now);
     if(s.items.length>=POLICY.maxActive||s.issues.length>=POLICY.maxIssues){await this.save(tx,s,now);return fail("limit");}
-    if(s.items.some(m=>m.id===id||m.hash===hash)){await this.save(tx,s,now);return fail("conflict");}
+    if(s.items.some(m=>m.id===id||m.hash===hash||m.slug===slug)){await this.save(tx,s,now);return fail("conflict");}
     const m={id,hash,filename,slug,size,count:0,reference,sha,expires:days===0?null:now+days*DAY,requests:0};
     s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
    });
   }
   async list(now){
    if(!validTime(now))return fail("invalid");
-   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await this.save(tx,s,now);return {status:"ok",items:s.items.map(view)};});
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await this.save(tx,s,now);return {status:"ok",items:s.items.map(view),quota:quota(s,now)};});
   }
   async listReferences({owner,now}){
    if(!uuid(owner)||!validTime(now))return fail("invalid");
-   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await this.save(tx,s,now);return {status:"ok",items:s.items.flatMap(m=>{const ref=referenceIdentity(m);return ref?.owner===owner?[{...view(m),file_id:ref.file_id}]:[];})};});
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await this.save(tx,s,now);return {status:"ok",items:s.items.flatMap(m=>{const ref=referenceIdentity(m);return ref?.owner===owner?[{...view(m),file_id:ref.file_id}]:[];}),quota:quota(s,now)};});
   }
   async redeem({hash,slug,now}){
    if(!validTime(now)||!hashOk(hash)||!slugOk(slug))return fail("unavailable");
@@ -120,6 +121,7 @@ function buildCore(){
   async rotate({id,hash,slug,now,owner}){
    if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now)||(owner!==undefined&&!uuid(owner)))return fail("invalid");
    return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&owned(x,owner)&&x.requests<POLICY.maxDownloads);if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
+    if(s.items.some(x=>x.id!==id&&x.slug===slug)){await this.save(tx,s,now);return fail("conflict");}
     m.hash=hash;m.slug=slug;await this.save(tx,s,now);return {status:"ready",item:view(m)};});
   }
   async cleanup(now){return this.list(now);}
