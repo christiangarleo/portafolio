@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {canShare,shareSlug,parseShareName,copyText,issueCatalogLink} from "../admin/share-ui.js";
+import {canShare,shareSlug,parseShareName,accessSlug,copyText,issueCatalogLink} from "../admin/share-ui.js";
 const row={id:"synthetic",library_kind:"general",mime:"application/pdf",library_archived:false,scan_status:"clean",scan_sha:"abc",sha:"abc",library_title:"CV de Gestión"};
 test("share availability and safe slugs",()=>{
  assert.equal(shareSlug(row.library_title),"cv-de-gestion");assert.equal(shareSlug(".."),"documento");assert.ok(shareSlug("a".repeat(100)).length<=64);
@@ -35,4 +35,17 @@ test("both interfaces use the same service, no misleading redirect",async()=>{
  assert.match(panel,/sharePDF:documentService.sharePDF/);assert.match(mail,/issueCatalogLink/);
  assert.match(mail,/if\(!cloudflare\|\|!assetLibrary\?\.sharePDF\|\|!assetLibrary\?\.listAttachments\)button/);
  assert.match(html,/Enlaces activos de mi biblioteca/);assert.match(html,/id="libraryRetention"/);assert.match(html,/id="libraryView"/);assert.match(lib,/Indefinidos/);assert.match(lib,/Temporales/);assert.match(panel,/mountCVLibrary\(\{library:documentLibrary/);
+});
+
+test("clean URL modes, reserved names and separate protected result",async()=>{
+ assert.equal(parseShareName("https://compartir.christianarleo.com/cv-marketing"),"cv-marketing");
+ assert.equal(accessSlug("cv-marketing","public"),"cv-marketing");
+ for(const slug of ["admin","api","ui","theme","assets","descargar","cdn-cgi"])assert.throws(()=>accessSlug(slug,"public"),/reservado/);
+ assert.throws(()=>accessSlug("cv-marketing","invalid"),/modalidad/);
+ for(const access of ["public","protected"]){
+  const result={url:"https://compartir.christianarleo.com/cv-marketing",access,...(access==="protected"?{code:"a".repeat(32)}:{})};
+  const dialog={configure:async config=>{assert.equal(config.defaultAccess,"public");return {slug:result.url,days:15,access};},copy:async x=>assert.deepEqual(x,result)};
+  const service={sharePDF:async(id,args)=>{assert.deepEqual(args,{slug:"cv-marketing",days:15,access});return result;}};
+  assert.equal(await issueCatalogLink({row,service,dialog}),true);
+ }
 });
