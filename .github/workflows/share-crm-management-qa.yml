@@ -1,7 +1,7 @@
-name: CGA Share clean URLs QA
+name: CGA Share quota QA
 on:
   push:
-    branches: ['qa/share-clean-urls-20261205']
+    branches: ['qa/share-quota-20261205']
 permissions:
   contents: read
 jobs:
