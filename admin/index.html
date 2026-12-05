@@ -281,14 +281,14 @@ button.primary{background:#171717;color:white;border-color:#171717;font-weight:7
  <div id="adminPaneMail" class="adminPane" role="tabpanel" aria-labelledby="adminTabMail" hidden><section class="panel"><div class="adminSectionHeader"><h2>Comunicaciones</h2></div><p>Correo profesional y administrativo. Los mensajes recibidos se muestran como texto seguro.</p><div id="crmMailbox" class="cgaFormControls"></div></section></div>
  <div id="adminPaneCV" class="adminPane" role="tabpanel" aria-labelledby="adminTabCV" hidden>
 <section class="panel" id="cvLibraryPanel">
- <div class="adminSectionHeader"><div><h1>Mi biblioteca</h1><p class="cgaMeta">CV privados reutilizables · PDF hasta 5 MiB</p></div><div class="row"><a href="https://compartir.christianarleo.com/admin/share/" target="_blank" rel="noopener noreferrer" class="cgaMeta">Administrar enlaces activos ↗</a><button type="button" class="primary" id="libraryNew" data-cga-icon="plus" aria-expanded="false" aria-controls="libraryForm">Nuevo CV</button></div></div>
+ <div class="adminSectionHeader"><div><h1>Mi biblioteca</h1><p class="cgaMeta">CV privados reutilizables · PDF hasta 5 MiB</p></div><div class="row"><a href="https://compartir.christianarleo.com/admin/share/" target="_blank" rel="noopener noreferrer" class="cgaMeta">Administración histórica ↗</a><button type="button" class="primary" id="libraryNew" data-cga-icon="plus" aria-expanded="false" aria-controls="libraryForm">Nuevo CV</button></div></div>
  <form id="libraryForm" class="adminCompactForm cgaFormControls" hidden>
   <div class="grid"><div><label for="libraryTitle">Nombre del CV</label><input id="libraryTitle" maxlength="140" required placeholder="Ej.: Growth Marketing"></div><div><label for="libraryKind">Tipo</label><select id="libraryKind"><option value="general">General</option><option value="personalizado">Personalizado</option></select></div><div><label for="libraryPdf">PDF</label><input id="libraryPdf" type="file" accept=".pdf,application/pdf" required></div></div>
   <label><input type="checkbox" id="libraryOwn" required> Confirmo que es un documento propio autorizado.</label>
   <div class="row"><button class="primary" id="librarySave" type="submit">Guardar CV</button><button id="libraryCancel" type="button">Cancelar</button></div>
  </form>
  <div class="adminFilterLine"><div class="adminSearchWrap cgaFormControls"><label class="srOnly" for="librarySearch">Buscar en biblioteca</label><input id="librarySearch" type="search" placeholder="Buscar CV…" autocomplete="off"></div><label><input type="checkbox" id="libraryArchived"> Ver archivados</label><button id="libraryReload" type="button" class="cgaSoftButton" data-cga-icon="refresh">Actualizar</button></div>
- <p id="libraryStatus" role="status" aria-live="polite" class="cgaMeta"></p><div id="libraryRows" class="cgaFormControls"></div>
+ <p id="libraryStatus" role="status" aria-live="polite" class="cgaMeta"></p><div id="libraryRows" class="cgaFormControls"></div><section class="item" aria-labelledby="libraryShareTitle"><div class="adminSectionHeader"><h2 id="libraryShareTitle">Enlaces activos de mi biblioteca</h2><button type="button" id="libraryShareReload">Actualizar enlaces</button></div><p class="cgaMeta">Los enlaces históricos sin documento asociado se conservan en Share. Rotar conserva los usos y el vencimiento.</p><p id="libraryShareStatus" role="status" aria-live="polite" class="cgaMeta"></p><div id="libraryShareRows" class="cgaFormControls"></div></section>
 </section>
 </div>
  <div id="adminPanePortfolio" class="adminPane" role="tabpanel" aria-labelledby="adminTabPortfolio" hidden><section class="panel" id="publicPortfolios">
@@ -364,7 +364,7 @@ button.primary{background:#171717;color:white;border-color:#171717;font-weight:7
 <aside id="mailSettingsPanel" aria-label="Configuración rápida de correo" hidden><div class="cgaComposerHeader"><strong>Configuración rápida</strong><button id="mailSettingsClose" type="button" aria-label="Cerrar configuración">×</button></div><div id="mailSignatureSettings" class="cgaFormControls"></div></aside><div id="mailComposerHost" class="cgaFormControls"></div>
 <div id="status" role="status" aria-live="polite" hidden></div>
 </main>
-<script type="module" src="./panel.js?v=crm-share-library-20261204"></script>
+<script type="module" src="./panel.js?v=crm-share-management-20261204"></script>
 <script src="/theme/modern.js?v=20261126-crm-dialog1" defer></script>
   <script src="/theme/theme.js?v=20261126-svg-morph2" defer></script>
 </body></html>
