@@ -70,7 +70,7 @@ export function createDocumentService({sb,actor}){
  async function shareManage(action,args={}){
   const u=owner(),g=epoch;
   const r=await sb.functions.invoke("portfolio-cv-portal",{body:{action,...args}});guard(u,g);
-  if(r.error?.context?.status===409)throw Error("Ese nombre está ocupado o no cambió. Para cambiar una URL pública, elegí un nombre diferente.");
+  if(r.error?.context?.status===409)throw Error("Nombre ocupado, sin cambios o modalidad incompatible con el historial de descargas. Elegí otra URL o modalidad.");
   if(r.error||!r.data)throw Error("No se pudo administrar CGA Share. Actualizá o usá la administración histórica.");
   return r.data;
  }
