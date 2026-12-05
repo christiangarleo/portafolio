@@ -35,7 +35,7 @@ Deno.serve(async req=>{
  if(input?.format==="cga-files-v1"){
   if(!general||Deno.env.get("PORTFOLIO_CRM_FILES_ENABLED")!=="true")return reply(200,{status:"files_not_configured"});
   try{attachments=await prepareFileAttachments(body,user.id,{
-   metadata:async(actor:string,id:string)=>{const r=await db.from("portfolio_crm_files").select("id,name,mime,size,sha,scan_status,scan_sha").eq("user_id",actor).eq("id",id).maybeSingle();if(r.error||r.data?.scan_status!=="clean"||r.data?.scan_sha!==r.data?.sha)throw Error("invalid_file");return r.data;},
+   metadata:async(actor:string,id:string)=>{const r=await db.from("portfolio_crm_files").select("id,name,mime,size,sha,scan_status,scan_sha,library_expires_at").eq("user_id",actor).eq("id",id).maybeSingle();if(r.error||r.data?.library_expires_at!=null||r.data?.scan_status!=="clean"||r.data?.scan_sha!==r.data?.sha)throw Error("invalid_file");return r.data;},
    download:async(path:string,size:number)=>{const r=await db.storage.from(FILE_BUCKET).download(path);if(r.error||!r.data||r.data.size!==size)throw Error("invalid_file");return new Uint8Array(await r.data.arrayBuffer());}
   });}catch{return reply(200,{status:"invalid_files"});}
  }
