@@ -1,0 +1,75 @@
+name: CGA production deployment read-only verification
+on:
+  push:
+    branches: ['qa/crm-document-architecture-20261204']
+    paths:
+      - '.github/workflows/document-production-readonly.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d7d2709381f3b56001e9a78bebe0fb83463385f9
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check public deployed assets and non-mutating production portal routes
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          import {setTimeout as delay} from 'node:timers/promises';
+          const origin='https://christianarleo.com';
+          const endpoint='https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-cv-portal';
+          const headers={'Content-Type':'application/json','Origin':origin};
+          async function check(label,body,status,validate=()=>{},site=origin){
+            const r=await fetch(endpoint,{method:'POST',headers:{...headers,Origin:site},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
+            assert.equal(r.status,status,label);
+            assert.equal(r.headers.get('access-control-allow-origin'),origin,label+' CORS');
+            const data=await r.json();validate(data);console.log('PASS',label);
+          }
+          const opt=await fetch(endpoint,{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST'}});
+          assert.equal(opt.status,204);assert.equal(opt.headers.get('access-control-allow-origin'),origin);
+          console.log('PASS production CORS');
+          const ruc='CGA-CUTOVER-NONEXISTENT-20261204',id='00000000-0000-4000-8000-000000000099';
+          await check('production public resolve does not enumerate',{action:'resolve',ruc},200,d=>assert.equal(d.status,'not_found'));
+          await check('production legacy download denied',{action:'download',ruc,id},404);
+          await check('production missing token denied',{action:'resolve_private_cv',ruc},404);
+          await check('production unknown token denied',{action:'resolve_private_cv',ruc,token:'e'.repeat(64)},404);
+          await check('production wrong origin denied',{action:'resolve_private_cv',ruc,token:'e'.repeat(64)},403,()=>{},'https://example.invalid');
+          await check('production history crypto/config',{action:'request_history_check'},200,d=>assert.equal(d.status,'ready'));
+          await check('production history invalid token denied',{action:'request_history',ruc,token:'invalid'},403);
+          await check('production invalid form rejected without writes',{action:'lead_v3',kind:'invalid'},400);
+          await check('production share read without credentials denied',{action:'share_read',reference:'invalid'},403);
+          console.log('PASS read-only gateway checks; no positive Storage/assignment test');
+          const paths=['admin/document-service.js','admin/solicitudes.js','admin/cv-library-ui.js','admin/mail-format-ui.js','empresa/empresa.js'];
+          const expected=await Promise.all(paths.map(p=>readFile(p,'utf8')));
+          let mismatches=[];
+          for(let attempt=1;attempt<=4;attempt++){
+            mismatches=[];
+            for(let i=0;i<paths.length;i++){
+              try {
+                const r=await fetch(origin+'/'+paths[i]+'?cga_release=d7d2709381f3b56001e9a78bebe0fb83463385f9',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+                if(!r.ok||(await r.text())!==expected[i])mismatches.push(paths[i]+' HTTP '+r.status);
+              }catch{mismatches.push(paths[i]+' unavailable');}
+            }
+            if(!mismatches.length)break;
+            console.log('Published assets not yet identical:',mismatches.join('; '));
+            if(attempt<4)await delay(10000);
+          }
+          assert.deepEqual(mismatches,[],'Published frontend differs from merged release');
+          console.log('PASS deployed frontend bytes equal approved release');
+          for(const p of ['admin/','empresa/']){
+            const r=await fetch(origin+'/'+p+'?cga_release=d7d2709',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+            assert.equal(r.status,200);
+            const html=await r.text();
+            assert.ok(html.includes(p==='admin/'?'document-service.js':'empresa.js'),p+' entrypoint');
+          }
+          console.log('PASS published HTML entrypoints; interactive session still requires validation');
+          JS
