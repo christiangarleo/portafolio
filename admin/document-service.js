@@ -43,7 +43,15 @@ export function createDocumentService({sb,actor}){
   const u=owner(),g=epoch,row=await selectAttachment(id);guard(u,g);
   if(!["general","personalizado"].includes(row.library_kind)||row.mime!=="application/pdf"||typeof slug!=="string"||slug.length>64||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||![0,1,3,7,15,30].includes(days))throw Error("Documento o vigencia inválidos.");
   const r=await sb.functions.invoke("portfolio-cv-portal",{body:{action:"share_issue",file_id:id,slug,days}});guard(u,g);
-  if(r.error||r.data?.status!=="ready")throw Error("No se pudo crear el enlace de CGA Share.");
+  if(r.error){
+   const status=r.error.context?.status;
+   if(status===429)throw Error("CGA Share alcanzó su límite: 5 enlaces activos o 5 emisiones en las últimas 24 horas. Revocar no reinicia el límite diario. No vuelvas a emitir hasta que se libere cuota.");
+   if(status===409)throw Error("Ese nombre de enlace está ocupado. Elegí otro nombre o administrá el enlace existente.");
+   if(status===403)throw Error("El documento o la sesión no están autorizados para compartir. Actualizá la biblioteca.");
+   if(status===400)throw Error("Nombre de enlace o vigencia inválidos.");
+   throw Error("CGA Share no pudo confirmar la emisión. Consultá los enlaces existentes antes de volver a intentar.");
+  }
+  if(r.data?.status!=="ready")throw Error("CGA Share no confirmó la emisión. Consultá los enlaces existentes antes de repetirla.");
   const url=new URL(r.data.link);
   if(url.origin!=="https://compartir.christianarleo.com"||url.pathname!=="/descargar/"+slug||url.search||url.username||url.password||!/^#t=[a-f0-9]{64}$/.test(url.hash))throw Error("Enlace de Share inválido.");
   return url.href;
