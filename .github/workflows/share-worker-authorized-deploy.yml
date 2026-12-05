@@ -66,9 +66,9 @@ jobs:
           from pathlib import Path
           code=Path('tests/document-lifecycle-worker-deploy.py').read_text()
           code=code.replace('REPO=Path.home()/"cga-bridge-qa.ZG1fOv"','REPO=Path(os.environ["GITHUB_WORKSPACE"])')
-          code=code.replace('WORKER="0aeb791b33b08303e7a49023f9a2f1a4a6991b2c"','WORKER="dc5e1b885a23c929dfa6fd386e4e96fc8b9cd446"')
-          code=code.replace('BASELINE="3dbcd87a-846c-431e-b0b4-48b3f252841a"','BASELINE="81736389-9695-45b9-9e2d-bc3d039584a6"')
-          if 'WORKER="dc5e1b885a23c929dfa6fd386e4e96fc8b9cd446"' not in code or 'BASELINE="81736389-9695-45b9-9e2d-bc3d039584a6"' not in code: raise RuntimeError("Pinned clean-URL deployment mismatch")
+          code=code.replace('WORKER="0aeb791b33b08303e7a49023f9a2f1a4a6991b2c"','WORKER="64f16e2717061a7e3e20df299261525697f27b5a"')
+          code=code.replace('BASELINE="3dbcd87a-846c-431e-b0b4-48b3f252841a"','BASELINE="6270f6fa-3edd-4ff1-8306-244a33164af2"')
+          if 'WORKER="64f16e2717061a7e3e20df299261525697f27b5a"' not in code or 'BASELINE="6270f6fa-3edd-4ff1-8306-244a33164af2"' not in code: raise RuntimeError("Pinned quota deployment mismatch")
           a=code.index('    if "SHARE_BRIDGE_KEY" not in names:')
           b=code.index('    c["verify"](version,True,True)',a)
           code=code[:a]+'    check("SHARE_BRIDGE_KEY" in names,"Existing bridge secret missing; do not deploy")\n'+code[b:]
