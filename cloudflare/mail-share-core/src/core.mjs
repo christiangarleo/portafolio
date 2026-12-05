@@ -87,6 +87,7 @@ function buildCore(){
     if(s.items.length>=POLICY.maxActive||s.issues.length>=POLICY.maxIssues){await this.save(tx,s,now);return fail("limit");}
     if(s.items.some(m=>m.id===id||m.hash===hash||m.slug===slug)){await this.save(tx,s,now);return fail("conflict");}
     const ref=referenceIdentity({id,reference,sha,size,count:0}),requested=days===0?null:now+days*DAY;
+    if(access!=="private"&&!ref){await this.save(tx,s,now);return fail("invalid");}
     const deadline=ref?.exp;
     if(deadline!==undefined&&deadline!==null&&(!validTime(deadline)||deadline<=now)){await this.save(tx,s,now);return fail("invalid");}
     const expires=deadline===undefined||deadline===null?requested:requested===null?deadline:Math.min(requested,deadline);
@@ -138,13 +139,14 @@ function buildCore(){
    return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(m=>m.id===id&&owned(m,owner));if(!m){await this.save(tx,s,now);return fail("unavailable");}
     for(let i=0;i<m.count;i++)await tx.delete(key(id,i));s.items=s.items.filter(x=>x.id!==id);await this.save(tx,s,now);return fail("revoked");});
   }
-  async rotate({id,hash,slug,now,owner,access}){
-   if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now)||(owner!==undefined&&!uuid(owner))||(access!==undefined&&!modes.includes(access)))return fail("invalid");
+  async rotate({id,hash,slug,now,owner,access,protectedHash}){
+   if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now)||(owner!==undefined&&!uuid(owner))||(access!==undefined&&!modes.includes(access))||(protectedHash!==undefined&&!hashOk(protectedHash)))return fail("invalid");
    return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&owned(x,owner)&&x.requests<POLICY.maxDownloads);if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
     if(s.items.some(x=>x.id!==id&&x.slug===slug)){await this.save(tx,s,now);return fail("conflict");}
     const next=access??modeOf(m);if(next!=="private"&&(!cleanSlug(slug)||!referenceIdentity(m))){await this.save(tx,s,now);return fail("invalid");}
     if(modeOf(m)==="public"&&next==="public"&&slug===m.slug){await this.save(tx,s,now);return fail("conflict");}
-    m.hash=hash;m.slug=slug;if(next==="private")delete m.access;else m.access=next;await this.save(tx,s,now);return {status:"ready",item:view(m)};});
+    const nextHash=next==="protected"?protectedHash:hash;if(!hashOk(nextHash)||s.items.some(x=>x.hash===nextHash)){await this.save(tx,s,now);return fail("unavailable");}
+    m.hash=nextHash;m.slug=slug;if(next==="private")delete m.access;else m.access=next;await this.save(tx,s,now);return {status:"ready",item:view(m)};});
   }
   async cleanup(now){return this.list(now);}
  }
