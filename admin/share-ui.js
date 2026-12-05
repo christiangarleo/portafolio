@@ -11,7 +11,7 @@ export function parseShareName(value){
  return slug;
 }
 export function canShare(row){
- return Boolean(row&&["general","personalizado"].includes(row.library_kind)&&row.mime==="application/pdf"&&!row.library_archived&&row.scan_status==="clean"&&row.scan_sha===row.sha);
+ return Boolean(row&&["general","personalizado","otro"].includes(row.library_kind)&&row.mime==="application/pdf"&&!row.library_archived&&row.scan_status==="clean"&&row.scan_sha===row.sha&&(row.library_expires_at==null||Date.parse(row.library_expires_at)>Date.now()));
 }
 const make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 let active=false;
@@ -35,13 +35,14 @@ export async function copyText(text,clipboard=globalThis.navigator?.clipboard,fa
  try{return Boolean(fallback?.());}catch{return false;}
 }
 export const shareDialog={
- configure:({name,slug})=>modal("Generar enlace",({form,button,finish})=>{
+ configure:({name,slug,expiresAt=null})=>modal("Generar enlace",({form,button,finish})=>{
   form.append(make("p",name));
   const label=make("label","Nombre o URL personalizada"),field=make("input");field.id="cgaShareName";label.htmlFor=field.id;field.value=slug;field.required=true;field.maxLength=180;
   const preview=make("p");preview.className="cgaMeta";preview.style.overflowWrap="anywhere";
   const durationLabel=make("label","Vigencia del enlace"),days=make("select");days.id="cgaShareDays";durationLabel.htmlFor=days.id;
-  for(const n of [0,30,15,7,3,1]){const opt=make("option",n===0?"Indefinido":n===1?"1 día":n+" días");opt.value=String(n);days.append(opt);}days.value="7";
-  const note=make("p","El enlace es privado para quien tenga su URL completa. Máximo 10 descargas; la vigencia del archivo original no cambia.");note.className="cgaMeta";
+  const temporary=expiresAt!==null,deadline=temporary?Date.parse(expiresAt):Infinity;
+  for(const n of [0,30,15,7,3,1]){if(temporary&&n!==0&&Date.now()+n*86400000+60000>deadline)continue;const opt=make("option",n===0?(temporary?"Hasta que venza el archivo":"Indefinido"):n===1?"1 día":n+" días");opt.value=String(n);days.append(opt);}days.value=temporary?"0":"7";
+  const note=make("p","El enlace es privado para quien tenga su URL completa. Máximo 10 descargas; la vigencia del archivo original no cambia."+(temporary?" Este archivo vence el "+new Date(deadline).toLocaleString("es-PE")+".":""));note.className="cgaMeta";
   const error=make("p");error.setAttribute("role","alert");
   const update=()=>{try{preview.textContent=SHARE_PREFIX+parseShareName(field.value);error.textContent="";}catch{preview.textContent=SHARE_PREFIX+"…";}};
   field.oninput=update;update();
@@ -66,7 +67,7 @@ export const shareDialog={
 };
 export async function issueCatalogLink({row,service,dialog=shareDialog,stillCurrent=()=>true,onIssued=()=>{}}){
  if(!canShare(row)||typeof service?.sharePDF!=="function")throw Error("PDF no disponible para compartir.");
- const name=row.library_title||row.name,config=await dialog.configure({name,slug:shareSlug(name)});
+ const name=row.library_title||row.name,config=await dialog.configure({name,slug:shareSlug(name),expiresAt:row.library_expires_at??null});
  if(config===null||!stillCurrent())return false;
  const slug=parseShareName(config.slug),days=config.days;
  if(!SHARE_DAYS.includes(days))throw Error("Vigencia inválida.");
