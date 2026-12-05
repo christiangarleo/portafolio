@@ -1117,3 +1117,15 @@ html.cgaModern .crmConversationItem[data-direction="in"]{border-left:3px solid v
 html.cgaModern .crmConversationItem[data-unread="true"]{background:var(--cga-accent-soft)}
 html.cgaModern .crmConversationItem>button{margin:8px 8px 0 0}
 html.cgaModern .crmReplyEditor{display:grid;gap:8px;margin-top:14px;padding:12px;border:1px solid var(--cga-border);border-radius:10px}
+
+/* Share dialog: scoped overrides; keep native consent checkbox compact. */
+html.cgaModern .cgaAdminDialog.cgaShareDialog{box-sizing:border-box;width:min(480px,calc(100vw - 28px));max-width:calc(100vw - 28px);overflow-x:hidden;overflow-y:auto;padding:clamp(16px,4vw,24px)}
+html.cgaModern .cgaShareDialog form{min-width:0;grid-template-columns:minmax(0,1fr);gap:12px}
+html.cgaModern .cgaShareDialog form>*{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+html.cgaModern .cgaShareDialog :is(input:not([type=checkbox]),textarea,select){box-sizing:border-box;min-width:0;max-width:100%;width:100%}
+html.cgaModern .cgaShareDialog .cgaShareConsent{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.45;cursor:pointer}
+html.cgaModern .cgaShareDialog .cgaShareConsent[hidden]{display:none!important}
+html.cgaModern .cgaShareDialog .cgaShareConsent input[type=checkbox]{appearance:auto;box-sizing:border-box;flex:0 0 18px;width:18px;min-width:18px;max-width:18px;height:18px;min-height:18px;margin:2px 0 0;padding:0;border-radius:3px;accent-color:var(--cga-accent)}
+html.cgaModern .cgaShareDialog .cgaShareConsent span{flex:1;min-width:0;overflow-wrap:anywhere}
+html.cgaModern .cgaShareDialog .cgaDialogActions{min-width:0;gap:8px}
+html.cgaModern .cgaShareDialog .cgaDialogActions button{min-width:0;flex:1 1 120px;white-space:normal}
