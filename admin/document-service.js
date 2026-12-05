@@ -46,10 +46,16 @@ export function createDocumentService({sb,actor}){
  async function editCV(id,patch){const u=owner(),g=epoch;if(!FILE_UUID.test(id))throw Error("Documento inválido.");const change={};if(Object.hasOwn(patch,"title"))change.library_title=titleOf(patch.title);if(Object.hasOwn(patch,"archived")){if(typeof patch.archived!=="boolean")throw Error("Estado inválido.");change.library_archived=patch.archived;}const r=await sb.from(table).update(change).eq("user_id",u).eq("id",id).not("library_kind","is",null).select("id").single();guard(u,g);if(r.error||r.data?.id!==id)throw Error("No se pudo actualizar el CV.");}
  async function preview(id){const u=owner(),g=epoch,key=u+"/"+id;if(urls.has(key))return urls.get(key);const row=await get(id);if(row.scan_status!=="clean")throw Error("Imagen en cuarentena: todavía no fue aprobada por el antivirus.");if(!IMAGE_TYPES.includes(row.mime))throw Error("No es una imagen.");const object=await sb.storage.from(FILE_BUCKET).download(key);guard(u,g);if(object.error||!object.data||object.data.size!==row.size)throw Error("Imagen no disponible.");const bytes=new Uint8Array(await object.data.arrayBuffer());await verifyFileBytes(bytes,descriptor(row,"i"));guard(u,g);if(urls.has(key))return urls.get(key);if(urls.size>=24||previewBytes+bytes.byteLength>24*1024*1024)throw Error("Límite de vistas previas de esta sesión. Volvé a ingresar.");const url=URL.createObjectURL(new Blob([bytes],{type:row.mime}));urls.set(key,url);previewBytes+=bytes.byteLength;return url;}
  async function download(id,{cvOnly=false}={}){const u=owner(),g=epoch,row=await get(id);guard(u,g);if(cvOnly&&!["general","personalizado"].includes(row.library_kind))throw Error("Documento fuera de la biblioteca.");if(row.library_expires_at!=null&&Date.parse(row.library_expires_at)<=Date.now())throw Error("El documento temporal venció.");if(row.scan_status!=="clean"||row.scan_sha!==row.sha)throw Error("Archivo no aprobado por el antivirus.");const object=await sb.storage.from(FILE_BUCKET).download(u+"/"+id);guard(u,g);if(object.error||!object.data||object.data.size!==row.size)throw Error("Archivo no disponible.");const bytes=new Uint8Array(await object.data.arrayBuffer());await verifyFileBytes(bytes,descriptor(row,"a"));guard(u,g);return {name:row.name,blob:new Blob([bytes],{type:cvOnly?"application/pdf":"application/octet-stream"})};}
- async function sharePDF(id,{slug,days=7}={}){
+ function shareResult(data,slug,expectedAccess){
+  const access=data?.access??"private",url=new URL(data?.link);
+  if(data.status!=="ready"||!["private","public","protected"].includes(access)||(expectedAccess&&access!==expectedAccess)||url.origin!=="https://compartir.christianarleo.com"||url.search||url.username||url.password)throw Error("Enlace de Share inválido.");
+  if(access==="private"?(url.pathname!=="/descargar/"+slug||!/^#t=[a-f0-9]{64}$/.test(url.hash)||data.code!==undefined):(url.pathname!=="/"+slug||Boolean(url.hash)||(access==="protected"?!/^[a-f0-9]{32}$/.test(data.code||""):data.code!==undefined)))throw Error("Enlace de Share inválido.");
+  return access==="private"?url.href:{url:url.href,access,...(access==="protected"?{code:data.code}:{})};
+ }
+ async function sharePDF(id,{slug,days=7,access}={}){
   const u=owner(),g=epoch,row=await get(id);guard(u,g);
-  if(row.library_archived||row.scan_status!=="clean"||row.scan_sha!==row.sha||(row.library_expires_at!=null&&Date.parse(row.library_expires_at)<=Date.now())||!["general","personalizado","otro"].includes(row.library_kind)||row.mime!=="application/pdf"||typeof slug!=="string"||slug.length>64||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||![0,1,3,7,15,30].includes(days))throw Error("Documento o vigencia inválidos.");
-  const r=await sb.functions.invoke("portfolio-cv-portal",{body:{action:"share_issue",file_id:id,slug,days}});guard(u,g);
+  if(row.library_archived||row.scan_status!=="clean"||row.scan_sha!==row.sha||(row.library_expires_at!=null&&Date.parse(row.library_expires_at)<=Date.now())||!["general","personalizado","otro"].includes(row.library_kind)||row.mime!=="application/pdf"||typeof slug!=="string"||slug.length>64||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||![0,1,3,7,15,30].includes(days)||(access!==undefined&&!["private","public","protected"].includes(access)))throw Error("Documento o vigencia inválidos.");
+  const r=await sb.functions.invoke("portfolio-cv-portal",{body:{action:"share_issue",file_id:id,slug,days,...(access?{access}:{})}});guard(u,g);
   if(r.error){
    const status=r.error.context?.status;
    if(status===429)throw Error("CGA Share alcanzó su límite: 5 enlaces activos o 5 emisiones en las últimas 24 horas. Revocar no reinicia el límite diario. No vuelvas a emitir hasta que se libere cuota.");
@@ -59,13 +65,12 @@ export function createDocumentService({sb,actor}){
    throw Error("CGA Share no pudo confirmar la emisión. Consultá los enlaces existentes antes de volver a intentar.");
   }
   if(r.data?.status!=="ready")throw Error("CGA Share no confirmó la emisión. Consultá los enlaces existentes antes de repetirla.");
-  const url=new URL(r.data.link);
-  if(url.origin!=="https://compartir.christianarleo.com"||url.pathname!=="/descargar/"+slug||url.search||url.username||url.password||!/^#t=[a-f0-9]{64}$/.test(url.hash))throw Error("Enlace de Share inválido.");
-  return url.href;
+  return shareResult(r.data,slug,access??"private");
  }
  async function shareManage(action,args={}){
   const u=owner(),g=epoch;
   const r=await sb.functions.invoke("portfolio-cv-portal",{body:{action,...args}});guard(u,g);
+  if(r.error?.context?.status===409)throw Error("Ese nombre está ocupado o no cambió. Para cambiar una URL pública, elegí un nombre diferente.");
   if(r.error||!r.data)throw Error("No se pudo administrar CGA Share. Actualizá o usá la administración histórica.");
   return r.data;
  }
@@ -74,13 +79,11 @@ export function createDocumentService({sb,actor}){
   if(data.status!=="ok"||!Array.isArray(data.items)||data.items.length>5)throw Error("Listado de enlaces no disponible.");
   return {items:data.items,quota:data.quota};
  }
- async function rotateShare(id,slug){
+ async function rotateShare(id,slug,access){
   if(!/^[a-f0-9]{32}$/.test(id||"")||typeof slug!=="string"||slug.length>64||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))throw Error("Enlace inválido.");
-  const data=await shareManage("share_rotate",{id,slug});
-  if(data.status!=="ready")throw Error("No se pudo rotar el enlace.");
-  const url=new URL(data.link);
-  if(url.origin!=="https://compartir.christianarleo.com"||url.pathname!=="/descargar/"+slug||url.search||url.username||url.password||!/^#t=[a-f0-9]{64}$/.test(url.hash))throw Error("Enlace de Share inválido.");
-  return url.href;
+  if(access!==undefined&&!["private","public","protected"].includes(access))throw Error("Modalidad inválida.");
+  const data=await shareManage("share_rotate",{id,slug,...(access?{access}:{})});
+  return shareResult(data,slug,access);
  }
  async function revokeShare(id){
   if(!/^[a-f0-9]{32}$/.test(id||""))throw Error("Enlace inválido.");

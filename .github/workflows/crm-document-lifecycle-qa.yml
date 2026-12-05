@@ -1,7 +1,7 @@
-name: CGA integrated document lifecycle QA
+name: CGA integrated clean URLs QA
 on:
   push:
-    branches: ['qa/crm-document-lifecycle-20261205']
+    branches: ['qa/crm-clean-urls-20261205']
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 0aeb791b33b08303e7a49023f9a2f1a4a6991b2c
+          ref: dc5e1b885a23c929dfa6fd386e4e96fc8b9cd446
           path: share-lifecycle
           persist-credentials: false
       - uses: actions/setup-node@v4
