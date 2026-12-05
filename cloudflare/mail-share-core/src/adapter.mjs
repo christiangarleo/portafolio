@@ -23,10 +23,12 @@ async function bridgeAuthorized(req,env){
  const supplied=req.headers.get("X-CGA-Bridge-Key");
  return env.SHARE_ENABLED==="true"&&env.SHARE_MODE==="own"&&tokenOk(env.SHARE_BRIDGE_KEY)&&tokenOk(supplied)&&!req.headers.has("Origin")&&req.method==="POST"&&equal(await hash(supplied),await hash(env.SHARE_BRIDGE_KEY));
 }
-async function fetchReference(reference,env){
+// Workers with the pinned compatibility date do not implement redirect:"error".
+ // Manual redirect mode never forwards the bridge credential to a Location URL.
+export async function fetchReference(reference,env,fetcher=fetch){
  if(!tokenOk(env.SHARE_BRIDGE_KEY))throw Error("bridge disabled");
- const response=await fetch(BRIDGE_URL,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":env.SHARE_BRIDGE_KEY},body:JSON.stringify({action:"share_read",reference}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)});
- if(!response.ok||response.headers.get("Content-Type")!=="application/pdf")throw Error("reference unavailable");
+ const response=await fetcher(BRIDGE_URL,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":env.SHARE_BRIDGE_KEY,"Cache-Control":"no-store","User-Agent":"CGA-Share/1.0"},body:JSON.stringify({action:"share_read",reference}),redirect:"manual",signal:AbortSignal.timeout(15000)});
+ if(response.status!==200||response.redirected||response.headers.get("Content-Type")!=="application/pdf")throw Error("reference unavailable");
  return readBounded(response,POLICY.maxBytes);
 }
 const slugOk=s=>typeof s==="string"&&s.length<=64&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
