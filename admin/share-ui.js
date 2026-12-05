@@ -61,12 +61,12 @@ export const shareDialog={
   return()=>{field.focus();field.select();};
  }),
  copy:(result)=>modal("Enlace generado",({form,button,finish})=>{
-  const url=typeof result==="string"?result:result.url,access=typeof result==="string"?"private":result.access;
+  const url=typeof result==="string"?result:result.url,access=typeof result==="string"?"private":result.access,existing=Boolean(result?.existing);
   const field=make("textarea");field.value=url;field.readOnly=true;field.rows=access==="private"?4:2;field.setAttribute("aria-label","URL generada");
   const status=make("p","Copiando enlace…");status.setAttribute("role","status");
-  const note=make("p",access==="private"?"Guardá la URL completa. Para recuperarla deberás rotar el enlace.":access==="protected"?"Podés volver a copiar la URL desde Biblioteca. Guardá el código ahora: no se volverá a mostrar y no forma parte del enlace.":"Podés volver a copiar esta URL desde Biblioteca. Cualquiera que la conozca puede descargar el documento.");note.className="cgaMeta";
+  const note=make("p",access==="private"?"Guardá la URL completa. Para recuperarla deberás rotar el enlace.":access==="protected"?(existing?"Esta URL requiere el código que generaste anteriormente. Si no lo tenés, modificá el enlace para generar otro.":"Podés volver a copiar la URL desde Biblioteca. Guardá el código ahora: no se volverá a mostrar y no forma parte del enlace.") :"Podés volver a copiar esta URL desde Biblioteca. Cualquiera que la conozca puede descargar el documento.");note.className="cgaMeta";
   form.append(field,status,note);
-  if(access==="protected"){const label=make("label","Código de acceso (enviar por separado)"),code=make("input"),copyCode=make("button");code.readOnly=true;code.value=result.code;label.append(code);copyCode.type="button";copyCode.textContent="Copiar código";copyCode.onclick=async()=>{const ok=await copyText(result.code,globalThis.navigator?.clipboard,()=>{code.focus();code.select();return document.execCommand("copy");});status.textContent=ok?"Código copiado. Guardalo antes de cerrar.":"Seleccioná y copiá el código manualmente.";};form.append(label,copyCode);}
+  if(access==="protected"&&!existing){const label=make("label","Código de acceso (enviar por separado)"),code=make("input"),copyCode=make("button");code.readOnly=true;code.value=result.code;label.append(code);copyCode.type="button";copyCode.textContent="Copiar código";copyCode.onclick=async()=>{const ok=await copyText(result.code,globalThis.navigator?.clipboard,()=>{code.focus();code.select();return document.execCommand("copy");});status.textContent=ok?"Código copiado. Guardalo antes de cerrar.":"Seleccioná y copiá el código manualmente.";};form.append(label,copyCode);}
   const fallback=()=>{field.focus();field.select();return document.execCommand("copy");};
   const copy=()=>copyText(url,globalThis.navigator?.clipboard,fallback);
   button("Cerrar").onclick=()=>finish(false);
