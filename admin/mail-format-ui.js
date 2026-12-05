@@ -141,7 +141,7 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
   if(assetLibrary?.sharePDF&&assetLibrary?.listAttachments){
    const search=el("input");search.type="search";search.placeholder="Buscar PDF de mi biblioteca…";search.setAttribute("aria-label","Buscar PDF para compartir");
    const results=el("div");results.className="cgaMailAssetList";let rows=[];
-   function render(){results.replaceChildren();const query=search.value.trim().toLowerCase();const found=rows.filter(x=>x.mime==="application/pdf"&&[x.name,x.library_title].some(s=>String(s||"").toLowerCase().includes(query)));
+   function render(){results.replaceChildren();const query=search.value.trim().toLowerCase();const found=rows.filter(x=>["general","personalizado"].includes(x.library_kind)&&x.mime==="application/pdf"&&[x.name,x.library_title].some(s=>String(s||"").toLowerCase().includes(query)));
     if(!found.length)results.textContent="No hay PDF disponibles.";
     for(const item of found){const name=item.library_title||item.name;button("Compartir "+name,name,async()=>{
      if(fileBusy||locked)return;
