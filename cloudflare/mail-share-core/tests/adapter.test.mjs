@@ -191,3 +191,28 @@ test("provider fetch uses compatible manual redirects and rejects every non-200 
  assert.deepEqual(await fetchReference(ref,env,checked(new Response(fixture,{headers:{"Content-Type":"application/pdf"}}))),fixture);
  assert.equal(calls,12);
 });
+
+test("CRM bridge management is owner-scoped, retains legacy, and hides tokens/references",async()=>{
+ const secret="c".repeat(64),owner="00000000-0000-4000-8000-000000000001",other="00000000-0000-4000-8000-000000000002",file="00000000-0000-4000-8000-000000000021",id="1".repeat(32),sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",fixture)),b=>b.toString(16).padStart(2,"0")).join("");
+ const ref=Buffer.from(JSON.stringify({v:1,scope:"cga-share-read",id,file,owner,sha,size:fixture.length,exp:Date.now()+86400000})).toString("base64url")+"."+"b".repeat(64);
+ const h=harness(true,async()=>fixture);h.env.SHARE_BRIDGE_KEY=secret;
+ const bridge=(action,body,credential=secret,origin)=>h.worker.fetch(new Request(base+"/api/bridge/"+action,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":credential,...(origin?{Origin:origin}:{})},body:JSON.stringify(body)}),h.env);
+ const s=await h.login(),legacy=await (await h.call(prefix+"create",{...upload,session:s})).json();
+ const issue=await bridge("create",{id,filename:"QA.pdf",slug:"qa",days:1,reference:ref,sha,size:fixture.length});assert.equal(issue.status,201);
+ const first=new URL((await issue.json()).link).hash.slice(3);
+ assert.equal((await bridge("list",{owner},key)).status,403);assert.equal((await bridge("list",{owner},secret,base)).status,403);
+ const list=await (await bridge("list",{owner})).json();assert.equal(list.items.length,1);assert.equal(list.items[0].file_id,file);assert.ok(!JSON.stringify(list).includes(ref));assert.ok(!JSON.stringify(list).includes(first));
+ assert.deepEqual((await (await bridge("list",{owner:other})).json()).items,[]);
+ assert.equal((await bridge("revoke",{owner:other,id})).status,404);assert.equal((await bridge("rotate",{owner:other,id,slug:"qa-other"})).status,404);
+ assert.equal((await bridge("revoke",{owner,id:legacy.item.id})).status,404);
+ assert.equal((await h.call("/api/redeem",{body:{token:first,slug:"qa"}})).status,200);
+ const rotated=await bridge("rotate",{owner,id,slug:"qa"});assert.equal(rotated.status,200);const data=await rotated.json(),second=new URL(data.link).hash.slice(3);
+ assert.notEqual(first,second);assert.equal(data.item.requests,1);assert.equal(data.item.expires,list.items[0].expires);
+ assert.equal((await h.call("/api/redeem",{body:{token:first,slug:"qa"}})).status,404);
+ assert.equal((await h.call("/api/redeem",{body:{token:second,slug:"qa"}})).status,200);
+ assert.equal((await bridge("revoke",{owner,id})).status,200);
+ assert.equal((await h.call("/api/redeem",{body:{token:second,slug:"qa"}})).status,404);
+ assert.deepEqual((await (await bridge("list",{owner})).json()).items,[]);
+ assert.equal((await (await h.call(prefix+"list",{session:s})).json()).items[0].id,legacy.item.id);
+ assert.equal(h.storage.data.get("state").issues.length,2);
+});
