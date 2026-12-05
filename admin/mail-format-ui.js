@@ -1,4 +1,4 @@
-import { canShare, issueCatalogLink } from "./share-ui.js?v=2";
+import { canShare, issueCatalogLink } from "./share-ui.js?v=3-lifecycle";
 import {renderMail,outgoingBody,outgoingRichV2,decodeOutgoing,PREFIX_V2,MAIL_FONTS,MAIL_SIZES,MAIL_ASSETS,sentText,parseRichV2,renderRichV2,FILE_UUID,FILE_COUNT,FILE_TOTAL,IMAGE_TYPES,inlineFileIds,packFiles} from "./mail-format.js?v=4";
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const safeURL=s=>{try{const u=new URL(s);return u.protocol==="https:"&&!u.username&&!u.password&&!/[)\s]/.test(u.href)&&u.href.length<=1000?u.href:null;}catch{return null;}};
@@ -152,7 +152,7 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
     },false,results);}
    }
    search.oninput=render;panel.append(el("small","Generar enlace desde mi biblioteca"),search,results);
-   const refresh=async()=>{results.textContent="Consultando biblioteca…";try{rows=await assetLibrary.listAttachments();render();}catch(e){results.textContent=e.message;}};
+   const refresh=async()=>{results.textContent="Consultando biblioteca…";try{rows=await (assetLibrary.listShareable?assetLibrary.listShareable():assetLibrary.listAttachments());render();}catch(e){results.textContent=e.message;}};
    button("Actualizar PDF disponibles","Actualizar PDF disponibles",refresh,false,panel);panel.refreshShare=refresh;
   }
  }

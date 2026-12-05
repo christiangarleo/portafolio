@@ -190,7 +190,7 @@ Deno.serve(async (req: Request) => {
   let input: Record<string, unknown>;
   try { input = await req.json(); if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error(); }
   catch { return reply(req, { error: "Solicitud invalida" }, 400); }
-  if(input.action==="share_issue"||input.action==="share_read"){
+  if(["share_issue","share_read","share_list","share_rotate","share_revoke"].includes(String(input.action))){
     const result=await shareBridge(req,input);
     if(result.bytes)return new Response(result.bytes,{status:200,headers:{"Content-Type":"application/pdf","Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff"}});
     return reply(req,result.body||{error:"CGA Share no disponible"},result.status);
