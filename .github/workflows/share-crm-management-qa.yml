@@ -1,7 +1,7 @@
-name: CGA Share quota QA
+name: CGA Share operability QA
 on:
   push:
-    branches: ['qa/share-quota-20261205']
+    branches: ['qa/share-operability-20261205']
 permissions:
   contents: read
 jobs:
