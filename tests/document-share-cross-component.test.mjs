@@ -85,4 +85,20 @@ test("real bridge + real Worker/core over loopback HTTP: one PDF, legacy compati
  assert.equal((await call("/api/redeem",{token:tempToken,slug:"temporary"})).status,404);
  const quota=(await bridge(adminReq(),{action:"share_list"})).body.quota;
  assert.equal(quota.active,2);assert.equal(quota.issued,4);
+
+ const reusedItem=storage.data.get("state").items.find(x=>x.slug==="temporary");
+ const clean=await bridge(adminReq(),{action:"share_rotate",id:reusedItem.id,slug:"cv-clean",access:"public"});
+ assert.equal(clean.status,200);assert.equal(clean.body.link,origin+"/cv-clean");assert.equal(clean.body.access,"public");assert.equal(clean.body.code,undefined);
+ assert.equal((await call("/api/clean-info",{slug:"cv-clean"})).status,200);
+ assert.deepEqual(new Uint8Array(await (await call("/api/clean-redeem",{slug:"cv-clean",code:null})).arrayBuffer()),bytes);
+ const protectedResult=await bridge(adminReq(),{action:"share_rotate",id:reusedItem.id,slug:"cv-protected",access:"protected"});
+ assert.equal(protectedResult.status,200);assert.equal(protectedResult.body.link,origin+"/cv-protected");assert.match(protectedResult.body.code,/^[a-f0-9]{32}$/);
+ assert.equal((await call("/api/clean-redeem",{slug:"cv-clean",code:null})).status,404);
+ assert.equal((await call("/api/clean-redeem",{slug:"cv-protected",code:null})).status,404);
+ assert.deepEqual(new Uint8Array(await (await call("/api/clean-redeem",{slug:"cv-protected",code:protectedResult.body.code})).arrayBuffer()),bytes);
+ const listed=await bridge(adminReq(),{action:"share_list"});assert.equal(listed.status,200);assert.equal(listed.body.items[0].access,"protected");assert.ok(!JSON.stringify(listed.body).includes(protectedResult.body.code));
+ assert.equal(listed.body.quota.issued,4);
+ assert.equal((await bridge(adminReq(),{action:"share_revoke",id:reusedItem.id})).status,200);
+ assert.equal((await call("/api/clean-redeem",{slug:"cv-protected",code:protectedResult.body.code})).status,404);
+
 });
