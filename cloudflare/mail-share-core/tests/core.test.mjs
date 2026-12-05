@@ -45,3 +45,21 @@ test("indefinite references retain historic grants and enforce shared rolling da
  if(rotated.status!=="ready"||rotated.item.downloadLimit!==null||rotated.item.requests!==10)throw Error("explicit renewal failed");
  if((await service.redeem({hash:null,slug:"permanent",now:now+core.POLICY.dayMs,cleanLink:true})).status!=="unavailable")throw Error("old URL still usable");
 });
+
+test("finite clean links have no accumulated download limit; expiry and old exhausted links remain safe",async()=>{
+ const data=new Map();let queue=Promise.resolve();const storage={transaction(fn){const p=queue.then(()=>fn({get:async k=>structuredClone(data.get(k)),put:async(k,v)=>data.set(k,structuredClone(v)),delete:async k=>data.delete(k)}));queue=p.catch(()=>{});return p;}};
+ const service=new core.ShareCore(storage),now=100*core.POLICY.dayMs,owner="00000000-0000-4000-8000-000000000001",file="00000000-0000-4000-8000-000000000021",id="a".repeat(32),sha="b".repeat(64),hash="c".repeat(64);
+ const reference=Buffer.from(JSON.stringify({v:1,scope:"cga-share-read",id,owner,file,sha,size:80,exp:now+core.POLICY.dayMs})).toString("base64url")+"."+"d".repeat(64);
+ const issue=await service.createReference({id,hash,filename:"QA.pdf",slug:"timed-clean",days:1,reference,sha,size:80,now,access:"public"});
+ if(issue.item.downloadLimit!==null||issue.item.expires!==now+core.POLICY.dayMs)throw Error("policy");
+ for(let i=0;i<12;i++)if((await service.redeem({hash:null,slug:"timed-clean",now,cleanLink:true})).status!=="ready")throw Error("unexpected lifetime limit");
+ if((await service.redeem({hash:null,slug:"timed-clean",now:now+core.POLICY.dayMs,cleanLink:true})).status!=="unavailable")throw Error("expired file available");
+ const s=data.get("state");delete s.items[0].unlimited;s.items[0].requests=9;data.set("state",s);
+ for(let i=0;i<3;i++)if((await service.redeem({hash:null,slug:"timed-clean",now,cleanLink:true})).status!=="ready")throw Error("existing live clean grant blocked");
+ const historical=data.get("state");delete historical.items[0].unlimited;historical.items[0].requests=10;data.set("state",historical);
+ if((await service.redeem({hash:null,slug:"timed-clean",now,cleanLink:true})).status!=="unavailable")throw Error("exhausted grant silently reopened");
+ const renewal=await service.rotate({id,owner,access:"public",slug:"timed-clean",hash:"e".repeat(64),now});
+ if(renewal.status!=="ready"||renewal.item.requests!==10||renewal.item.downloadLimit!==null)throw Error("explicit renewal failed");
+ if((await service.rotate({id,owner,access:"private",slug:"timed-clean",hash:"f".repeat(64),now})).status!=="conflict")throw Error("invalid conversion allowed");
+ if((await service.redeem({hash:null,slug:"timed-clean",now,cleanLink:true})).status!=="ready")throw Error("renewal blocked");
+});
