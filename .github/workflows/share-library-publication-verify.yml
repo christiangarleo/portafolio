@@ -1,0 +1,41 @@
+name: CGA Share library publication verification
+on:
+  push:
+    branches: ['fix/crm-share-library-20261204']
+    paths:
+      - '.github/workflows/share-library-publication-verify.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a2d88692f64c45c5d10e6698d5457c149af378fa
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          import {setTimeout as wait} from 'node:timers/promises';
+          const paths=['admin/index.html','admin/panel.js','admin/cv-library-ui.js','admin/mail-format-ui.js','admin/share-ui.js'];
+          let failed=[];
+          for(let i=0;i<5;i++){
+            failed=[];
+            for(const p of paths){
+              try {
+                const r=await fetch('https://christianarleo.com/'+p+'?cga_release=a2d88692',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+                if(!r.ok||(await r.text())!==(await readFile(p,'utf8')))failed.push(p);
+              }catch{failed.push(p);}
+            }
+            if(!failed.length)break;
+            if(i<4)await wait(10000);
+          }
+          assert.deepEqual(failed,[]);
+          console.log('PASS production HTML and JS exactly match merged Share library UI');
+          JS
