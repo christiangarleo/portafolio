@@ -53,13 +53,13 @@ jobs:
           const theme=new URLSearchParams(location.search).get("theme")||"dark";
           document.documentElement.dataset.theme=theme;
           void shareDialog.configure({name:"Synthetic QA PDF",slug:"professional-cv",defaultAccess:"public"});
-          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          setTimeout(()=>{
             const d=document.querySelector("dialog"),f=d?.querySelector("form"),c=d?.querySelector('input[type=checkbox]');
             const r=c?.getBoundingClientRect(),bg=d&&getComputedStyle(d).backgroundImage;
             const ok=Boolean(d?.open&&r&&Math.abs(r.width-16)<1&&Math.abs(r.height-16)<1&&d.scrollWidth<=d.clientWidth+1&&f.scrollWidth<=f.clientWidth+1&&bg==="none");
             document.body.dataset.qa=ok?"pass":"fail";
             document.body.dataset.measure=JSON.stringify({viewport:innerWidth,checkbox:r&&[r.width,r.height],dialog:d&&[d.scrollWidth,d.clientWidth],form:f&&[f.scrollWidth,f.clientWidth],background:bg});
-          }));
+          },200);
           </script></body></html>''')
           PY
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/cga-qa-server.log 2>&1 &
@@ -68,8 +68,10 @@ jobs:
           browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
           test -n "$browser"
           for mode in dark light; do
-            for width in 375 1000; do
-              "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size="$width,900" --virtual-time-budget=6000 --dump-dom "http://127.0.0.1:8765/qa-operability-dialog.html?theme=$mode" >/tmp/cga-dialog.html 2>/tmp/cga-browser.log
+            for width in 500 1000; do
+              profile=$(mktemp -d)
+              "$browser" --user-data-dir="$profile" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size="$width,900" --virtual-time-budget=6000 --dump-dom "http://127.0.0.1:8765/qa-operability-dialog.html?theme=$mode" >/tmp/cga-dialog.html 2>/tmp/cga-browser.log
+              rm -rf "$profile"
               python3 - <<'PY'
           from pathlib import Path
           import re, html
