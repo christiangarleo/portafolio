@@ -10,7 +10,7 @@ function makeTests(core){
  }
  function fixture(size=80){const b=new Uint8Array(size);b.fill(32);const head="%PDF-1.4\n",tail="\n%%EOF\n";for(let i=0;i<head.length;i++)b[i]=head.charCodeAt(i);for(let i=0;i<tail.length;i++)b[size-tail.length+i]=tail.charCodeAt(i);return b;}
  const now=100*POLICY.dayMs,id=n=>n.toString(16).padStart(32,"0"),hash=n=>n.toString(16).padStart(64,"0");
- const input=(n,extra={})=>({id:id(n),hash:hash(n),filename:"CV-Marketing.pdf",slug:"cv-marketing",days:1,own:true,bytes:fixture(),now,...extra});
+ const input=(n,extra={})=>({id:id(n),hash:hash(n),filename:"CV-Marketing.pdf",slug:n===1?"cv-marketing":"cv-marketing-"+n,days:1,own:true,bytes:fixture(),now,...extra});
  const harness=()=>{const storage=new Store();return {storage,service:new ShareCore(storage)};};
  return [
  ["validates own-document declaration, slug, filename, size and PDF envelope",async()=>{const {service:s}=harness();for(const extra of [{own:false},{slug:"../x"},{filename:"a/b.pdf"},{days:2},{bytes:new Uint8Array(100)},{bytes:fixture(POLICY.maxBytes+1)},{hash:"x"}])assert((await s.create(input(1,extra))).status==="invalid");assert(pdfShape(fixture()));}],
