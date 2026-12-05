@@ -1,7 +1,7 @@
-name: CGA integrated clean URLs QA
+name: CGA integrated Share quota QA
 on:
   push:
-    branches: ['qa/crm-clean-urls-20261205']
+    branches: ['qa/crm-share-quota-20261205']
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: dc5e1b885a23c929dfa6fd386e4e96fc8b9cd446
+          ref: 64f16e2717061a7e3e20df299261525697f27b5a
           path: share-lifecycle
           persist-credentials: false
       - uses: actions/setup-node@v4
