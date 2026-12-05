@@ -29,3 +29,19 @@ function makeTests(core){
  ];
 }
 for(const [name,fn] of makeTests(core))test(name,fn);
+
+test("indefinite references retain historic grants and enforce shared rolling daily reservation",async()=>{
+ const data=new Map();let queue=Promise.resolve();const storage={transaction(fn){const p=queue.then(()=>fn({get:async k=>structuredClone(data.get(k)),put:async(k,v)=>data.set(k,structuredClone(v)),delete:async k=>data.delete(k)}));queue=p.catch(()=>{});return p;}};
+ const service=new core.ShareCore(storage),now=100*core.POLICY.dayMs,owner="00000000-0000-4000-8000-000000000001",file="00000000-0000-4000-8000-000000000021",id="a".repeat(32),sha="b".repeat(64),hash="c".repeat(64);
+ const reference=Buffer.from(JSON.stringify({v:1,scope:"cga-share-read",id,owner,file,sha,size:80,exp:null})).toString("base64url")+"."+"d".repeat(64);
+ const issue=await service.createReference({id,hash,filename:"QA.pdf",slug:"permanent",days:0,reference,sha,size:80,now,access:"public"});
+ if(issue.item.downloadLimit!==null)throw Error("indefinite policy missing");
+ for(let i=0;i<100;i++){const r=await service.redeem({hash:null,slug:"permanent",now,cleanLink:true});if(r.status!=="ready")throw Error("unexpected limit "+i);}
+ if((await service.redeem({hash:null,slug:"permanent",now,cleanLink:true})).status!=="unavailable")throw Error("daily guard missing");
+ if((await service.redeem({hash:null,slug:"permanent",now:now+core.POLICY.dayMs,cleanLink:true})).status!=="ready")throw Error("daily quota failed to recover");
+ const s=data.get("state");delete s.items[0].unlimited;s.items[0].requests=10;data.set("state",s);
+ if((await service.redeem({hash:null,slug:"permanent",now:now+core.POLICY.dayMs,cleanLink:true})).status!=="unavailable")throw Error("exhausted historic link reopened");
+ const rotated=await service.rotate({id,owner,access:"public",slug:"renewed",hash:"e".repeat(64),now:now+core.POLICY.dayMs});
+ if(rotated.status!=="ready"||rotated.item.downloadLimit!==null||rotated.item.requests!==10)throw Error("explicit renewal failed");
+ if((await service.redeem({hash:null,slug:"permanent",now:now+core.POLICY.dayMs,cleanLink:true})).status!=="unavailable")throw Error("old URL still usable");
+});
