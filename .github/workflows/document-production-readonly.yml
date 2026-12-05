@@ -48,7 +48,7 @@ jobs:
           await check('production invalid form rejected without writes',{action:'lead_v3',kind:'invalid'},400);
           await check('production share read without credentials denied',{action:'share_read',reference:'invalid'},403);
           console.log('PASS read-only gateway checks; no positive Storage/assignment test');
-          const paths=['admin/document-service.js','admin/solicitudes.js','admin/cv-library-ui.js','admin/mail-format-ui.js','empresa/empresa.js'];
+          const paths=['admin/panel.js','admin/document-service.js','admin/solicitudes.js','admin/cv-library-ui.js','admin/mail-format-ui.js','empresa/empresa.js'];
           const expected=await Promise.all(paths.map(p=>readFile(p,'utf8')));
           let mismatches=[];
           for(let attempt=1;attempt<=4;attempt++){
@@ -69,7 +69,7 @@ jobs:
             const r=await fetch(origin+'/'+p+'?cga_release=d7d2709',{cache:'no-store',signal:AbortSignal.timeout(12000)});
             assert.equal(r.status,200);
             const html=await r.text();
-            assert.ok(html.includes(p==='admin/'?'document-service.js':'empresa.js'),p+' entrypoint');
+            assert.ok(html.includes(p==='admin/'?'panel.js':'empresa.js'),p+' entrypoint');
           }
           console.log('PASS published HTML entrypoints; interactive session still requires validation');
           JS
