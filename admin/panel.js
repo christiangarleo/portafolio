@@ -1,9 +1,9 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=16-share-dialog";
+import { attachMailFormat } from "./mail-format-ui.js?v=17-lifecycle";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
-import { createDocumentService } from "./document-service.js?v=5-share-errors";
-import { mountCVLibrary } from "./cv-library-ui.js?v=4-share-dialog";
+import { createDocumentService } from "./document-service.js?v=6-lifecycle";
+import { mountCVLibrary } from "./cv-library-ui.js?v=5-lifecycle";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=26-private-publication-qa";
@@ -56,8 +56,9 @@ window.addEventListener("beforeunload",e=>{if(draftDirty){e.preventDefault();e.r
 const documentService=createDocumentService({sb,actor:()=>isAdmin?currentUser?.id:null});
 const mailLibrary=documentService;
 const cvLibrary={list:documentService.listCV,upload:documentService.uploadCV,edit:documentService.editCV,download:id=>documentService.download(id,{cvOnly:true}),sharePDF:documentService.sharePDF,clear:documentService.clear};
+const documentLibrary={...cvLibrary,list:documentService.listDocuments,upload:documentService.uploadDocument,download:id=>documentService.download(id),listShares:documentService.listShares,rotateShare:documentService.rotateShare,revokeShare:documentService.revokeShare};
 let cvLibraryCount=null;
-const libraryUI=mountCVLibrary({library:cvLibrary,el,notice,refreshUses:loadDocuments,getUses:id=>documentsLoaded?documents.filter(x=>x.library_file_id===id):null,onCount:value=>{cvLibraryCount=value;el("statCV").textContent=value===null?"—":String(value);}});
+const libraryUI=mountCVLibrary({library:documentLibrary,el,notice,refreshUses:loadDocuments,getUses:id=>documentsLoaded?documents.filter(x=>x.library_file_id===id):null,onCount:value=>{cvLibraryCount=value;el("statCV").textContent=value===null?"—":String(value);}});
 const signatureStore=createSignatureStore({richVersion:2,auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
 const signatureManager=createSignatureManager({richVersion:2,assetLibrary:mailLibrary,root:el("mailSignatureSettings"),store:signatureStore,accounts:CRM_SENDERS,confirm:message=>window.CGADialog.confirm(message,{danger:true})});
 const settingsToggle=el("mailSettingsToggle"),settingsPanel=el("mailSettingsPanel");function closeMailSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute("aria-expanded","false");}settingsToggle.onclick=()=>{if(!isAdmin)return;settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute("aria-expanded",String(!settingsPanel.hidden));};el("mailSettingsClose").onclick=()=>{closeMailSettings();settingsToggle.focus();};document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!settingsPanel.hidden&&!el("cgaSignatureDialog").open){closeMailSettings();settingsToggle.focus();}});
