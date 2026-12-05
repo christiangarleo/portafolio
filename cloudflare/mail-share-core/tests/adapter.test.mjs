@@ -30,7 +30,7 @@ test("indefinite validity does not schedule a document alarm and finite expiry d
  const h=harness(),session=await h.login();
  const permanent=await h.call(prefix+"create",{...upload,session,extra:{...upload.extra,"X-Expiry-Days":"0"}});
  assert.equal(permanent.status,201);assert.equal((await permanent.json()).item.expires,null);
- const timed=await h.call(prefix+"create",{...upload,session,extra:{...upload.extra,"X-Expiry-Days":"30"}});
+ const timed=await h.call(prefix+"create",{...upload,session,extra:{...upload.extra,"X-Expiry-Days":"30","X-Document-Slug":"cv-timed"}});
  assert.equal(timed.status,201);const item=(await timed.json()).item;
  assert.equal((await h.call(prefix+"logout",{session})).status,200);assert.equal(h.storage.alarmAt,item.expires);
  const next=await h.login();assert.equal((await h.call(prefix+"revoke",{session:next,body:{id:item.id}})).status,200);
@@ -215,4 +215,34 @@ test("CRM bridge management is owner-scoped, retains legacy, and hides tokens/re
  assert.deepEqual((await (await bridge("list",{owner})).json()).items,[]);
  assert.equal((await (await h.call(prefix+"list",{session:s})).json()).items[0].id,legacy.item.id);
  assert.equal(h.storage.data.get("state").issues.length,2);
+});
+
+test("unique active names, rolling quota and exact signed expiry; no cross-file cleanup",async()=>{
+ const secret="c".repeat(64),owner="00000000-0000-4000-8000-000000000001",other="00000000-0000-4000-8000-000000000002",file="00000000-0000-4000-8000-000000000021",file2="00000000-0000-4000-8000-000000000022",sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",fixture)),b=>b.toString(16).padStart(2,"0")).join("");
+ const h=harness(true,async()=>fixture);h.env.SHARE_BRIDGE_KEY=secret;h.env.SHARE_REFERENCE_ONLY="true";
+ const bridge=(action,body,credential=secret,origin)=>h.worker.fetch(new Request(base+"/api/bridge/"+action,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":credential,...(origin?{Origin:origin}:{})},body:JSON.stringify(body)}),h.env);
+ const exp=Date.now()+60000;
+ const payload=(n,slug,source=file,actor=owner,end=exp)=>{
+  const id=String(n).repeat(32),reference=Buffer.from(JSON.stringify({v:1,scope:"cga-share-read",id,file:source,owner:actor,sha,size:fixture.length,exp:end})).toString("base64url")+"."+"b".repeat(64);
+  return {id,filename:"QA.pdf",slug,days:0,reference,sha,size:fixture.length};
+ };
+ const first=await bridge("create",payload(1,"reusable-name"));assert.equal(first.status,201);
+ const issued=await first.json(),token=new URL(issued.link).hash.slice(3);assert.equal(issued.item.expires,exp);
+ assert.equal((await bridge("create",payload(2,"reusable-name"))).status,409);
+ const another=await bridge("create",payload(3,"another",file2,other,null));assert.equal(another.status,201);
+ assert.equal((await bridge("rotate",{owner,id:issued.item.id,slug:"another"})).status,409);
+ assert.equal((await bridge("revoke-file",{owner,file_id:file},key)).status,403);
+ assert.equal((await bridge("revoke-file",{owner,file_id:file},secret,base)).status,403);
+ assert.equal((await (await bridge("revoke-file",{owner:other,file_id:file})).json()).count,0);
+ let state=await (await bridge("list",{owner})).json();assert.equal(state.quota.active,2);assert.equal(state.quota.issued,2);
+ assert.equal((await (await bridge("revoke-file",{owner,file_id:file})).json()).count,1);
+ assert.equal((await h.call("/api/redeem",{body:{token,slug:"reusable-name"}})).status,404);
+ const second=await bridge("create",payload(4,"reusable-name"));assert.equal(second.status,201);
+ const next=await second.json();assert.notEqual(next.link,issued.link);
+ assert.equal((await h.call("/api/redeem",{body:{token,slug:"reusable-name"}})).status,404);
+ h.storage.data.get("state").items.find(x=>x.id===next.item.id).expires=Date.now()-1;
+ assert.equal((await bridge("create",payload(5,"reusable-name"))).status,201);
+ const l=await (await bridge("list",{owner:other})).json();assert.equal(l.items.length,1);assert.equal(l.items[0].slug,"another");
+ assert.equal(l.quota.issued,4);assert.equal(l.quota.active,2);
+ const redir=await h.worker.fetch(new Request(base+"/admin/share"),h.env);assert.equal(redir.status,308);assert.equal(redir.headers.get("Location"),"/admin/share/");
 });
