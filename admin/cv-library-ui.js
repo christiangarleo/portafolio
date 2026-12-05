@@ -56,7 +56,7 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
    article.append(make("strong",source?.library_title||item.filename),make("p",clean?SHARE_PREFIX+item.slug:item.slug),make("span",access==="public"?"Público":access==="protected"?"Protegido":"Privado con token","pill"),make("p",(item.expires===null?"Sin vencimiento":"Vence "+new Date(item.expires).toLocaleString("es-PE"))+" · "+item.requests+"/10 usos","cgaMeta"));
    const actions=make("div",undefined,"row");
    const btn=(label,fn)=>{const b=make("button",label);b.type="button";b.addEventListener("click",()=>run(fn));actions.append(b);return b;};
-   if(clean)btn("Copiar URL",async()=>{if(await copyText(SHARE_PREFIX+item.slug))notice("URL copiada.");else await shareDialog.copy({url:SHARE_PREFIX+item.slug,access:"public"});});
+   if(clean)btn("Copiar URL",async()=>{if(await copyText(SHARE_PREFIX+item.slug))notice("URL copiada.");else await shareDialog.copy({url:SHARE_PREFIX+item.slug,access,existing:true});});
    const rotate=btn("Modificar URL",async()=>{
     const g=generation,sg=shareGeneration;
     const config=await shareDialog.configure({name:source?.library_title||item.filename,slug:item.slug,defaultAccess:access,rotation:true});
