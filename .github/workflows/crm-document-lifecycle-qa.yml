@@ -1,7 +1,7 @@
-name: CGA integrated Share quota QA
+name: CGA integrated operability QA
 on:
   push:
-    branches: ['qa/crm-share-quota-20261205']
+    branches: ['qa/crm-operability-20261205']
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 64f16e2717061a7e3e20df299261525697f27b5a
+          ref: 8daee2828b63898c6f05384a4364350bf263d778
           path: share-lifecycle
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -29,6 +29,8 @@ jobs:
           node --check admin/mail-format-ui.js
           node --check admin/cv-library-ui.js
           node --check admin/panel.js
+          node --check admin/solicitudes.js
+          node --check theme/modern.js
           node --check supabase/functions/portfolio-cv-portal/document-share-bridge.mjs
           node --check supabase/functions/portfolio-document-expiry/cleanup.mjs
-          node --test tests/document-lifecycle.test.mjs tests/share-library-ui.test.mjs tests/share-issue-error.test.mjs tests/document-share-cross-component.test.mjs
+          node --test tests/document-lifecycle.test.mjs tests/share-library-ui.test.mjs tests/share-issue-error.test.mjs tests/document-share-cross-component.test.mjs tests/crm-maintenance-ui.test.mjs
