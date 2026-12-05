@@ -2,7 +2,7 @@ import {normalizeSlug} from "/ui/admin/slug-policy.mjs";
 import {MAX,checkLink,fileName} from "/ui/client.mjs";
 const el=id=>document.getElementById(id),form=el("form"),status=el("status"),list=el("list"),button=el("create"),pdf=el("pdf"),drop=el("dropzone"),dialog=el("rotate-dialog");
 let busy=false,autoSlug="",rotation=null;
-const message={disabled:"Servicio deshabilitado.",forbidden:"Sesión no autorizada. Volvé a ingresar.",limit:"Límite operativo alcanzado.",invalid:"Documento o nombre inválido.",unavailable:"Operación no disponible."};
+const message={disabled:"Servicio deshabilitado.",forbidden:"Sesión no autorizada. Volvé a ingresar.",limit:"Límite operativo alcanzado.",conflict:"Nombre ocupado o sin cambios. Para renovar un enlace público, elegí un nombre diferente.",invalid:"Documento o nombre inválido.",unavailable:"Operación no disponible."};
 function notify(text,error=false){status.textContent=text;status.dataset.error=String(error);}
 function preview(){const s=normalizeSlug(el("slug").value);el("slug-preview").textContent=s?"/descargar/"+s:"";}
 function fileDisplay(){const f=pdf.files[0];el("file-label").textContent=f?f.name:"Arrastrá tu PDF o seleccioná un archivo";el("file-meta").textContent=f?(f.size>=1048576?(f.size/1048576).toFixed(2)+" MiB":Math.ceil(f.size/1024)+" KiB")+" · Seleccioná otro para cambiar":"PDF únicamente";}
@@ -21,7 +21,7 @@ async function api(action,body={},headers={"Content-Type":"application/json"}){
  if(!r.ok){let d={};try{d=await r.json();}catch{}throw Error(message[d.status]||"No se pudo completar la operación.");}
  return r.json();
 }
-function display(d,slug){const u=checkLink(d.link,location.origin,slug);el("link").value=u;el("expiry").textContent=d.item.expires===null?"Sin vencimiento · hasta revocación o límite de usos":"Vence: "+new Date(d.item.expires).toLocaleString("es-PE");el("result").hidden=false;el("link").focus();el("link").select();}
+function display(d,slug){const u=checkLink(d.link,location.origin,slug,d.item.access||"private");el("link").value=u;el("expiry").textContent=d.item.expires===null?"Sin vencimiento · hasta revocación o límite de usos":"Vence: "+new Date(d.item.expires).toLocaleString("es-PE");if(d.item.access==="protected"){if(!/^[a-f0-9]{32}$/.test(d.code||""))throw Error("Código no disponible.");el("expiry").textContent+=" · Código de acceso (guardalo ahora): "+d.code;}el("result").hidden=false;el("link").focus();el("link").select();}
 const ns="http://www.w3.org/2000/svg";
 function icon(path){const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");const p=document.createElementNS(ns,"path");p.setAttribute("d",path);svg.append(p);return svg;}
 function iconButton(text,path,danger=false){const b=document.createElement("button");b.type="button";b.className="icon"+(danger?" danger":"");b.title=text;b.setAttribute("aria-label",text);b.append(icon(path));return b;}
@@ -30,8 +30,9 @@ async function refresh(){
  const d=await api("list");if(d.status!=="ok"||!Array.isArray(d.items))throw Error("Respuesta inválida.");list.replaceChildren();form.hidden=d.referenceOnly===true;el("reference-only").hidden=d.referenceOnly!==true;el("shares-title").textContent=d.referenceOnly===true?"Enlaces compartidos":"Copias compartidas";el("count").textContent=d.items.length+" / 5";el("table-head").hidden=!d.items.length;
  for(const item of d.items){
   const card=document.createElement("article"),doc=document.createElement("div"),label=document.createElement("strong"),slug=document.createElement("small"),date=document.createElement("time"),uses=document.createElement("span"),actions=document.createElement("div");
-  card.className="share-row";doc.className="doc";label.textContent=item.filename;slug.textContent=item.slug;doc.append(label,slug);
+  card.className="share-row";doc.className="doc";label.textContent=item.filename;slug.textContent=item.slug+" · "+(item.access==="public"?"Público":item.access==="protected"?"Protegido":"Privado");doc.append(label,slug);
   date.className="date";if(item.expires===null){date.textContent="Sin vencimiento";}else{const expires=new Date(item.expires);if(Number.isFinite(expires.getTime())){date.dateTime=expires.toISOString();date.textContent=dateFormat.format(expires);date.title=expires.toLocaleString("es-PE");}else date.textContent="Fecha no disponible";}uses.className="requests";uses.textContent=item.requests+"/10";uses.setAttribute("aria-label",item.requests+" de 10 solicitudes");actions.className="row-actions";
+  if(item.access==="public"||item.access==="protected"){const copyLink=iconButton("Copiar URL","M8 8h12v12H8zM4 16V4h12");copyLink.onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+"/"+item.slug);notify("URL copiada.");}catch{notify("No se pudo copiar la URL.",true);}};actions.append(copyLink);}
   if(item.requests<10){const rotate=iconButton("Generar nuevo enlace","M20 4v6h-6m5.5 0A8 8 0 1 0 20 15");rotate.onclick=()=>{if(busy)return;rotation=item;el("rotate-slug").value=item.slug;dialog.showModal();el("rotate-slug").focus();el("rotate-slug").select();};actions.append(rotate);}
   const revoke=iconButton(d.referenceOnly===true?"Revocar enlace":"Revocar y eliminar copia","M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6",true);revoke.onclick=()=>action(async()=>{if(!confirm(d.referenceOnly===true?"¿Revocar este enlace? El documento original no se elimina.":"¿Revocar esta copia?"))return;await api("revoke",{id:item.id});clear();await refresh();notify("Enlace revocado.");});actions.append(revoke);card.append(doc,date,uses,actions);list.append(card);
  }
