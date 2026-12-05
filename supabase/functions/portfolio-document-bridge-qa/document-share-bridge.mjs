@@ -14,7 +14,7 @@ const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(
 const unb64=value=>Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
 const digest=async bytes=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
 const keyFor=key=>crypto.subtle.importKey("raw",unhex(key),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
-const available=(row,owner,id,existing=false)=>row&&row.user_id===owner&&row.id===id&&row.mime==="application/pdf"&&sizeOk(row.size)&&shaOk(row.sha)&&row.scan_status==="clean"&&row.scan_sha===row.sha&&(existing||!row.library_archived);
+const available=(row,owner,id,existing=false)=>row&&row.user_id===owner&&row.id===id&&row.mime==="application/pdf"&&sizeOk(row.size)&&shaOk(row.sha)&&row.scan_status==="clean"&&row.scan_sha===row.sha&&(existing||(["general","personalizado"].includes(row.library_kind)&&!row.library_archived));
 function safeFilename(name){
  const value=String(name||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/\.pdf$/i,"").replace(/[^A-Za-z0-9 _.-]/g,"-").replace(/\.{2,}/g,".").replace(/^[^A-Za-z0-9]+/,"").slice(0,116);
  return (value||"documento")+".pdf";
@@ -24,7 +24,7 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
  const unavailable=()=>({status:503,body:{error:"CGA Share no disponible"}});
  const denied=()=>({status:403,body:{error:"Acceso no disponible"}});
  const file=async(id,owner)=>{
-  const r=await db.from("portfolio_crm_files").select("id,user_id,name,mime,size,sha,scan_sha,scan_status,library_archived").eq("id",id).eq("user_id",owner).maybeSingle();
+  const r=await db.from("portfolio_crm_files").select("id,user_id,name,mime,size,sha,scan_sha,scan_status,library_kind,library_archived").eq("id",id).eq("user_id",owner).maybeSingle();
   return r.error?null:r.data;
  };
  async function sign(payload){const p=b64(enc.encode(JSON.stringify(payload)));return p+"."+hex(new Uint8Array(await crypto.subtle.sign("HMAC",await keyFor(referenceKey),enc.encode(p))));}
