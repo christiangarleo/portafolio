@@ -1,0 +1,20 @@
+name: CGA Share error handling QA
+on:
+  push:
+    branches: ['fix/share-error-20261205']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check admin/document-service.js
+          node --test tests/share-issue-error.test.mjs tests/share-library-ui.test.mjs
