@@ -1,0 +1,72 @@
+name: CGA clean URL production acceptance
+on:
+  push:
+    branches: ['ops/share-worker-deploy-20261205']
+    paths: ['.github/workflows/share-clean-urls-publication.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b2685997a001c04df40dd7812fed7464460a9eef
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: dc5e1b885a23c929dfa6fd386e4e96fc8b9cd446
+          path: share-clean
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify deployed assets and deny unauthenticated grant mutations
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          import {setTimeout as sleep} from 'node:timers/promises';
+          const base='https://christianarleo.com', share='https://compartir.christianarleo.com';
+          const paths=['admin/index.html','admin/panel.js','admin/document-service.js','admin/cv-library-ui.js','admin/share-ui.js','admin/mail-format-ui.js'];
+          let bad=[];
+          for(let i=0;i<6;i++){
+            bad=[];
+            for(const p of paths){
+              try{
+                const r=await fetch(base+'/'+p+'?cga_release=b2685997',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+                if(!r.ok||(await r.text())!==await readFile(p,'utf8'))bad.push(p);
+              }catch{bad.push(p);}
+            }
+            if(!bad.length)break;
+            if(i<5)await sleep(10000);
+          }
+          assert.deepEqual(bad,[]);
+          console.log('PASS CRM publication matches six approved assets');
+          for(const path of ['/ui/client.mjs','/ui/download/download.mjs','/ui/admin/share.mjs']){
+            const r=await fetch(share+path,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+            assert.equal(r.status,200);
+            assert.equal(await r.text(),await readFile('share-clean/cloudflare/mail-share-core/public'+path,'utf8'));
+          }
+          const slug='qa-nonexistent-'+crypto.randomUUID().replaceAll('-','');
+          const landing=await fetch(share+'/'+slug,{signal:AbortSignal.timeout(12000)});
+          assert.equal(landing.status,200);assert.match(await landing.text(),/download\.mjs\?v=clean-urls-1/);
+          const legacy=await fetch(share+'/descargar/'+slug,{signal:AbortSignal.timeout(12000)});
+          assert.equal(legacy.status,200);
+          console.log('PASS clean landing and legacy landing remain available');
+          async function post(url,body,origin,status){
+            const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...(origin?{Origin:origin}:{})},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(12000)});
+            assert.equal(r.status,status,url);
+          }
+          await post(share+'/api/clean-info',{slug},share,404);
+          await post(share+'/api/clean-redeem',{slug,code:null},share,404);
+          await post(share+'/api/clean-redeem',{slug,code:'0'.repeat(32)},'https://example.invalid',404);
+          await post(share+'/api/redeem',{slug,token:'0'.repeat(64)},share,404);
+          await post(share+'/api/bridge/rotate',{owner:'00000000-0000-4000-8000-000000000001',id:'0'.repeat(32),slug,access:'public'},null,403);
+          const edge='https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-cv-portal';
+          await post(edge,{action:'share_issue',file_id:'00000000-0000-4000-8000-000000000001',slug,days:7,access:'public'},base,403);
+          await post(edge,{action:'share_rotate',id:'0'.repeat(32),slug,access:'public'},base,403);
+          console.log('PASS unavailable and unauthenticated clean grant paths fail closed');
+          console.log('CLEAN URL PRODUCTION: PASS; no actual file or grant accessed or created');
+          JS
