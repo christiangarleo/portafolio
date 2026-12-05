@@ -48,6 +48,30 @@ export function createDocumentService({sb,actor}){
   if(url.origin!=="https://compartir.christianarleo.com"||url.pathname!=="/descargar/"+slug||url.search||url.username||url.password||!/^#t=[a-f0-9]{64}$/.test(url.hash))throw Error("Enlace de Share inválido.");
   return url.href;
  }
+ async function shareManage(action,args={}){
+  const u=owner(),g=epoch;
+  const r=await sb.functions.invoke("portfolio-cv-portal",{body:{action,...args}});guard(u,g);
+  if(r.error||!r.data)throw Error("No se pudo administrar CGA Share. Actualizá o usá la administración histórica.");
+  return r.data;
+ }
+ async function listShares(){
+  const data=await shareManage("share_list");
+  if(data.status!=="ok"||!Array.isArray(data.items)||data.items.length>5)throw Error("Listado de enlaces no disponible.");
+  return data.items;
+ }
+ async function rotateShare(id,slug){
+  if(!/^[a-f0-9]{32}$/.test(id||"")||typeof slug!=="string"||slug.length>64||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))throw Error("Enlace inválido.");
+  const data=await shareManage("share_rotate",{id,slug});
+  if(data.status!=="ready")throw Error("No se pudo rotar el enlace.");
+  const url=new URL(data.link);
+  if(url.origin!=="https://compartir.christianarleo.com"||url.pathname!=="/descargar/"+slug||url.search||url.username||url.password||!/^#t=[a-f0-9]{64}$/.test(url.hash))throw Error("Enlace de Share inválido.");
+  return url.href;
+ }
+ async function revokeShare(id){
+  if(!/^[a-f0-9]{32}$/.test(id||""))throw Error("Enlace inválido.");
+  const data=await shareManage("share_revoke",{id});
+  if(data.status!=="revoked")throw Error("No se confirmó la revocación.");
+ }
  function clear(){epoch++;for(const url of urls.values())URL.revokeObjectURL(url);urls.clear();previewBytes=0;}
- return {get,list,listCV,listAttachments,selectAttachment,sharePDF,upload,uploadCV,editCV,preview,download,descriptor,clear};
+ return {get,list,listCV,listAttachments,selectAttachment,sharePDF,listShares,rotateShare,revokeShare,upload,uploadCV,editCV,preview,download,descriptor,clear};
 }
