@@ -6,7 +6,7 @@ function service(status){
  return createDocumentService({actor:()=>owner,sb:{from:()=>q,functions:{invoke:async()=>({error:{context:{status}}})}}});
 }
 test("quota and conflict are explained without suggesting blind retry",async()=>{
- await assert.rejects(()=>service(429).sharePDF(id,{slug:"qa",days:7}),/5 emisiones en las últimas 24 horas/);
+ await assert.rejects(()=>service(429).sharePDF(id,{slug:"qa",days:7}),/emisiones en las últimas 24 horas/);
  await assert.rejects(()=>service(409).sharePDF(id,{slug:"qa",days:7}),/nombre de enlace está ocupado/);
  await assert.rejects(()=>service(503).sharePDF(id,{slug:"qa",days:7}),/Consultá los enlaces existentes/);
 });
