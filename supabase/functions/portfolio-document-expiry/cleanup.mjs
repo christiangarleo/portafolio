@@ -15,7 +15,7 @@ export function createCleanup({db,bridgeKey,fetcher=fetch}){
     // A retry may observe an already-revoked grant. That is a valid result.
     const r=await fetcher(origin+"/api/bridge/revoke-file",{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":bridgeKey},body:JSON.stringify({owner:j.owner_id,file_id:j.file_id}),redirect:"error",signal:AbortSignal.timeout(12000)});
     if(r.status!==200||r.redirected)throw Error("revoke");
-    const body=await r.json();if(body.status!=="revoked"||!Number.isInteger(body.count)||body.count<0||body.count>5)throw Error("revoke");
+    const body=await r.json();if(body.status!=="revoked"||!Number.isInteger(body.count)||body.count<0||body.count>20)throw Error("revoke");
     // The SQL completion RPC independently confirms the object is absent.
     const result=await db.storage.from("cga-mail-files").remove([j.owner_id+"/"+j.file_id]);
     if(result.error)throw Error("storage");
