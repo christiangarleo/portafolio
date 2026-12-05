@@ -9,7 +9,7 @@ export function crmSenderChoice(makeNode,message=null){
  return {select,locked:select.disabled};
 }
 /* CRM: correo directo con historial persistente; WhatsApp conserva confirmación manual. */
-export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLibrary}){
+export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLibrary,onDeleted=()=>{}}){
  const root=el("leads"),filters=el("leadFilters"),summary=el("leadSummary"),searchInput=el("leadSearch");
  let leads=[],events=[],activeFilter="pendiente",firstLoad=true,loaded=false,selectedLeadId=null,page=0,mobileDetail=false;
  const meetingExpanded=new Set(), historyExpanded=new Set(), mailExpanded=new Set(), rejectionExpanded=new Set(), sending=new Set();
@@ -588,6 +588,19 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
   }
   card.append(mailRecord(lead));
   archive(lead,card);
+  const danger=row("crmDangerActions"),remove=btn("Eliminar solicitud","crmDeleteRequest");
+  action(remove,async()=>{
+   if(sending.has(lead.id))throw Error("Hay una comunicación en curso. Esperá a que termine.");
+   const confirmation=await window.CGADialog.edit("Eliminar "+lead.company_name+" y su historial de solicitud y asignaciones. Los correos y archivos originales se conservan. Escribí ELIMINAR para confirmar.","",{danger:true});
+   if(confirmation===null)return;
+   if(confirmation!=="ELIMINAR")throw Error("No se eliminó la solicitud: confirmación incorrecta.");
+   const {data,error}=await sb.rpc("cga_delete_request",{p_lead:lead.id,p_confirm:confirmation});
+   if(error)throw Error(error.code==="55000"?"Hay un correo pendiente o sin confirmar. Resolvelo antes de eliminar.":"No se pudo eliminar la solicitud.");
+   if(data!==true)throw Error("La solicitud ya no está disponible. Actualizá el listado.");
+   selectedLeadId=null;mobileDetail=false;page=0;
+   await loadDocuments();await load();onDeleted();notice("Solicitud eliminada definitivamente.",false,{success:true});
+  });
+  danger.append(remove);card.append(danger);
   return card;
  }
  function compactRow(lead){
