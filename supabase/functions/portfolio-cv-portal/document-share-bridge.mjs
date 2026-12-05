@@ -48,7 +48,7 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
     if(admin.error||admin.data?.user_id!==u.id||String(admin.data.approved_email).toLowerCase()!==u.email.toLowerCase())return null;
     return u;
  }
- const validItem=item=>(exact(item,["id","filename","slug","size","expires","requests","file_id"])||exact(item,["id","filename","slug","size","expires","requests","file_id","access"])&&accessOk(item.access))&&idOk(item.id)&&uuid(item.file_id)&&typeof item.filename==="string"&&item.filename.length<=120&&slugOk(item.slug)&&sizeOk(item.size)&&(item.expires===null||Number.isSafeInteger(item.expires))&&Number.isInteger(item.requests)&&item.requests>=0&&item.requests<=10;
+ const validItem=item=>(exact(item,["id","filename","slug","size","expires","requests","file_id",...(Object.hasOwn(item,"access")?["access"]:[]),...(Object.hasOwn(item,"downloadLimit")?["downloadLimit"]:[])])&&(item.access===undefined||accessOk(item.access))&&(!Object.hasOwn(item,"downloadLimit")||item.downloadLimit===null&&item.expires===null))&&idOk(item.id)&&uuid(item.file_id)&&typeof item.filename==="string"&&item.filename.length<=120&&slugOk(item.slug)&&sizeOk(item.size)&&(item.expires===null||Number.isSafeInteger(item.expires))&&Number.isSafeInteger(item.requests)&&item.requests>=0&&(item.downloadLimit===null||item.requests<=10);
  function linkResult(body,slug,expectedId,expectedAccess){
   const access=body.item?.access??"private",url=new URL(body.link);
   if(body.status!=="ready"||body.item?.id!==expectedId||!accessOk(access)||(expectedAccess&&access!==expectedAccess)||url.origin!==ORIGIN||url.search||url.username||url.password)return unavailable();
@@ -70,9 +70,9 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
   if(response.status!==200)return unavailable();
   const body=await response.json();
   if(action==="share_list"){
-   if(body.status!=="ok"||!Array.isArray(body.items)||body.items.length>5||!body.items.every(validItem))return unavailable();
+   if(body.status!=="ok"||!Array.isArray(body.items)||body.items.length>20||!body.items.every(validItem))return unavailable();
    const q=body.quota;
-   if(!q||!Number.isInteger(q.active)||q.active<0||q.active>5||q.maxActive!==5||!Number.isInteger(q.issued)||q.issued<0||q.issued>5||q.maxIssues!==5||(q.nextIssueAt!==null&&!Number.isSafeInteger(q.nextIssueAt)))return unavailable();
+   if(!q||!Number.isInteger(q.active)||q.active<0||q.active>q.maxActive||![5,20].includes(q.maxActive)||!Number.isInteger(q.issued)||q.issued<0||q.issued>q.maxIssues||![5,20].includes(q.maxIssues)||(q.nextIssueAt!==null&&!Number.isSafeInteger(q.nextIssueAt)))return unavailable();
    return {status:200,body:{status:"ok",items:body.items,quota:{active:q.active,maxActive:q.maxActive,issued:q.issued,maxIssues:q.maxIssues,nextIssueAt:q.nextIssueAt}}};
   }
   if(action==="share_revoke")return body.status==="revoked"?{status:200,body:{status:"revoked"}}:unavailable();
