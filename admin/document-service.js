@@ -58,7 +58,7 @@ export function createDocumentService({sb,actor}){
   const r=await sb.functions.invoke("portfolio-cv-portal",{body:{action:"share_issue",file_id:id,slug,days,...(access?{access}:{})}});guard(u,g);
   if(r.error){
    const status=r.error.context?.status;
-   if(status===429)throw Error("CGA Share alcanzó su límite: 5 enlaces activos o 5 emisiones en las últimas 24 horas. Revocar no reinicia el límite diario. No vuelvas a emitir hasta que se libere cuota.");
+   if(status===429)throw Error("CGA Share alcanzó su cuota de enlaces activos o emisiones en las últimas 24 horas. Consultá el contador de Biblioteca. Revocar no reinicia el límite diario.");
    if(status===409)throw Error("Ese nombre de enlace está ocupado. Elegí otro nombre o administrá el enlace existente.");
    if(status===403)throw Error("El documento o la sesión no están autorizados para compartir. Actualizá la biblioteca.");
    if(status===400)throw Error("Nombre de enlace o vigencia inválidos.");
@@ -76,7 +76,7 @@ export function createDocumentService({sb,actor}){
  }
  async function listShares(){
   const data=await shareManage("share_list");
-  if(data.status!=="ok"||!Array.isArray(data.items)||data.items.length>5)throw Error("Listado de enlaces no disponible.");
+  if(data.status!=="ok"||!Array.isArray(data.items)||data.items.length>20)throw Error("Listado de enlaces no disponible.");
   return {items:data.items,quota:data.quota};
  }
  async function rotateShare(id,slug,access){
