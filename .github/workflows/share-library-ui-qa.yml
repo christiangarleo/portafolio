@@ -1,0 +1,23 @@
+name: CGA Share library UI QA
+on:
+  push:
+    branches: ['fix/crm-share-library-20261204']
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check admin/share-ui.js
+          node --check admin/cv-library-ui.js
+          node --check admin/mail-format-ui.js
+          node --check admin/panel.js
+          node --test tests/share-library-ui.test.mjs
