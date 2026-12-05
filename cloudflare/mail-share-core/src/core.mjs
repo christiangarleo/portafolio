@@ -38,7 +38,8 @@ function buildCore(){
    return {owner:p.owner,file_id:p.file,exp:p.exp};
   }catch{return null;}
  };
- const unlimited=m=>m.unlimited===true&&m.expires===null&&Boolean(referenceIdentity(m));
+ const eligibleUnlimited=(m,access=modeOf(m))=>Boolean(referenceIdentity(m))&&(m.expires===null||access!=="private");
+ const unlimited=m=>eligibleUnlimited(m)&&(m.unlimited===true||modeOf(m)!=="private"&&m.requests<POLICY.maxDownloads);
  const usable=m=>Number.isSafeInteger(m.requests)&&m.requests>=0&&m.requests<Number.MAX_SAFE_INTEGER&&(unlimited(m)||m.requests<POLICY.maxDownloads);
  const owned=(m,owner)=>owner===undefined||referenceIdentity(m)?.owner===owner;
  const key=(id,i)=>"pdf:"+id+":"+i;
@@ -93,7 +94,7 @@ function buildCore(){
     const deadline=ref?.exp;
     if(deadline!==undefined&&deadline!==null&&(!validTime(deadline)||deadline<=now)){await this.save(tx,s,now);return fail("invalid");}
     const expires=deadline===undefined||deadline===null?requested:requested===null?deadline:Math.min(requested,deadline);
-    const m={id,hash,filename,slug,size,count:0,reference,sha,expires,requests:0,...(access==="private"?{}:{access}),...(expires===null&&ref?{unlimited:true}:{})};
+    const m={id,hash,filename,slug,size,count:0,reference,sha,expires,requests:0,...(access==="private"?{}:{access}),...(ref&&(expires===null||access!=="private")?{unlimited:true}:{})};
     s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
    });
   }
@@ -128,6 +129,7 @@ function buildCore(){
     if(recent.length>=POLICY.maxDailyRequests||recent.reduce((sum,e)=>sum+e.size,0)+m.size>POLICY.maxDailyBytes)return fail("unavailable");
     if(m.reference){
      // Reserve BEFORE external retrieval. Failed retrieval consumes the reservation conservatively.
+     if(unlimited(m))m.unlimited=true;
      m.requests++;s.bytes=recent.concat({at:now,size:m.size});await tx.put("state",s);
      return {status:"ready",reference:m.reference,sha:m.sha,size:m.size,filename:m.filename};
     }
@@ -143,12 +145,14 @@ function buildCore(){
   }
   async rotate({id,hash,slug,now,owner,access,protectedHash}){
    if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now)||(owner!==undefined&&!uuid(owner))||(access!==undefined&&!modes.includes(access))||(protectedHash!==undefined&&!hashOk(protectedHash)))return fail("invalid");
-   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&owned(x,owner)&&(usable(x)||(access!==undefined&&owner!==undefined&&x.expires===null&&Boolean(referenceIdentity(x)))));if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&owned(x,owner)&&(usable(x)||(access!==undefined&&owner!==undefined&&eligibleUnlimited(x,access))));if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
     if(s.items.some(x=>x.id!==id&&x.slug===slug)){await this.save(tx,s,now);return fail("conflict");}
     const next=access??modeOf(m);if(next!=="private"&&(!cleanSlug(slug)||!referenceIdentity(m))){await this.save(tx,s,now);return fail("invalid");}
-    if(modeOf(m)==="public"&&next==="public"&&slug===m.slug){await this.save(tx,s,now);return fail("conflict");}
+    const renewal=owner!==undefined&&access!==undefined&&eligibleUnlimited(m,next)&&!unlimited(m)&&m.requests>=POLICY.maxDownloads;
+    if(modeOf(m)==="public"&&next==="public"&&slug===m.slug&&!renewal){await this.save(tx,s,now);return fail("conflict");}
     const nextHash=next==="protected"?protectedHash:hash;if(!hashOk(nextHash)||s.items.some(x=>x.hash===nextHash)){await this.save(tx,s,now);return fail("unavailable");}
-    if(access!==undefined&&owner!==undefined&&m.expires===null&&referenceIdentity(m))m.unlimited=true;
+    if(next==="private"&&m.expires!==null&&m.requests>=POLICY.maxDownloads){await this.save(tx,s,now);return fail("conflict");}
+    if(access!==undefined&&owner!==undefined){if(eligibleUnlimited(m,next))m.unlimited=true;else delete m.unlimited;}
     m.hash=nextHash;m.slug=slug;if(next==="private")delete m.access;else m.access=next;await this.save(tx,s,now);return {status:"ready",item:view(m)};});
   }
   async cleanup(now){return this.list(now);}
