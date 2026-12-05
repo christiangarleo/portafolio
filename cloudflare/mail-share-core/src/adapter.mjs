@@ -13,7 +13,7 @@ function authConfigError(env){
  if(passwordMode(env)&&!passwordOk(env.ADMIN_PASSWORD))console.warn("CGA_AUTH_CONFIG: ADMIN_PASSWORD invalid format");
  return reply(503,{status:"auth_unavailable"});
 }
-const routes=new Set(["/admin/share/api/login","/admin/share/api/logout","/admin/share/api/create","/admin/share/api/list","/admin/share/api/rotate","/admin/share/api/revoke","/api/redeem"]);
+const routes=new Set(["/admin/share/api/login","/admin/share/api/logout","/admin/share/api/create","/admin/share/api/list","/admin/share/api/rotate","/admin/share/api/revoke","/api/redeem","/api/clean-info","/api/clean-redeem"]);
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 const random=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const hash=async t=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t))));
@@ -56,6 +56,11 @@ async function readJson(req){
  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await readBounded(req,1024)));
 }
 function link(expected,slug,token){return expected+"/descargar/"+slug+"#t="+token;}
+const accessOk=v=>["private","public","protected"].includes(v);
+const publicPath=path=>/^\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)&&path.length<=65&&!["/admin","/api","/ui","/theme","/assets","/descargar","/robots","/favicon","/cdn-cgi"].includes(path);
+const publicRoute=path=>["/api/redeem","/api/clean-info","/api/clean-redeem"].includes(path);
+const issuedLink=(expected,item,token)=>item.access==="public"?{link:expected+"/"+item.slug}:item.access==="protected"?{link:expected+"/"+item.slug,code:token}:{link:link(expected,item.slug,token)};
+const cleanInput=(path,input)=>path==="/api/clean-info"?exact(input,["slug"])&&slugOk(input.slug):exact(input,["slug","code"])&&slugOk(input.slug)&&(input.code===null||tokenOk(input.code));
 const mapStatus={ready:200,ok:200,revoked:200,invalid:400,limit:429,conflict:409,unavailable:404};
 function result(r){return reply(mapStatus[r.status]||503,r);}
 const interval=3600000;
@@ -107,13 +112,13 @@ export class ShareVault {
      return result(await this.core.revoke({owner:input.owner,id:input.id,now:Date.now()}));
     }
     if(u.pathname==="/api/bridge/rotate"){
-     if(!exact(input,["owner","id","slug"])||typeof input.owner!=="string"||!slugOk(input.slug))return bad();
-     const token=random(32),rotated=await this.core.rotate({owner:input.owner,id:input.id,slug:input.slug,hash:await hash(token),now:Date.now()});
-     return rotated.status==="ready"?reply(200,{...rotated,link:link(expectedOrigin,input.slug,token)}):result(rotated);
+     if(!(exact(input,["owner","id","slug"])||exact(input,["owner","id","slug","access"])&&accessOk(input.access))||typeof input.owner!=="string"||!slugOk(input.slug))return bad();
+     const token=random(32),rotated=await this.core.rotate({owner:input.owner,id:input.id,slug:input.slug,access:input.access,hash:await hash(token),now:Date.now()});
+     return rotated.status==="ready"?reply(200,{...rotated,...issuedLink(expectedOrigin,rotated.item,token)}):result(rotated);
     }
-    if(!exact(input,["id","filename","slug","days","reference","sha","size"]))return bad();
+    if(!(exact(input,["id","filename","slug","days","reference","sha","size"])||exact(input,["id","filename","slug","days","reference","sha","size","access"])&&accessOk(input.access)))return bad();
     const token=random(32),created=await this.core.createReference({...input,hash:await hash(token),now:Date.now()});
-    return created.status==="ready"?reply(201,{...created,link:link(expectedOrigin,input.slug,token)}):result(created);
+    return created.status==="ready"?reply(201,{...created,...issuedLink(expectedOrigin,created.item,token)}):result(created);
    }catch{return unavailable();}
   }
   // Internal routes are never forwarded from the public entrypoint.
@@ -141,9 +146,9 @@ export class ShareVault {
   if(u.pathname==="/__session/check"&&req.method==="GET")return new Response(null,{status:await verifyOperator(req,this.env,this.storage)?204:403,headers:H});
   const r=route(req,this.env);if(r.error)return r.error;const {path,expected}=r,now=Date.now();
   if(path==="/admin/share/api/login")return unavailable();
-  if(path!=="/api/redeem"&&!credentialOk(this.env))return authConfigError(this.env);
-  if(path!=="/api/redeem"&&!await verifyOperator(req,this.env,this.storage,now))return reply(403,{status:"forbidden"});
-  if(path==="/api/redeem"&&!this.allowPublic(now))return reply(429,{status:"unavailable"});
+  if(!publicRoute(path)&&!credentialOk(this.env))return authConfigError(this.env);
+  if(!publicRoute(path)&&!await verifyOperator(req,this.env,this.storage,now))return reply(403,{status:"forbidden"});
+  if(publicRoute(path)&&!this.allowPublic(now))return reply(429,{status:"unavailable"});
   let input;
   try{
    if(path==="/admin/share/api/create"){
@@ -174,10 +179,12 @@ export class ShareVault {
    if(path==="/admin/share/api/rotate"){
     if(!exact(input,["id","slug"])||!slugOk(input.slug))return bad();
     const token=random(32),rotated=await this.core.rotate({id:input.id,slug:input.slug,hash:await hash(token),now});
-    return rotated.status==="ready"?reply(200,{...rotated,link:link(expected,input.slug,token)}):result(rotated);
+    return rotated.status==="ready"?reply(200,{...rotated,...issuedLink(expected,rotated.item,token)}):result(rotated);
    }
-   if(!exact(input,["token","slug"])||!tokenOk(input.token)||!slugOk(input.slug))return unavailable();
-   const d=await this.core.redeem({hash:await hash(input.token),slug:input.slug,now});
+   if(path==="/api/clean-info"){if(!cleanInput(path,input))return unavailable();return result(await this.core.cleanInfo({slug:input.slug,now}));}
+   const cleanLink=path==="/api/clean-redeem";
+   if(cleanLink?!cleanInput(path,input):!exact(input,["token","slug"])||!tokenOk(input.token)||!slugOk(input.slug))return unavailable();
+   const d=await this.core.redeem({hash:cleanLink?(input.code===null?null:await hash(input.code)):await hash(input.token),slug:input.slug,now,cleanLink});
    if(d.status!=="ready")return unavailable();
    let bytes=d.bytes;
    if(d.reference){
@@ -207,7 +214,7 @@ async function page(req,env,guard){
    const check=await vault(env).fetch(new Request(expected+"/__session/check",{headers:{Cookie:req.headers.get("Cookie")||""}}));authorized=check.status===204;
   }
   path=authorized?"/ui/admin/index.html":"/ui/admin/login.html";type="text/html; charset=utf-8";
- }else if(/^\/descargar\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)&&path.slice(11).length<=64&&!u.search){
+ }else if((/^\/descargar\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)&&path.slice(11).length<=64||publicPath(path))&&!u.search){
   path="/ui/download/index.html";type="text/html; charset=utf-8";
  }
  if(!type||!env.ASSETS)return unavailable();
@@ -238,10 +245,10 @@ export function createWorker(guard=createEdgeGuard()){return {async fetch(req,en
   if(!passwordMode(env)&&!valid)return reply(403,{status:"forbidden"});
   try{return await vault(env).fetch(new Request(r.expected+"/__session/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({valid,tag:await credentialTag(env)})}));}catch{return reply(503,{status:"unavailable"});}
  }
- if(r.path==="/api/redeem"){
+ if(publicRoute(r.path)){
   if(!guard(req,"redeem"))return limited();
   let input;try{input=await readJson(req);}catch{return bad();}
-  if(!exact(input,["token","slug"])||!tokenOk(input.token)||!slugOk(input.slug))return unavailable();
+  if(r.path==="/api/redeem"?(!exact(input,["token","slug"])||!tokenOk(input.token)||!slugOk(input.slug)):!cleanInput(r.path,input))return unavailable();
   // Rebuild only the validated, bounded payload; do not forward recipient cookies.
   return vault(env).fetch(new Request(r.expected+r.path,{method:"POST",headers:{Origin:r.expected,"Content-Type":"application/json"},body:JSON.stringify(input)}));
  }
