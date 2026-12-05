@@ -32,7 +32,7 @@ function buildCore(){
    if(!hashOk(signature))return null;
    const p=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(atob(body.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))));
    if(p.v!==1||p.scope!=="cga-share-read"||p.id!==m.id||p.sha!==m.sha||p.size!==m.size||!uuid(p.owner)||!uuid(p.file))return null;
-   return {owner:p.owner,file_id:p.file};
+   return {owner:p.owner,file_id:p.file,exp:p.exp};
   }catch{return null;}
  };
  const owned=(m,owner)=>owner===undefined||referenceIdentity(m)?.owner===owner;
@@ -83,7 +83,11 @@ function buildCore(){
     const s=await tx.get("state")||fresh();await clean(tx,s,now);
     if(s.items.length>=POLICY.maxActive||s.issues.length>=POLICY.maxIssues){await this.save(tx,s,now);return fail("limit");}
     if(s.items.some(m=>m.id===id||m.hash===hash||m.slug===slug)){await this.save(tx,s,now);return fail("conflict");}
-    const m={id,hash,filename,slug,size,count:0,reference,sha,expires:days===0?null:now+days*DAY,requests:0};
+    const ref=referenceIdentity({id,reference,sha,size,count:0}),requested=days===0?null:now+days*DAY;
+    const deadline=ref?.exp;
+    if(deadline!==undefined&&deadline!==null&&(!validTime(deadline)||deadline<=now)){await this.save(tx,s,now);return fail("invalid");}
+    const expires=deadline===undefined||deadline===null?requested:requested===null?deadline:Math.min(requested,deadline);
+    const m={id,hash,filename,slug,size,count:0,reference,sha,expires,requests:0};
     s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
    });
   }
@@ -94,6 +98,15 @@ function buildCore(){
   async listReferences({owner,now}){
    if(!uuid(owner)||!validTime(now))return fail("invalid");
    return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);await this.save(tx,s,now);return {status:"ok",items:s.items.flatMap(m=>{const ref=referenceIdentity(m);return ref?.owner===owner?[{...view(m),file_id:ref.file_id}]:[];}),quota:quota(s,now)};});
+  }
+  async revokeFile({owner,file_id,now}){
+   if(!uuid(owner)||!uuid(file_id)||!validTime(now))return fail("invalid");
+   return this.storage.transaction(async tx=>{
+    const s=await tx.get("state")||fresh();await clean(tx,s,now);
+    const matches=s.items.filter(m=>{const p=referenceIdentity(m);return p?.owner===owner&&p.file_id===file_id;});
+    const ids=new Set(matches.map(m=>m.id));s.items=s.items.filter(m=>!ids.has(m.id));await this.save(tx,s,now);
+    return {status:"revoked",count:matches.length};
+   });
   }
   async redeem({hash,slug,now}){
    if(!validTime(now)||!hashOk(hash)||!slugOk(slug))return fail("unavailable");
