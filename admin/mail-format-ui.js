@@ -1,3 +1,4 @@
+import { canShare, issueCatalogLink } from "./share-ui.js?v=1";
 import {renderMail,outgoingBody,outgoingRichV2,decodeOutgoing,PREFIX_V2,MAIL_FONTS,MAIL_SIZES,MAIL_ASSETS,sentText,parseRichV2,renderRichV2,FILE_UUID,FILE_COUNT,FILE_TOTAL,IMAGE_TYPES,inlineFileIds,packFiles} from "./mail-format.js?v=4";
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const safeURL=s=>{try{const u=new URL(s);return u.protocol==="https:"&&!u.username&&!u.password&&!/[)\s]/.test(u.href)&&u.href.length<=1000?u.href:null;}catch{return null;}};
@@ -137,25 +138,22 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
   const cloudflare=shareDownloads==="cloudflare";
   const label="Crear enlace de descarga (PDF propio)";
   const target=cloudflare?"https://compartir.christianarleo.com/admin/share/":"/admin/share/";
-  button(label,label,()=>{close();window.open(target,"_blank","noopener,noreferrer");},false,panel);
+  if(!cloudflare||!assetLibrary?.sharePDF||!assetLibrary?.listAttachments)button(label,label,()=>{close();window.open(target,"_blank","noopener,noreferrer");},false,panel);
   if(assetLibrary?.sharePDF&&assetLibrary?.listAttachments){
    const search=el("input");search.type="search";search.placeholder="Buscar PDF de mi biblioteca…";search.setAttribute("aria-label","Buscar PDF para compartir");
    const results=el("div");results.className="cgaMailAssetList";let rows=[];
-   function render(){results.replaceChildren();const query=search.value.trim().toLowerCase();const found=rows.filter(x=>["general","personalizado"].includes(x.library_kind)&&x.mime==="application/pdf"&&[x.name,x.library_title].some(s=>String(s||"").toLowerCase().includes(query)));
+   function render(){results.replaceChildren();const query=search.value.trim().toLowerCase();const found=rows.filter(x=>canShare(x)&&[x.name,x.library_title].some(s=>String(s||"").toLowerCase().includes(query)));
     if(!found.length)results.textContent="No hay PDF disponibles.";
     for(const item of found){const name=item.library_title||item.name;button("Compartir "+name,name,async()=>{
      if(fileBusy||locked)return;
-     const defaultSlug=String(name).normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\.pdf$/i,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,64).replace(/-+$/g,"")||"documento";
-     const slug=await window.CGADialog.edit("Nombre del enlace privado (7 días)",defaultSlug);if(slug===null||locked||!box.isConnected)return;
-     if(!await window.CGADialog.confirm("¿Crear un enlace privado de 7 días desde tu biblioteca? No se enviará ningún correo."))return;
-     const generation=editorGeneration;if(fileBusy||locked||!box.isConnected)return;busyFiles(true);
-     try{const url=await assetLibrary.sharePDF(item.id,{slug,days:7});if(!box.isConnected||generation!==editorGeneration||locked)return;close();await window.CGADialog.edit("Enlace CGA Share (copialo o insertalo manualmente)",url);status.textContent="Enlace creado. No se envió ningún correo.";}
+     const generation=editorGeneration;busyFiles(true);
+     try{await issueCatalogLink({row:item,service:assetLibrary,dialog:window.CGADialog,stillCurrent:()=>box.isConnected&&generation===editorGeneration&&!locked,onIssued:()=>{close();status.textContent="Enlace creado. No se envió ningún correo.";}});}
      catch(e){reportFile(e);}finally{busyFiles(false);}
     },false,results);}
    }
-   search.oninput=render;panel.append(el("small","Compartir PDF existente"),search,results);
+   search.oninput=render;panel.append(el("small","Generar enlace desde mi biblioteca"),search,results);
    const refresh=async()=>{results.textContent="Consultando biblioteca…";try{rows=await assetLibrary.listAttachments();render();}catch(e){results.textContent=e.message;}};
-   button("Consultar PDF de biblioteca","Consultar PDF de biblioteca",refresh,false,panel);
+   button("Actualizar PDF disponibles","Actualizar PDF disponibles",refresh,false,panel);panel.refreshShare=refresh;
   }
  }
  if(pro){linkMenu=popup("Enlace","",actions,(panel,close)=>{panel.classList.add("cgaMailLinkPopup");panel.append(linkRow);linkRow.hidden=false;if(shareDownloads&&!signatureEditor)shareAction(panel,close);});linkMenu.toggle.addEventListener("click",()=>{if(!linkMenu.panel.hidden){linkText.value=range?.toString()||"";linkInput.value="https://";linkInput.focus();}});}else button("Enlace","Enlace",()=>{capture();linkRow.hidden=false;linkInput.value="https://";linkInput.focus();},true,row);
