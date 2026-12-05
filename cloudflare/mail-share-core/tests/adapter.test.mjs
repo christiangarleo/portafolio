@@ -82,7 +82,7 @@ test("expiry schedule follows earliest live session or document; logout and revo
  const h=harness(),session=await h.login();
  assert.equal(h.storage.alarmAt,h.storage.data.get("admin_session").expires);
  const r=await h.call(prefix+"create",{...upload,session}),d=await r.json();
- assert.equal(r.status,201);assert.ok(h.storage.alarmAt<d.item.expires);
+ assert.equal(r.status,201);assert.equal(h.storage.alarmAt,Math.min(h.storage.data.get("admin_session").expires,d.item.expires));
  assert.equal((await h.call(prefix+"logout",{session})).status,200);
  assert.equal(h.storage.alarmAt,d.item.expires);
  const s2=await h.login();assert.equal((await h.call(prefix+"revoke",{session:s2,body:{id:d.item.id}})).status,200);
