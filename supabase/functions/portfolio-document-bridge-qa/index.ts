@@ -7,7 +7,7 @@ const sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))
 const bridgeKey=Deno.env.get("CGA_SHARE_QA_BRIDGE_KEY"),referenceKey=Deno.env.get("CGA_SHARE_QA_REFERENCE_KEY"),operator=Deno.env.get("CGA_SHARE_QA_OPERATOR_KEY");
 const valid=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
 async function equal(a:string,b:string){const digest=async(s:string)=>new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(s)));const x=await digest(a),y=await digest(b);let d=0;for(let i=0;i<x.length;i++)d|=x[i]^y[i];return d===0;}
-const row={id:file,user_id:owner,name:"CGA-SYNTHETIC-QA.pdf",mime:"application/pdf",size:bytes.length,sha,scan_sha:sha,scan_status:"clean",library_archived:false};
+const row={id:file,user_id:owner,name:"CGA-SYNTHETIC-QA.pdf",mime:"application/pdf",size:bytes.length,sha,scan_sha:sha,scan_status:"clean",library_kind:"general",library_archived:false};
 const db={
  auth:{async getUser(token:string){return valid(operator)&&valid(token)&&await equal(operator,token)?{data:{user:{id:owner,email:"qa@example.invalid"}}}:{error:true};}},
  from(table:string){const filters:Record<string,string>={};const q={select(){return q;},eq(k:string,v:string){filters[k]=v;return q;},async maybeSingle(){return {data:table==="portfolio_cv_admins"&&filters.user_id===owner?{user_id:owner,approved_email:"qa@example.invalid"}:table==="portfolio_crm_files"&&filters.id===file&&filters.user_id===owner?row:null};}};return q;},
