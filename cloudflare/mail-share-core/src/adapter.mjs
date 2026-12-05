@@ -18,7 +18,7 @@ const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 const random=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const hash=async t=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t))));
 const tokenOk=t=>typeof t==="string"&&/^[a-f0-9]{64}$/.test(t);
-const BRIDGE_PATH="/api/bridge/create",BRIDGE_PATHS=new Set([BRIDGE_PATH,"/api/bridge/list","/api/bridge/rotate","/api/bridge/revoke"]),BRIDGE_URL="https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-cv-portal";
+const BRIDGE_PATH="/api/bridge/create",BRIDGE_PATHS=new Set([BRIDGE_PATH,"/api/bridge/list","/api/bridge/rotate","/api/bridge/revoke","/api/bridge/revoke-file"]),BRIDGE_URL="https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-cv-portal";
 async function bridgeAuthorized(req,env){
  const supplied=req.headers.get("X-CGA-Bridge-Key");
  return env.SHARE_ENABLED==="true"&&env.SHARE_MODE==="own"&&tokenOk(env.SHARE_BRIDGE_KEY)&&tokenOk(supplied)&&!req.headers.has("Origin")&&req.method==="POST"&&equal(await hash(supplied),await hash(env.SHARE_BRIDGE_KEY));
@@ -94,6 +94,10 @@ export class ShareVault {
    if(!await bridgeAuthorized(req,this.env))return reply(403,{status:"forbidden"});
    try{
     const input=await readJson(req);
+    if(u.pathname==="/api/bridge/revoke-file"){
+     if(!exact(input,["owner","file_id"]))return bad();
+     return result(await this.core.revokeFile({owner:input.owner,file_id:input.file_id,now:Date.now()}));
+    }
     if(u.pathname==="/api/bridge/list"){
      if(!exact(input,["owner"]))return bad();
      return result(await this.core.listReferences({owner:input.owner,now:Date.now()}));
@@ -194,6 +198,7 @@ async function page(req,env,guard){
  if(u.origin!==expected)return unavailable();
  let path=u.pathname,type=staticPaths.get(path);
  if(path==="/"&&!u.search)return new Response(null,{status:302,headers:{...H,Location:"/admin/share/"}});
+ if(path==="/admin/share"&&!u.search)return new Response(null,{status:308,headers:{...H,Location:"/admin/share/"}});
  if(path==="/admin/share/"){
   if(u.search)return unavailable();
   let authorized=false;
