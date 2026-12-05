@@ -1,6 +1,6 @@
 function buildCore(){
  const MiB=1048576,DAY=86400000;
- const POLICY=Object.freeze({maxBytes:5*MiB,chunkBytes:65536,maxActive:5,maxIssues:5,maxDownloads:10,maxDailyBytes:250*MiB,dayMs:DAY,days:Object.freeze([0,1,3,7,15,30])});
+ const POLICY=Object.freeze({maxBytes:5*MiB,chunkBytes:65536,maxActive:20,maxIssues:20,maxDownloads:10,maxDailyRequests:100,maxDailyBytes:250*MiB,dayMs:DAY,days:Object.freeze([0,1,3,7,15,30])});
  const idOk=v=>typeof v==="string"&&/^[0-9a-f]{32}$/.test(v);
  const hashOk=v=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
  const slugOk=v=>typeof v==="string"&&v.length<=64&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v);
@@ -38,10 +38,12 @@ function buildCore(){
    return {owner:p.owner,file_id:p.file,exp:p.exp};
   }catch{return null;}
  };
+ const unlimited=m=>m.unlimited===true&&m.expires===null&&Boolean(referenceIdentity(m));
+ const usable=m=>Number.isSafeInteger(m.requests)&&m.requests>=0&&m.requests<Number.MAX_SAFE_INTEGER&&(unlimited(m)||m.requests<POLICY.maxDownloads);
  const owned=(m,owner)=>owner===undefined||referenceIdentity(m)?.owner===owner;
  const key=(id,i)=>"pdf:"+id+":"+i;
  const fresh=()=>({items:[],issues:[],bytes:[]});
- const view=({id,filename,slug,size,expires,requests,access})=>({id,filename,slug,size,expires,requests,...(access&&access!=="private"?{access}:{})});
+ const view=m=>{const {id,filename,slug,size,expires,requests,access}=m;return {id,filename,slug,size,expires,requests,...(access&&access!=="private"?{access}:{}),...(unlimited(m)?{downloadLimit:null}:{})};};
  const quota=(s,now)=>({active:s.items.length,maxActive:POLICY.maxActive,issued:s.issues.length,maxIssues:POLICY.maxIssues,nextIssueAt:s.issues.length>=POLICY.maxIssues?Math.min(...s.issues)+DAY:null});
  async function clean(tx,state,now){
   state.issues=state.issues.filter(t=>t>now-DAY);
@@ -91,7 +93,7 @@ function buildCore(){
     const deadline=ref?.exp;
     if(deadline!==undefined&&deadline!==null&&(!validTime(deadline)||deadline<=now)){await this.save(tx,s,now);return fail("invalid");}
     const expires=deadline===undefined||deadline===null?requested:requested===null?deadline:Math.min(requested,deadline);
-    const m={id,hash,filename,slug,size,count:0,reference,sha,expires,requests:0,...(access==="private"?{}:{access})};
+    const m={id,hash,filename,slug,size,count:0,reference,sha,expires,requests:0,...(access==="private"?{}:{access}),...(expires===null&&ref?{unlimited:true}:{})};
     s.items.push(m);s.issues.push(now);await this.save(tx,s,now);return {status:"ready",item:view(m)};
    });
   }
@@ -114,16 +116,16 @@ function buildCore(){
   }
   async cleanInfo({slug,now}){
    if(!cleanSlug(slug)||!validTime(now))return fail("unavailable");
-   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh(),m=s.items.find(m=>m.slug===slug&&modeOf(m)!=="private"&&active(m,now)&&m.requests<POLICY.maxDownloads);return m?{status:"ok",access:modeOf(m)}:fail("unavailable");});
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh(),m=s.items.find(m=>m.slug===slug&&modeOf(m)!=="private"&&active(m,now)&&usable(m));return m?{status:"ok",access:modeOf(m)}:fail("unavailable");});
   }
   async redeem({hash,slug,now,cleanLink=false}){
    if(!validTime(now)||!slugOk(slug)||(cleanLink?(!cleanSlug(slug)||(hash!==null&&!hashOk(hash))):!hashOk(hash)))return fail("unavailable");
    return this.storage.transaction(async tx=>{
-    const s=await tx.get("state")||fresh();const m=s.items.find(m=>m.slug===slug&&active(m,now)&&m.requests<POLICY.maxDownloads&&(cleanLink?(modeOf(m)==="public"&&hash===null||modeOf(m)==="protected"&&m.hash===hash):modeOf(m)==="private"&&m.hash===hash));
+    const s=await tx.get("state")||fresh();const m=s.items.find(m=>m.slug===slug&&active(m,now)&&usable(m)&&(cleanLink?(modeOf(m)==="public"&&hash===null||modeOf(m)==="protected"&&m.hash===hash):modeOf(m)==="private"&&m.hash===hash));
     // Do not write or scan chunks on invalid/public unauthenticated guesses.
     if(!m)return fail("unavailable");
     const recent=s.bytes.filter(e=>e.at>now-DAY);
-    if(recent.reduce((sum,e)=>sum+e.size,0)+m.size>POLICY.maxDailyBytes)return fail("unavailable");
+    if(recent.length>=POLICY.maxDailyRequests||recent.reduce((sum,e)=>sum+e.size,0)+m.size>POLICY.maxDailyBytes)return fail("unavailable");
     if(m.reference){
      // Reserve BEFORE external retrieval. Failed retrieval consumes the reservation conservatively.
      m.requests++;s.bytes=recent.concat({at:now,size:m.size});await tx.put("state",s);
@@ -141,11 +143,12 @@ function buildCore(){
   }
   async rotate({id,hash,slug,now,owner,access,protectedHash}){
    if(!idOk(id)||!hashOk(hash)||!slugOk(slug)||!validTime(now)||(owner!==undefined&&!uuid(owner))||(access!==undefined&&!modes.includes(access))||(protectedHash!==undefined&&!hashOk(protectedHash)))return fail("invalid");
-   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&owned(x,owner)&&x.requests<POLICY.maxDownloads);if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
+   return this.storage.transaction(async tx=>{const s=await tx.get("state")||fresh();await clean(tx,s,now);const m=s.items.find(x=>x.id===id&&owned(x,owner)&&(usable(x)||(access!==undefined&&owner!==undefined&&x.expires===null&&Boolean(referenceIdentity(x)))));if(!m||s.items.some(x=>x.hash===hash)){await this.save(tx,s,now);return fail("unavailable");}
     if(s.items.some(x=>x.id!==id&&x.slug===slug)){await this.save(tx,s,now);return fail("conflict");}
     const next=access??modeOf(m);if(next!=="private"&&(!cleanSlug(slug)||!referenceIdentity(m))){await this.save(tx,s,now);return fail("invalid");}
     if(modeOf(m)==="public"&&next==="public"&&slug===m.slug){await this.save(tx,s,now);return fail("conflict");}
     const nextHash=next==="protected"?protectedHash:hash;if(!hashOk(nextHash)||s.items.some(x=>x.hash===nextHash)){await this.save(tx,s,now);return fail("unavailable");}
+    if(access!==undefined&&owner!==undefined&&m.expires===null&&referenceIdentity(m))m.unlimited=true;
     m.hash=nextHash;m.slug=slug;if(next==="private")delete m.access;else m.access=next;await this.save(tx,s,now);return {status:"ready",item:view(m)};});
   }
   async cleanup(now){return this.list(now);}
