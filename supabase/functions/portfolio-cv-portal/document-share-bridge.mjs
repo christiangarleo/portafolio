@@ -8,6 +8,9 @@ const uuid=value=>typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 const idOk=value=>typeof value==="string"&&/^[a-f0-9]{32}$/.test(value);
 const slugOk=value=>typeof value==="string"&&value.length<=64&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 const sizeOk=value=>Number.isSafeInteger(value)&&value>=16&&value<=MAX;
+const accessOk=value=>["private","public","protected"].includes(value);
+const reserved=new Set(["admin","api","ui","theme","assets","descargar","robots","favicon","cdn-cgi"]);
+const accessSlugOk=(slug,access)=>slugOk(slug)&&(access==="private"||!reserved.has(slug));
 const daysOk=value=>[0,1,3,7,15,30].includes(value);
 const exact=(value,keys)=>value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -45,12 +48,20 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
     if(admin.error||admin.data?.user_id!==u.id||String(admin.data.approved_email).toLowerCase()!==u.email.toLowerCase())return null;
     return u;
  }
- const validItem=item=>exact(item,["id","filename","slug","size","expires","requests","file_id"])&&idOk(item.id)&&uuid(item.file_id)&&typeof item.filename==="string"&&item.filename.length<=120&&slugOk(item.slug)&&sizeOk(item.size)&&(item.expires===null||Number.isSafeInteger(item.expires))&&Number.isInteger(item.requests)&&item.requests>=0&&item.requests<=10;
+ const validItem=item=>(exact(item,["id","filename","slug","size","expires","requests","file_id"])||exact(item,["id","filename","slug","size","expires","requests","file_id","access"])&&accessOk(item.access))&&idOk(item.id)&&uuid(item.file_id)&&typeof item.filename==="string"&&item.filename.length<=120&&slugOk(item.slug)&&sizeOk(item.size)&&(item.expires===null||Number.isSafeInteger(item.expires))&&Number.isInteger(item.requests)&&item.requests>=0&&item.requests<=10;
+ function linkResult(body,slug,expectedId,expectedAccess){
+  const access=body.item?.access??"private",url=new URL(body.link);
+  if(body.status!=="ready"||body.item?.id!==expectedId||!accessOk(access)||(expectedAccess&&access!==expectedAccess)||url.origin!==ORIGIN||url.search||url.username||url.password)return unavailable();
+  if(access==="private"){
+   if(url.pathname!=="/descargar/"+slug||!/^#t=[a-f0-9]{64}$/.test(url.hash)||body.code!==undefined)return unavailable();
+  }else if(url.pathname!=="/"+slug||url.hash||!accessSlugOk(slug,access)|| (access==="protected"?!/^[a-f0-9]{32}$/.test(body.code||""):body.code!==undefined))return unavailable();
+  return {status:200,body:{status:"ready",link:url.href,...(access==="private"?{}:{access}),...(access==="protected"?{code:body.code}:{})}};
+ }
  async function manage(req,input){
   const action=input.action;
-  if(action==="share_list"?!exact(input,["action"]):action==="share_rotate"?(!exact(input,["action","id","slug"])||!idOk(input.id)||!slugOk(input.slug)):(!exact(input,["action","id"])||!idOk(input.id)))return {status:400,body:{error:"Operación de enlace inválida"}};
+  if(action==="share_list"?!exact(input,["action"]):action==="share_rotate"?(!(exact(input,["action","id","slug"])||exact(input,["action","id","slug","access"])&&accessOk(input.access))||!idOk(input.id)||!accessSlugOk(input.slug,input.access??"private")):(!exact(input,["action","id"])||!idOk(input.id)))return {status:400,body:{error:"Operación de enlace inválida"}};
   const u=await approvedAdmin(req);if(!u)return denied();
-  const payload=action==="share_list"?{owner:u.id}:action==="share_rotate"?{owner:u.id,id:input.id,slug:input.slug}:{owner:u.id,id:input.id};
+  const payload=action==="share_list"?{owner:u.id}:action==="share_rotate"?{owner:u.id,id:input.id,slug:input.slug,...(input.access?{access:input.access}:{})}:{owner:u.id,id:input.id};
   const route=action==="share_list"?"list":action==="share_rotate"?"rotate":"revoke";
   const response=await fetcher(ORIGIN+"/api/bridge/"+route,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":bridgeKey},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(15000)});
   if(response.status===404)return {status:404,body:{error:"Enlace no disponible"}};
@@ -65,16 +76,14 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
    return {status:200,body:{status:"ok",items:body.items,quota:{active:q.active,maxActive:q.maxActive,issued:q.issued,maxIssues:q.maxIssues,nextIssueAt:q.nextIssueAt}}};
   }
   if(action==="share_revoke")return body.status==="revoked"?{status:200,body:{status:"revoked"}}:unavailable();
-  const url=new URL(body.link);
-  if(body.status!=="ready"||body.item?.id!==input.id||url.origin!==ORIGIN||url.pathname!=="/descargar/"+input.slug||url.search||url.username||url.password||!/^#t=[a-f0-9]{64}$/.test(url.hash))return unavailable();
-  return {status:200,body:{status:"ready",link:url.href}};
+  return linkResult(body,input.slug,input.id,input.access);
  }
  return async function handle(req,input){
   try{
    if(!ready())return unavailable();
    if(["share_list","share_rotate","share_revoke"].includes(input.action))return await manage(req,input);
    if(input.action==="share_issue"){
-    if(!exact(input,["action","file_id","slug","days"])||!uuid(input.file_id)||!slugOk(input.slug)||!daysOk(input.days))return {status:400,body:{error:"Documento o vigencia inválidos"}};
+    if(!(exact(input,["action","file_id","slug","days"])||exact(input,["action","file_id","slug","days","access"])&&accessOk(input.access))||!uuid(input.file_id)||!accessSlugOk(input.slug,input.access??"private")||!daysOk(input.days))return {status:400,body:{error:"Documento o vigencia inválidos"}};
     const u=await approvedAdmin(req);if(!u)return denied();
     const row=await file(input.file_id,u.id);
     if(!available(row,u.id,input.file_id,false,clock()))return denied();
@@ -83,13 +92,11 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
     if(deadline!==null&&(!Number.isSafeInteger(deadline)||deadline<=now||requested!==null&&requested>deadline))return {status:400,body:{error:"La vigencia del enlace no puede superar la del archivo temporal"}};
     const exp=requested===null?deadline:requested;
     const reference=await sign({v:1,scope:"cga-share-read",id,file:row.id,owner:u.id,sha:row.sha,size:row.size,exp});
-    const response=await fetcher(ISSUE,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":bridgeKey},body:JSON.stringify({id,filename:safeFilename(row.name),slug:input.slug,days:input.days,reference,sha:row.sha,size:row.size}),redirect:"error",signal:AbortSignal.timeout(15000)});
+    const response=await fetcher(ISSUE,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":bridgeKey},body:JSON.stringify({id,filename:safeFilename(row.name),slug:input.slug,days:input.days,reference,sha:row.sha,size:row.size,...(input.access?{access:input.access}:{})}),redirect:"error",signal:AbortSignal.timeout(15000)});
     if(response.status===409)return {status:409,body:{error:"El nombre del enlace ya está ocupado"}};
     if(response.status===429)return {status:429,body:{error:"Límite operativo de CGA Share alcanzado"}};
     if(!response.ok)return unavailable();
-    const issued=await response.json(),url=new URL(issued.link);
-    if(issued.status!=="ready"||issued.item?.id!==id||url.origin!==ORIGIN||url.pathname!=="/descargar/"+input.slug||url.search||url.username||url.password||!/^#t=[a-f0-9]{64}$/.test(url.hash))return unavailable();
-    return {status:200,body:{status:"ready",link:url.href}};
+    return linkResult(await response.json(),input.slug,id,input.access??"private");
    }
    if(input.action==="share_read"){
     const provided=req.headers.get("X-CGA-Bridge-Key");
