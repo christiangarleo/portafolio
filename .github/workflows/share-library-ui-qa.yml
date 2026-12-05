@@ -1,7 +1,7 @@
 name: CGA Share library UI QA
 on:
   push:
-    branches: ['fix/crm-share-library-20261204']
+    branches: ['fix/crm-share-dialog-20261205']
 permissions:
   contents: read
 jobs:

@@ -1,4 +1,4 @@
-import { canShare, issueCatalogLink } from "./share-ui.js?v=1";
+import { canShare, issueCatalogLink } from "./share-ui.js?v=2";
 import {renderMail,outgoingBody,outgoingRichV2,decodeOutgoing,PREFIX_V2,MAIL_FONTS,MAIL_SIZES,MAIL_ASSETS,sentText,parseRichV2,renderRichV2,FILE_UUID,FILE_COUNT,FILE_TOTAL,IMAGE_TYPES,inlineFileIds,packFiles} from "./mail-format.js?v=4";
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const safeURL=s=>{try{const u=new URL(s);return u.protocol==="https:"&&!u.username&&!u.password&&!/[)\s]/.test(u.href)&&u.href.length<=1000?u.href:null;}catch{return null;}};
@@ -147,7 +147,7 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
     for(const item of found){const name=item.library_title||item.name;button("Compartir "+name,name,async()=>{
      if(fileBusy||locked)return;
      const generation=editorGeneration;busyFiles(true);
-     try{await issueCatalogLink({row:item,service:assetLibrary,dialog:window.CGADialog,stillCurrent:()=>box.isConnected&&generation===editorGeneration&&!locked,onIssued:()=>{close();status.textContent="Enlace creado. No se envió ningún correo.";}});}
+     try{await issueCatalogLink({row:item,service:assetLibrary,stillCurrent:()=>box.isConnected&&generation===editorGeneration&&!locked,onIssued:()=>{close();status.textContent="Enlace creado. No se envió ningún correo.";}});}
      catch(e){reportFile(e);}finally{busyFiles(false);}
     },false,results);}
    }

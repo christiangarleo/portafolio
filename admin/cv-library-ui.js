@@ -1,4 +1,4 @@
-import { canShare, issueCatalogLink } from "./share-ui.js?v=1";
+import { canShare, issueCatalogLink } from "./share-ui.js?v=2";
 // UI for the private CV catalog. No portal publishing or sending in phase one.
 export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUses=()=>null}){
  let rows=[],generation=0,busy=false,loaded=false;
@@ -19,7 +19,7 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
    const down=btn("Descargar",async()=>{const g=generation;const file=await library.download(row.id);if(g!==generation)return;const url=URL.createObjectURL(file.blob);try{const a=make("a");a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}});
    down.disabled=row.scan_status!=="clean"||row.scan_sha!==row.sha;
    if(typeof library.sharePDF==="function"){
-    const share=btn("Generar enlace",async()=>{const g=generation;await issueCatalogLink({row,service:library,dialog:window.CGADialog,stillCurrent:()=>g===generation&&article.isConnected,onIssued:()=>notice("Enlace generado. No se envió correo.")});});
+    const share=btn("Generar enlace",async()=>{const g=generation;await issueCatalogLink({row,service:library,stillCurrent:()=>g===generation&&article.isConnected,onIssued:()=>notice("Enlace generado. No se envió correo.")});});
     share.disabled=!canShare(row);
    }
    btn("Renombrar",async()=>{const g=generation;const value=await window.CGADialog.edit("Nombre del CV",row.library_title);if(value===null||g!==generation)return;await library.edit(row.id,{title:value});if(g===generation)await refresh();});
