@@ -18,7 +18,7 @@ const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 const random=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const hash=async t=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t))));
 const tokenOk=t=>typeof t==="string"&&/^[a-f0-9]{64}$/.test(t);
-const BRIDGE_PATH="/api/bridge/create",BRIDGE_URL="https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-cv-portal";
+const BRIDGE_PATH="/api/bridge/create",BRIDGE_PATHS=new Set([BRIDGE_PATH,"/api/bridge/list","/api/bridge/rotate","/api/bridge/revoke"]),BRIDGE_URL="https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-cv-portal";
 async function bridgeAuthorized(req,env){
  const supplied=req.headers.get("X-CGA-Bridge-Key");
  return env.SHARE_ENABLED==="true"&&env.SHARE_MODE==="own"&&tokenOk(env.SHARE_BRIDGE_KEY)&&tokenOk(supplied)&&!req.headers.has("Origin")&&req.method==="POST"&&equal(await hash(supplied),await hash(env.SHARE_BRIDGE_KEY));
@@ -90,10 +90,23 @@ export class ShareVault {
  async fetch(req){
   const u=new URL(req.url),expectedOrigin=origin(this.env);
   if(this.env.SHARE_ENABLED!=="true"||!modeOk(this.env)||u.origin!==expectedOrigin||u.search)return blocked();
-  if(u.pathname===BRIDGE_PATH){
+  if(BRIDGE_PATHS.has(u.pathname)){
    if(!await bridgeAuthorized(req,this.env))return reply(403,{status:"forbidden"});
    try{
     const input=await readJson(req);
+    if(u.pathname==="/api/bridge/list"){
+     if(!exact(input,["owner"]))return bad();
+     return result(await this.core.listReferences({owner:input.owner,now:Date.now()}));
+    }
+    if(u.pathname==="/api/bridge/revoke"){
+     if(!exact(input,["owner","id"])||typeof input.owner!=="string")return bad();
+     return result(await this.core.revoke({owner:input.owner,id:input.id,now:Date.now()}));
+    }
+    if(u.pathname==="/api/bridge/rotate"){
+     if(!exact(input,["owner","id","slug"])||typeof input.owner!=="string"||!slugOk(input.slug))return bad();
+     const token=random(32),rotated=await this.core.rotate({owner:input.owner,id:input.id,slug:input.slug,hash:await hash(token),now:Date.now()});
+     return rotated.status==="ready"?reply(200,{...rotated,link:link(expectedOrigin,input.slug,token)}):result(rotated);
+    }
     if(!exact(input,["id","filename","slug","days","reference","sha","size"]))return bad();
     const token=random(32),created=await this.core.createReference({...input,hash:await hash(token),now:Date.now()});
     return created.status==="ready"?reply(201,{...created,link:link(expectedOrigin,input.slug,token)}):result(created);
@@ -204,7 +217,7 @@ const vault=env=>env.SHARE_VAULT.get(env.SHARE_VAULT.idFromName("private-vault-v
 export function createWorker(guard=createEdgeGuard()){return {async fetch(req,env){
  if(req.method==="GET")return page(req,env,guard);
  const url=new URL(req.url);
- if(url.pathname===BRIDGE_PATH){
+ if(BRIDGE_PATHS.has(url.pathname)){
   if(url.origin!==origin(env)||url.search||!await bridgeAuthorized(req,env))return reply(403,{status:"forbidden"});
   if(!guard(req,"admin"))return limited();
   try{return await vault(env).fetch(req);}catch{return unavailable();}
