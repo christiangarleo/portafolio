@@ -73,8 +73,9 @@
   const getStored=key=>{try{return sessionStorage.getItem(key)||"";}catch{return "";}};
   const removeStored=key=>{try{sessionStorage.removeItem(key);}catch{}};
   let historyToken="",historyVerified=false,receipt=null,receivedHere=false,accessWidget=null,accessChallenge="",accessPending=false,historyGeneration=0;
-  const incoming=new URLSearchParams(location.hash.slice(1)).get("request_access");
-  if(incoming){history.replaceState(null,"",location.pathname+location.search);if(incoming.length<=2048)historyToken=incoming;}
+  const fragment=new URLSearchParams(location.hash.slice(1));
+  const incoming=fragment.get("request_access"),privateCV=fragment.get("cv_access");
+  if(incoming||privateCV!==null){history.replaceState(null,"",location.pathname+location.search);if(incoming&&incoming.length<=2048)historyToken=incoming;}
   function compactProposal(){
     if(by("emptySection").classList.contains("cgaRequestComplete"))return;
     by("emptySection").classList.add("cgaRequestCompact");
@@ -268,7 +269,7 @@
     button.disabled=true;button.setAttribute("aria-busy","true");
     setMessage(message,"Preparando descarga del CV…");
     try {
-      const data=await api({action:"download",ruc,id:button.dataset.cvId});
+      const data=await api({action:privateCV!==null?"download_private_cv":"download",ruc,id:button.dataset.cvId,...(privateCV!==null?{token:privateCV}:{})});
       if(data.status!=="ready" || !data.url) throw Error("El CV no está disponible");
       const a=document.createElement("a");
       a.href=data.url;a.target="_blank";a.rel="noopener noreferrer";
@@ -482,7 +483,7 @@
     if(!companyIdValid(ruc)){show("invalidSection");return;}
     by("rucField").value=ruc;
     try {
-      const data=await api({action:"resolve",ruc});
+      const data=await api({action:privateCV!==null?"resolve_private_cv":"resolve",ruc,...(privateCV!==null?{token:privateCV}:{})});
       if(data.status==="company"&&Array.isArray(data.items)&&data.items.length)displayCompany(data);
       else if(data.status==="not_found") {
         by("companyDescription").textContent=t("Todavía no hay CV asociados a ese identificador.");

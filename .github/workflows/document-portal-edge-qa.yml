@@ -1,0 +1,61 @@
+name: CGA private portal real Edge synthetic QA
+on:
+  push:
+    branches: ['qa/crm-document-architecture-20261204']
+    paths:
+      - '.github/workflows/document-portal-edge-qa.yml'
+permissions:
+  contents: read
+jobs:
+  real-edge-synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify candidate handler in isolated real Deno runtime (no live records or mail)
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHmac} from 'node:crypto';
+          const endpoint='https://gprhevdotoykofrxbufv.supabase.co/functions/v1/portfolio-private-portal-qa';
+          const origin='https://christianarleo.com', ruc='QA-A', token='a'.repeat(64), id='00000000-0000-4000-8000-000000000031';
+          async function check(label,payload,status,validate=()=>{},site=origin){
+            const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Origin:site},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(15000)});
+            assert.equal(r.status,status,label);
+            assert.equal(r.headers.get('access-control-allow-origin'),origin,label+' CORS');
+            const data=await r.json();validate(data);console.log('PASS',label);
+          }
+          const opts=await fetch(endpoint,{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST'}});
+          assert.equal(opts.status,204);assert.equal(opts.headers.get('access-control-allow-origin'),origin);
+          console.log('PASS CORS preflight');
+          await check('public RUC has no CV enumeration',{action:'resolve',ruc},200,d=>assert.equal(d.status,'not_found'));
+          await check('legacy download disabled',{action:'download',ruc,id},404);
+          await check('valid scoped token',{action:'resolve_private_cv',ruc,token},200,d=>{assert.equal(d.status,'company');assert.equal(d.items.length,1);assert.equal(d.items[0].id,id);});
+          await check('valid download routes to canonical source adapter',{action:'download_private_cv',ruc,token,id},200,d=>assert.equal(d.url,'https://example.invalid/synthetic-pdf'));
+          await check('wrong assignment',{action:'download_private_cv',ruc,token,id:'00000000-0000-4000-8000-000000000099'},404);
+          await check('missing token',{action:'resolve_private_cv',ruc},404);
+          await check('malformed token',{action:'resolve_private_cv',ruc,token:'bad'},404);
+          await check('cross company token',{action:'resolve_private_cv',ruc:'QA-B',token},404);
+          for(const [label,c] of [['unknown','e'],['expired fixture','b'],['revoked fixture','c'],['replaced fixture','d']])await check(label,{action:'resolve_private_cv',ruc,token:c.repeat(64)},404);
+          await check('foreign origin',{action:'resolve_private_cv',ruc,token},403,()=>{},'https://example.invalid');
+          await check('history cryptographic self-check',{action:'request_history_check'},200,d=>assert.equal(d.status,'ready'));
+          const key='synthetic-history-key-not-used-in-production-0001';
+          const h=s=>createHmac('sha256',key).update(s).digest('base64url');
+          const lead='00000000-0000-4000-8000-000000000041';
+          const email='qa@example.invalid';
+          const make=(exp,bind=h('scope:'+JSON.stringify([ruc,email])))=>{const p=Buffer.from(JSON.stringify({v:1,scope:'request-history',id:lead,bind,exp})).toString('base64url');return p+'.'+h(p);};
+          const now=Math.floor(Date.now()/1000);
+          await check('valid private history',{action:'request_history',ruc,token:make(now+300)},200,d=>{assert.equal(d.status,'verified');assert.equal(d.requests.length,1);assert.ok(!JSON.stringify(d).includes(email));});
+          await check('expired history',{action:'request_history',ruc,token:make(now-1)},403);
+          await check('wrong history email binding',{action:'request_history',ruc,token:make(now+300,h('scope:'+JSON.stringify([ruc,'other@example.invalid'])))},403);
+          await check('history other company',{action:'request_history',ruc:'QA-B',token:make(now+300)},403);
+          const form={action:'lead_v3',kind:'in_house',company_name:'QA Company',ruc,email,contact_name:'QA Contact',contact_preference:'empresa_contacta',intake:{position:'QA role',dedication:'full_time',work_mode:'remoto'}};
+          await check('synthetic legacy form accepted without mail',{...form},200,d=>assert.equal(d.status,'received'));
+          await check('invalid form',{...form,email:'invalid'},400);
+          await check('rejected captcha',{...form,turnstile_token:'qa-invalid'},400,d=>assert.equal(d.code,'security_required'));
+          await check('share disabled on portal fixture',{action:'share_read',reference:'invalid'},503);
+          console.log('PASS real Edge runtime; DB, Storage and mail adapters are synthetic; no production data.');
+          JS

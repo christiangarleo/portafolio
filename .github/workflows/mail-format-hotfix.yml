@@ -1,7 +1,7 @@
 name: Mail format hotfix QA
 on:
   push:
-    branches: ['qa/mail-share-integration-20261203', 'qa/crm-library-20261204']
+    branches: ['qa/mail-share-integration-20261203', 'qa/crm-library-20261204', 'qa/crm-document-architecture-20261204']
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   format:
-    if: github.ref == 'refs/heads/qa/crm-library-20261204' || github.ref == 'refs/heads/qa/mail-share-integration-20261203' || github.head_ref == 'cga/mail-format-hotfix' || github.head_ref == 'cga/mail-signature-modal' || github.head_ref == 'cga/mail-visual-editor' || github.head_ref == 'cga/mail-composer-pro' || github.head_ref == 'cga/mail-ux-polish'
+    if: github.ref == 'refs/heads/qa/crm-document-architecture-20261204' || github.ref == 'refs/heads/qa/crm-library-20261204' || github.ref == 'refs/heads/qa/mail-share-integration-20261203' || github.head_ref == 'cga/mail-format-hotfix' || github.head_ref == 'cga/mail-signature-modal' || github.head_ref == 'cga/mail-visual-editor' || github.head_ref == 'cga/mail-composer-pro' || github.head_ref == 'cga/mail-ux-polish'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -21,10 +21,10 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/share-mail-format.test.mjs
-      - if: github.ref == 'refs/heads/qa/crm-library-20261204'
+      - if: github.ref == 'refs/heads/qa/crm-document-architecture-20261204' || github.ref == 'refs/heads/qa/crm-library-20261204'
         run: node --test admin/cv-library.test.mjs
-      - run: node --check admin/solicitudes.js && node --check admin/panel.js
-      - run: node --test supabase/functions/portfolio-cv-portal/library-access.test.mjs
+      - run: node --check admin/solicitudes.js && node --check admin/panel.js && node --check empresa/empresa.js
+      - run: node --test supabase/functions/portfolio-cv-portal/*.test.mjs
       - run: node admin/mail-format.test.mjs
       - run: node admin/mail-signatures.test.mjs
       - run: node admin/mail-drafts.test.mjs
@@ -33,6 +33,8 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node admin/mail-format.browser.test.mjs
+      - if: github.ref == 'refs/heads/qa/crm-document-architecture-20261204'
+        run: node tests/document-portal.browser.test.mjs
 
   drafts-rls:
     if: github.head_ref == 'cga/mail-ux-polish'
@@ -60,7 +62,7 @@ jobs:
           docker exec cga-drafts-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d cga_general_qa -f /tmp/crm-mail-independent.test.sql
 
   files-rls:
-    if: github.ref == 'refs/heads/qa/crm-library-20261204' || github.head_ref == 'cga/mail-ux-polish'
+    if: github.ref == 'refs/heads/qa/crm-document-architecture-20261204' || github.ref == 'refs/heads/qa/crm-library-20261204' || github.head_ref == 'cga/mail-ux-polish'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -87,5 +89,10 @@ jobs:
               docker cp supabase/crm-cv-library-assign.review.sql cga-files-qa:/tmp/crm-cv-library-assign.review.sql
               docker cp supabase/crm-cv-library-assign.test.sql cga-files-qa:/tmp/crm-cv-library-assign.test.sql
               docker exec cga-files-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/crm-cv-library-assign.test.sql
+              if [ -f supabase/crm-document-architecture.test.sql ]; then
+                docker cp supabase/crm-document-architecture.review.sql cga-files-qa:/tmp/crm-document-architecture.review.sql
+                docker cp supabase/crm-document-architecture.test.sql cga-files-qa:/tmp/crm-document-architecture.test.sql
+                docker exec cga-files-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/crm-document-architecture.test.sql
+              fi
             fi
           fi
