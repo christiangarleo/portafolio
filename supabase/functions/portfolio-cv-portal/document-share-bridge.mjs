@@ -84,6 +84,7 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
     const exp=requested===null?deadline:requested;
     const reference=await sign({v:1,scope:"cga-share-read",id,file:row.id,owner:u.id,sha:row.sha,size:row.size,exp});
     const response=await fetcher(ISSUE,{method:"POST",headers:{"Content-Type":"application/json","X-CGA-Bridge-Key":bridgeKey},body:JSON.stringify({id,filename:safeFilename(row.name),slug:input.slug,days:input.days,reference,sha:row.sha,size:row.size}),redirect:"error",signal:AbortSignal.timeout(15000)});
+    if(response.status===409)return {status:409,body:{error:"El nombre del enlace ya está ocupado"}};
     if(response.status===429)return {status:429,body:{error:"Límite operativo de CGA Share alcanzado"}};
     if(!response.ok)return unavailable();
     const issued=await response.json(),url=new URL(issued.link);
