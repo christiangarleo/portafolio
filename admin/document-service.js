@@ -41,7 +41,7 @@ export function createDocumentService({sb,actor}){
  async function download(id,{cvOnly=false}={}){const u=owner(),g=epoch,row=await get(id);guard(u,g);if(cvOnly&&!row.library_kind)throw Error("Documento fuera de la biblioteca.");if(row.scan_status!=="clean"||row.scan_sha!==row.sha)throw Error("Archivo no aprobado por el antivirus.");const object=await sb.storage.from(FILE_BUCKET).download(u+"/"+id);guard(u,g);if(object.error||!object.data||object.data.size!==row.size)throw Error("Archivo no disponible.");const bytes=new Uint8Array(await object.data.arrayBuffer());await verifyFileBytes(bytes,descriptor(row,"a"));guard(u,g);return {name:row.name,blob:new Blob([bytes],{type:cvOnly?"application/pdf":"application/octet-stream"})};}
  async function sharePDF(id,{slug,days=7}={}){
   const u=owner(),g=epoch,row=await selectAttachment(id);guard(u,g);
-  if(row.mime!=="application/pdf"||typeof slug!=="string"||slug.length>64||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||![0,1,3,7,15,30].includes(days))throw Error("Documento o vigencia inválidos.");
+  if(!["general","personalizado"].includes(row.library_kind)||row.mime!=="application/pdf"||typeof slug!=="string"||slug.length>64||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||![0,1,3,7,15,30].includes(days))throw Error("Documento o vigencia inválidos.");
   const r=await sb.functions.invoke("portfolio-cv-portal",{body:{action:"share_issue",file_id:id,slug,days}});guard(u,g);
   if(r.error||r.data?.status!=="ready")throw Error("No se pudo crear el enlace de CGA Share.");
   const url=new URL(r.data.link);
