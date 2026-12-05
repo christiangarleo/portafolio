@@ -1,0 +1,34 @@
+name: CGA integrated document lifecycle QA
+on:
+  push:
+    branches: ['qa/crm-document-lifecycle-20261205']
+permissions:
+  contents: read
+jobs:
+  integrated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 0aeb791b33b08303e7a49023f9a2f1a4a6991b2c
+          path: share-lifecycle
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and real modules integration
+        env:
+          CGA_SHARE_QA_ROOT: ${{ github.workspace }}/share-lifecycle
+        run: |
+          node --check admin/share-ui.js
+          node --check admin/document-service.js
+          node --check admin/mail-format-ui.js
+          node --check admin/cv-library-ui.js
+          node --check admin/panel.js
+          node --check supabase/functions/portfolio-cv-portal/document-share-bridge.mjs
+          node --check supabase/functions/portfolio-document-expiry/cleanup.mjs
+          node --test tests/document-lifecycle.test.mjs tests/share-library-ui.test.mjs tests/share-issue-error.test.mjs tests/document-share-cross-component.test.mjs
