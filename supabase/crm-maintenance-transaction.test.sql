@@ -7,7 +7,7 @@ do $$begin
 end$$;
 insert into public.portfolio_cv_leads(id,kind,company_name,contact_name,email,ruc)
 values ('d64f3700-3773-4a0d-8d3d-468bc911a001','solicitud_cv','Synthetic QA one','Synthetic','qa@example.invalid','QA-ONE'),('d64f3700-3773-4a0d-8d3d-468bc911a002','solicitud_cv','Synthetic QA two','Synthetic','qa@example.invalid','QA-TWO');
-insert into public.portfolio_cv_lead_activities(lead_id,event_type,details) values('d64f3700-3773-4a0d-8d3d-468bc911a001','qa_fixture','{}');
+insert into public.portfolio_cv_lead_activities(lead_id,actor_user_id,event_type,details) select 'd64f3700-3773-4a0d-8d3d-468bc911a001',user_id,'qa_fixture','{}' from public.portfolio_cv_admins;
 insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status,lead_id)
 select 'd64f3700-3773-4a0d-8d3d-468bc911a003',user_id,'qa@example.invalid','hola@christianarleo.com','Synthetic QA','Fixture only','followup','pending','d64f3700-3773-4a0d-8d3d-468bc911a001' from public.portfolio_cv_admins;
 select set_config('request.jwt.claim.sub','',true);
