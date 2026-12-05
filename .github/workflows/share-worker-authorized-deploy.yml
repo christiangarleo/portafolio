@@ -1,0 +1,55 @@
+name: CGA authorized Cloudflare deployment
+on:
+  push:
+    branches: ['ops/share-worker-deploy-20261205']
+    paths: ['.github/workflows/share-worker-authorized-deploy.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cga-share-worker-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Confirm preconfigured deployment authorization
+        id: authorization
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "NO_GO: GitHub Actions lacks preconfigured Cloudflare deployment authorization."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.authorization.outputs.ready == 'true'
+        with:
+          ref: e040885d8e86dd56232024d06b21b9330f466307
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.authorization.outputs.ready == 'true'
+        with:
+          node-version: '22'
+      - name: Deploy only the approved Worker; preserve existing vault and secrets
+        if: steps.authorization.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          code=Path('tests/document-lifecycle-worker-deploy.py').read_text()
+          code=code.replace('REPO=Path.home()/"cga-bridge-qa.ZG1fOv"','REPO=Path(os.environ["GITHUB_WORKSPACE"])')
+          a=code.index('    if "SHARE_BRIDGE_KEY" not in names:')
+          b=code.index('    c["verify"](version,True,True)',a)
+          code=code[:a]+'    check("SHARE_BRIDGE_KEY" in names,"Existing bridge secret missing; do not deploy")\n'+code[b:]
+          code=code.replace('receipt=Path.home()/".cga"/"release-document-lifecycle-20261205.json"','receipt=Path(os.environ["RUNNER_TEMP"])/"release-document-lifecycle-20261205.json"')
+          exec(compile(code,"reviewed-worker-deploy","exec"),{"__name__":"__main__"})
+          PY
