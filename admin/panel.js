@@ -381,12 +381,12 @@ async function loadMailbox(){
  if(generation!==mailboxGeneration||!isAdmin)return;
  const views=[["received","Recibidos"],["unread","No leídos"],["starred","Destacados"],["archived","Archivados"],["sent","Enviados"],["pending","Pendientes"],["trash","Papelera"],["drafts","Borradores"]];
  if(scheduleReady)views.push(["scheduled","Programados"]);
- for(const [key,label] of views){const b=node("button",label,"cgaMailboxView");b.type="button";b.setAttribute("aria-pressed",String(mailboxMode===key));b.onclick=()=>{mailboxMode=key;if(!["received","unread","pending"].includes(key))mailboxUnassigned=false;mailboxPage=0;mailboxSelected.clear();void loadMailbox();};nav.append(b);}
+ for(const [key,label] of views){const b=node("button",label,"cgaMailboxView");b.type="button";b.setAttribute("aria-pressed",String(mailboxMode===key));b.onclick=()=>{mailboxMode=key;if(!["received","unread","pending"].includes(key))mailboxUnassigned=false;if(key==="pending")mailboxCategory="";mailboxPage=0;mailboxSelected.clear();void loadMailbox();};nav.append(b);}
  const account=node("select"),category=node("select"),search=node("input"),searchButton=node("button","Buscar");
  account.setAttribute("aria-label","Filtrar por cuenta corporativa");category.setAttribute("aria-label","Filtrar por categoría");search.type="search";search.maxLength=200;search.placeholder="Buscar remitente, asunto o contenido…";search.setAttribute("aria-label","Buscar en Comunicaciones");search.value=mailboxSearch;searchButton.type="button";
  for(const [value,label] of [["","Todas las cuentas"],...CRM_SENDERS.map(a=>[a,a])]){const option=node("option",label);option.value=value;account.append(option);}
  for(const [value,label] of [["","Todas las categorías"],...mailboxCategoriesCache.map(c=>[c.category_id,c.name])]){const option=node("option",label);option.value=value;category.append(option);}
- account.value=mailboxAccount;category.value=mailboxCategory;
+ account.value=mailboxAccount;category.value=mailboxCategory;category.disabled=mailboxMode==="pending";
  account.onchange=()=>{mailboxAccount=account.value;mailboxPage=0;mailboxSelected.clear();void loadMailbox();};
  category.onchange=()=>{mailboxCategory=category.value;mailboxPage=0;mailboxSelected.clear();void loadMailbox();};
  const unassignedLabel=node("label",undefined,"cgaMailboxUnassigned"),unassigned=node("input"),unassignedText=node("span","Sin solicitud");
@@ -407,7 +407,7 @@ async function loadMailbox(){
   if(!items.length)return;
   const hasOutbound=items.some(x=>x.direction==="outbound");
   const initial=(items[0].category_ids||[]).filter(id=>items.every(x=>(x.category_ids||[]).includes(id)));
-  const dialog=node("dialog",undefined,"cgaMailboxCategoryDialog"),heading=node("h2","Clasificar mensajes"),copy=node("p","La clasificación es privada y no se agrega al contenido del correo."),picker=createMailCategoryPicker({makeNode:node,categories:mailboxCategoriesCache,initial,min:hasOutbound?1:0,max:3});
+  const dialog=node("dialog",undefined,"cgaMailboxCategoryDialog"),heading=node("h2","Clasificar mensajes"),copy=node("p","La clasificación es privada y no se agrega al contenido del correo."),picker=createMailCategoryPicker({makeNode:node,categories:mailboxCategoriesCache,initial,min:hasOutbound||items.length>1?1:0,max:3});
   const actions=node("div",undefined,"cgaMailboxDialogActions"),cancel=node("button","Cancelar"),save=node("button","Guardar clasificación"),feedback=node("p","");
   cancel.type=save.type="button";feedback.setAttribute("role","status");save.disabled=!picker.valid();picker.element.addEventListener("change",()=>{save.disabled=!picker.valid();});
   actions.append(cancel,save);dialog.append(heading,copy,picker.element,feedback,actions);document.body.append(dialog);
@@ -533,7 +533,7 @@ async function openMailboxComposer(root,message=null){
  const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"");status.setAttribute("role","status");
  const format=attachMailFormat(body,{richVersion:2,assetLibrary:mailLibrary,shareDownloads:"cloudflare",signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
  const categoryPicker=categoryOptions.length?createMailCategoryPicker({makeNode:node,categories:categoryOptions,initial:saved?.categories||["general"],min:1,max:3}):null;
- const composerBody=node("div",undefined,"cgaComposerBody"),footer=node("div",undefined,"cgaComposerFooter");composerBody.append(field("De",sender),field("Para",to),field("Asunto",subject));if(categoryPicker)composerBody.append(categoryPicker.element);else status.textContent="No se pudo cargar la clasificación; el borrador puede guardarse, pero no enviarse.";composerBody.append(format.element,body);footer.append(submit,schedule,cancel,status);form.append(header,composerBody,footer);
+ const composerBody=node("div",undefined,"cgaComposerBody"),footer=node("div",undefined,"cgaComposerFooter");composerBody.append(field("De",sender),field("Para",to),field("Asunto",subject));if(categoryPicker)composerBody.append(categoryPicker.element);else{status.textContent="No se pudo cargar la clasificación; el borrador puede guardarse, pero no enviarse.";submit.disabled=true;schedule.disabled=true;}composerBody.append(format.element,body);footer.append(submit,schedule,cancel,status);form.append(header,composerBody,footer);
  let attemptId=saved?.attempt||null,recoveredAttempt=Boolean(attemptId),sending=false,disposed=false,queue=Promise.resolve(),lastState="",saveError=false;
  const draftStatus=node("small","","cgaDraftStatus");header.insertBefore(draftStatus,tools);
  if(saved){if(!locked)sender.value=saved.sender;sender.dispatchEvent(new Event("change"));if(!message)to.value=saved.to;subject.value=saved.subject;if(!format.restoreDraft(saved))status.textContent="La firma anterior ya no está disponible; revisala antes de enviar.";}
