@@ -12,7 +12,8 @@ insert into public.portfolio_cv_admins values
  ('00000000-0000-4000-8000-000000000002','admin2@example.invalid');
 insert into public.portfolio_crm_files(id,user_id,name,mime,size,sha,scan_status,scan_sha) values
  ('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','attachment.pdf','application/pdf',100,'sha-1','clean','sha-1'),
- ('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','other.pdf','application/pdf',100,'sha-2','clean','sha-2');
+ ('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','other.pdf','application/pdf',100,'sha-2','clean','sha-2'),
+ ('10000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','old-attachment.pdf','application/pdf',100,'sha-3','clean','sha-3');
 insert into public.portfolio_crm_inbound(id,provider_email_id,sender,recipients,subject,body) values
  ('20000000-0000-4000-8000-000000000001','provider-1','sender@example.invalid',array['hola@christianarleo.com'],'Inbound','Original body');
 insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status) values
@@ -36,7 +37,7 @@ update public.portfolio_crm_inbound set read_at=now(),archived_at=now(),starred_
 update public.portfolio_crm_mail set archived_at=now(),deleted_at=now(),deleted_by=auth.uid() where id='30000000-0000-4000-8000-000000000001';
 do $$begin
  begin
-  insert into public.portfolio_crm_file_preferences(user_id,file_id,tags) values(auth.uid(),'10000000-0000-4000-8000-000000000001',array['one,two']);
+  insert into public.portfolio_crm_file_preferences(user_id,file_id,tags) values(auth.uid(),'10000000-0000-4000-8000-000000000003',array['one,two']);
   raise exception 'invalid file tag accepted';
  exception when check_violation then null;end;
  begin
@@ -74,7 +75,7 @@ insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,
  ('30000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000001','pending@example.invalid','hola@christianarleo.com','Old pending','body','general','pending',now()-interval '8 days','00000000-0000-4000-8000-000000000001'),
  ('30000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000001','uncertain@example.invalid','hola@christianarleo.com','Old uncertain','body','general','uncertain',now()-interval '8 days','00000000-0000-4000-8000-000000000001');
 insert into public.portfolio_crm_inbound_attachments values
- ('20000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001');
+ ('20000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000003');
 select cga_mail_private.purge_expired_trash(100);
 do $$begin
  if exists(select 1 from public.portfolio_crm_inbound where id='20000000-0000-4000-8000-000000000010') then raise exception 'expired inbound trash not purged';end if;
