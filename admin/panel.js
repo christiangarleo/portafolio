@@ -419,12 +419,17 @@ async function loadMailbox(){
   bulk.append(node("span",items.length+" seleccionados","cgaMailboxSelectedCount"));
   const add=(label,action,disabled=false,reason="")=>{const b=node("button",label);b.type="button";b.disabled=disabled;if(reason)b.title=reason;b.onclick=()=>void runAction(action,items);bulk.append(b);};
   const allInbound=items.every(x=>x.direction==="inbound");
-  if(allInbound)add(items.every(x=>x.read_at)?"Marcar no leídos":"Marcar leídos",items.every(x=>x.read_at)?"unread":"read");
-  add(items.every(x=>x.starred_at)?"Quitar destacados":"Destacar",items.every(x=>x.starred_at)?"unstar":"star");
-  add(mailboxMode==="archived"?"Desarchivar":"Archivar",mailboxMode==="archived"?"unarchive":"archive");
-  const expired=items.some(x=>x.deleted_at&&Date.now()-Date.parse(x.deleted_at)>=7*86400000),unresolved=items.some(x=>x.direction==="outbound"&&["pending","uncertain"].includes(x.status));
-  add(mailboxMode==="trash"?"Restaurar":"Papelera",mailboxMode==="trash"?"restore":"trash",mailboxMode==="trash"?expired:unresolved,expired?"El plazo de restauración de siete días venció.":unresolved?"No se pueden mover envíos pendientes o inciertos a papelera.":"");
-  const classify=node("button","Clasificar");classify.type="button";classify.onclick=()=>void openClassifier(items);bulk.append(classify);
+  if(mailboxMode==="trash"){
+   const expired=items.some(x=>x.deleted_at&&Date.now()-Date.parse(x.deleted_at)>=7*86400000);
+   add("Restaurar","restore",expired,"El plazo de restauración de siete días venció.");
+  }else{
+   if(allInbound)add(items.every(x=>x.read_at)?"Marcar no leídos":"Marcar leídos",items.every(x=>x.read_at)?"unread":"read");
+   add(items.every(x=>x.starred_at)?"Quitar destacados":"Destacar",items.every(x=>x.starred_at)?"unstar":"star");
+   add(mailboxMode==="archived"?"Desarchivar":"Archivar",mailboxMode==="archived"?"unarchive":"archive");
+   const unresolved=items.some(x=>x.direction==="outbound"&&["pending","uncertain"].includes(x.status));
+   add("Papelera","trash",unresolved,"No se pueden mover envíos pendientes o inciertos a papelera.");
+   const classify=node("button","Clasificar");classify.type="button";classify.onclick=()=>void openClassifier(items);bulk.append(classify);
+  }
  }
  if(mailboxMode==="drafts"){
   try{const store=createDraftStore({sb,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS}),draft=await store.load();if(generation!==mailboxGeneration||!isAdmin)return;
@@ -472,7 +477,7 @@ async function loadMailbox(){
     const classify=node("button","Clasificar","cgaMailboxAction");classify.type="button";classify.onclick=()=>void openClassifier([{...item,direction,id}]);actions.append(classify);
    }else{const expired=Date.now()-Date.parse(m.deleted_at)>=7*86400000;addAction(expired?"Expirado":"Restaurar","restore",expired,expired?"El plazo de restauración de siete días venció.":"");}
    if(direction==="inbound"){
-    const respond=node("button","Responder","cgaMailboxAction");respond.type="button";respond.disabled=Boolean(m.deleted_at);respond.onclick=()=>void openMailboxComposer(root,{id,sender:m.sender,recipients:m.recipients,subject:m.subject});actions.append(respond);
+    if(!m.deleted_at){const respond=node("button","Responder","cgaMailboxAction");respond.type="button";respond.onclick=()=>void openMailboxComposer(root,{id,sender:m.sender,recipients:m.recipients,subject:m.subject});actions.append(respond);}
     card.append(node("small",m.lead_id?"Solicitud asociada por ruta o correo coincidente. Identidad no verificada.":"Sin solicitud asociada. Identidad no verificada."));
     if(m.body_limited)card.append(node("p","Contenido parcial. Revisar el original en Resend."));
     if(m.attachment_count){
