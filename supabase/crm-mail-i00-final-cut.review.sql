@@ -1,5 +1,9 @@
 begin;
 
+create schema if not exists cga_mail_private;
+revoke all on schema cga_mail_private from public,anon,authenticated,service_role;
+grant usage on schema cga_mail_private to authenticated;
+
 -- One-to-one state tables keep mailbox controls separate from immutable message content.
 create table if not exists public.portfolio_crm_inbound_state(
  message_id uuid primary key references public.portfolio_crm_inbound(id) on delete cascade,
@@ -22,7 +26,8 @@ create table if not exists public.portfolio_crm_outbound_state(
 alter table public.portfolio_crm_inbound_state enable row level security;
 alter table public.portfolio_crm_outbound_state enable row level security;
 revoke all on public.portfolio_crm_inbound_state,public.portfolio_crm_outbound_state from public,anon,authenticated;
-grant select,insert,update on public.portfolio_crm_inbound_state,public.portfolio_crm_outbound_state to authenticated,service_role;
+grant select on public.portfolio_crm_inbound_state,public.portfolio_crm_outbound_state to authenticated;
+grant select,insert,update on public.portfolio_crm_inbound_state,public.portfolio_crm_outbound_state to service_role;
 create index if not exists portfolio_crm_inbound_state_trash on public.portfolio_crm_inbound_state(deleted_at,message_id) where deleted_at is not null;
 create index if not exists portfolio_crm_inbound_state_starred on public.portfolio_crm_inbound_state(starred_at desc,message_id) where starred_at is not null and deleted_at is null;
 create index if not exists portfolio_crm_inbound_state_archived on public.portfolio_crm_inbound_state(archived_at desc,message_id) where archived_at is not null and deleted_at is null;
@@ -127,7 +132,8 @@ create index if not exists portfolio_crm_outbound_categories_lookup on public.po
 alter table public.portfolio_crm_inbound_category_links enable row level security;
 alter table public.portfolio_crm_outbound_category_links enable row level security;
 revoke all on public.portfolio_crm_inbound_category_links,public.portfolio_crm_outbound_category_links from public,anon,authenticated;
-grant select,insert,delete on public.portfolio_crm_inbound_category_links,public.portfolio_crm_outbound_category_links to authenticated,service_role;
+grant select on public.portfolio_crm_inbound_category_links,public.portfolio_crm_outbound_category_links to authenticated;
+grant select,insert,delete on public.portfolio_crm_inbound_category_links,public.portfolio_crm_outbound_category_links to service_role;
 do $$
 begin
  if not exists(select 1 from pg_policies where schemaname='public' and tablename='portfolio_crm_inbound_category_links' and policyname='Approved admins read inbound categories') then
@@ -287,12 +293,12 @@ begin
  return result;
 end$$;
 
-create or replace function public.cga_mailbox_update_states(
+create or replace function cga_mail_private.cga_mailbox_update_states(
  p_action text,
  p_inbound_ids uuid[] default '{}'::uuid[],
  p_outbound_ids uuid[] default '{}'::uuid[]
 ) returns jsonb
-language plpgsql security invoker set search_path='' as $$
+language plpgsql security definer set search_path='' as $$
 declare in_ids uuid[]:=coalesce(p_inbound_ids,'{}'::uuid[]);out_ids uuid[]:=coalesce(p_outbound_ids,'{}'::uuid[]);affected integer;changed integer:=0;
 begin
  if (select auth.uid()) is null or not exists(
@@ -346,12 +352,23 @@ begin
  return jsonb_build_object('updated',changed,'action',p_action);
 end$$;
 
-create or replace function public.cga_mailbox_set_categories(
+revoke all on function cga_mail_private.cga_mailbox_update_states(text,uuid[],uuid[]) from public,anon,authenticated,service_role;
+grant execute on function cga_mail_private.cga_mailbox_update_states(text,uuid[],uuid[]) to authenticated;
+create or replace function public.cga_mailbox_update_states(
+ p_action text,
+ p_inbound_ids uuid[] default '{}'::uuid[],
+ p_outbound_ids uuid[] default '{}'::uuid[]
+) returns jsonb
+language sql security invoker set search_path='' as $$
+ select cga_mail_private.cga_mailbox_update_states(p_action,p_inbound_ids,p_outbound_ids)
+$$;
+
+create or replace function cga_mail_private.cga_mailbox_set_categories(
  p_inbound_ids uuid[] default '{}'::uuid[],
  p_outbound_ids uuid[] default '{}'::uuid[],
  p_categories text[] default '{}'::text[]
 ) returns jsonb
-language plpgsql security invoker set search_path='' as $$
+language plpgsql security definer set search_path='' as $$
 declare in_ids uuid[]:=coalesce(p_inbound_ids,'{}'::uuid[]);out_ids uuid[]:=coalesce(p_outbound_ids,'{}'::uuid[]);cats text[]:=coalesce(p_categories,'{}'::text[]);affected integer;
 begin
  if (select auth.uid()) is null or not exists(
@@ -369,6 +386,10 @@ begin
  if cardinality(cats)<>(select count(*) from public.portfolio_crm_mail_categories where category_id=any(cats) and active) then raise exception 'invalid_categories';end if;
  if cardinality(in_ids)>0 and (select count(*) from public.portfolio_crm_inbound where id=any(in_ids))<>cardinality(in_ids) then raise exception 'message_not_found_or_forbidden';end if;
  if cardinality(out_ids)>0 and (select count(*) from public.portfolio_crm_mail where id=any(out_ids))<>cardinality(out_ids) then raise exception 'message_not_found_or_forbidden';end if;
+ -- Serialize edits of the same message and reject classification in trash.
+ perform 1 from public.portfolio_crm_inbound_state where message_id=any(in_ids) order by message_id for update;
+ perform 1 from public.portfolio_crm_outbound_state where message_id=any(out_ids) order by message_id for update;
+ if exists(select 1 from public.portfolio_crm_inbound_state where message_id=any(in_ids) and deleted_at is not null) or exists(select 1 from public.portfolio_crm_outbound_state where message_id=any(out_ids) and deleted_at is not null) then raise exception 'message_in_trash';end if;
  if cardinality(in_ids)>0 then
   delete from public.portfolio_crm_inbound_category_links where inbound_id=any(in_ids);
   insert into public.portfolio_crm_inbound_category_links(inbound_id,category_id,created_by)
@@ -381,6 +402,17 @@ begin
  end if;
  return jsonb_build_object('inbound_updated',cardinality(in_ids),'outbound_updated',cardinality(out_ids),'categories',cats);
 end$$;
+
+revoke all on function cga_mail_private.cga_mailbox_set_categories(uuid[],uuid[],text[]) from public,anon,authenticated,service_role;
+grant execute on function cga_mail_private.cga_mailbox_set_categories(uuid[],uuid[],text[]) to authenticated;
+create or replace function public.cga_mailbox_set_categories(
+ p_inbound_ids uuid[] default '{}'::uuid[],
+ p_outbound_ids uuid[] default '{}'::uuid[],
+ p_categories text[] default '{}'::text[]
+) returns jsonb
+language sql security invoker set search_path='' as $$
+ select cga_mail_private.cga_mailbox_set_categories(p_inbound_ids,p_outbound_ids,p_categories)
+$$;
 
 revoke all on function public.cga_mailbox_list(text,text,text,boolean,text,integer,integer) from public,anon;
 revoke all on function public.cga_mailbox_update_states(text,uuid[],uuid[]) from public,anon;
@@ -432,19 +464,43 @@ begin
  end if;
 end$$;
 
-create schema if not exists cga_mail_private;
-revoke all on schema cga_mail_private from public,anon,authenticated,service_role;
 create table if not exists public.portfolio_crm_mail_purge_audit(
  direction text not null check(direction in ('inbound','outbound')),
  message_id uuid not null,
  deleted_at timestamptz not null,
  deleted_by uuid not null,
  purged_at timestamptz not null default clock_timestamp(),
+ provider_fingerprint bytea,
+ constraint cga_purge_provider_fingerprint_check check(direction='inbound' or provider_fingerprint is null),
  reason text not null check(reason='retention_7d'),
  primary key(direction,message_id)
 );
 alter table public.portfolio_crm_mail_purge_audit enable row level security;
 revoke all on public.portfolio_crm_mail_purge_audit from public,anon,authenticated,service_role;
+
+
+-- Tombstones have no message body or address; reject replay through every insert path, including legacy RPCs.
+create unique index if not exists cga_mail_purge_provider_unique on public.portfolio_crm_mail_purge_audit(provider_fingerprint) where provider_fingerprint is not null;
+create or replace function cga_mail_private.prevent_retired_message_insert()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ perform pg_advisory_xact_lock(120039871,20261127);
+ if tg_table_name='portfolio_crm_mail' then
+  if exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='outbound' and message_id=new.id) then
+   raise exception 'cga_retired_mail_id' using errcode='P0001';
+  end if;
+ elsif tg_table_name='portfolio_crm_inbound' then
+  if exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='inbound' and (message_id=new.id or provider_fingerprint=sha256(convert_to(new.provider_email_id,'UTF8')))) then
+   raise exception 'cga_retired_inbound_id' using errcode='P0001';
+  end if;
+ end if;
+ return new;
+end$$;
+revoke all on function cga_mail_private.prevent_retired_message_insert() from public,anon,authenticated,service_role;
+drop trigger if exists cga_retired_mail_guard on public.portfolio_crm_mail;
+create trigger cga_retired_mail_guard before insert on public.portfolio_crm_mail for each row execute function cga_mail_private.prevent_retired_message_insert();
+drop trigger if exists cga_retired_inbound_guard on public.portfolio_crm_inbound;
+create trigger cga_retired_inbound_guard before insert on public.portfolio_crm_inbound for each row execute function cga_mail_private.prevent_retired_message_insert();
 
 create or replace function cga_mail_private.purge_expired_trash(p_limit integer default 100)
 returns jsonb language plpgsql security invoker set search_path='' as $$
@@ -452,38 +508,42 @@ declare r record; inbound_purged integer:=0; outbound_purged integer:=0;
 begin
  if current_user<>'postgres' then raise exception 'forbidden';end if;
  if p_limit is null or p_limit<1 or p_limit>500 then raise exception 'invalid_limit';end if;
+ perform pg_advisory_xact_lock(120039871,20261127);
  for r in
-  select m.id,s.deleted_at,s.deleted_by
+  select m.id,m.provider_email_id,s.deleted_at,s.deleted_by
   from public.portfolio_crm_inbound m join public.portfolio_crm_inbound_state s on s.message_id=m.id
   where s.deleted_at is not null and s.deleted_at<=clock_timestamp()-interval '7 days'
+    and m.received_at<=clock_timestamp()-interval '24 hours'
+    and not exists(select 1 from public.portfolio_crm_mail o where o.in_reply_to=m.id)
   order by s.deleted_at,m.id limit p_limit for update of m,s skip locked
  loop
-  insert into public.portfolio_crm_mail_purge_audit(direction,message_id,deleted_at,deleted_by,reason)
-  values('inbound',r.id,r.deleted_at,r.deleted_by,'retention_7d') on conflict do nothing;
-  delete from public.portfolio_crm_inbound where id=r.id;
-  inbound_purged:=inbound_purged+1;
+  begin
+   insert into public.portfolio_crm_mail_purge_audit(direction,message_id,deleted_at,deleted_by,reason,provider_fingerprint)
+   values('inbound',r.id,r.deleted_at,r.deleted_by,'retention_7d',sha256(convert_to(r.provider_email_id,'UTF8'))) on conflict do nothing;
+   delete from public.portfolio_crm_inbound where id=r.id;
+   inbound_purged:=inbound_purged+1;
+  exception when foreign_key_violation then null;end;
  end loop;
  for r in
   select m.id,s.deleted_at,s.deleted_by
   from public.portfolio_crm_mail m join public.portfolio_crm_outbound_state s on s.message_id=m.id
   where s.deleted_at is not null and s.deleted_at<=clock_timestamp()-interval '7 days'
-    and m.status not in ('pending','uncertain')
+    and m.status in ('accepted','failed')
+    and m.created_at<=clock_timestamp()-interval '24 hours'
+    and not exists(select 1 from public.portfolio_crm_inbound i where i.outbound_id=m.id)
   order by s.deleted_at,m.id limit p_limit for update of m,s skip locked
  loop
-  insert into public.portfolio_crm_mail_purge_audit(direction,message_id,deleted_at,deleted_by,reason)
-  values('outbound',r.id,r.deleted_at,r.deleted_by,'retention_7d') on conflict do nothing;
-  delete from public.portfolio_crm_mail where id=r.id;
-  outbound_purged:=outbound_purged+1;
+  begin
+   insert into public.portfolio_crm_mail_purge_audit(direction,message_id,deleted_at,deleted_by,reason)
+   values('outbound',r.id,r.deleted_at,r.deleted_by,'retention_7d') on conflict do nothing;
+   delete from public.portfolio_crm_mail where id=r.id;
+   outbound_purged:=outbound_purged+1;
+  exception when foreign_key_violation then null;end;
  end loop;
  return jsonb_build_object('inbound_purged',inbound_purged,'outbound_purged',outbound_purged);
 end$$;
 revoke all on function cga_mail_private.purge_expired_trash(integer) from public,anon,authenticated,service_role;
 
-do $$
-begin
- if not exists(select 1 from cron.job where jobname='cga-crm-mail-trash-purge') then
-  perform cron.schedule('cga-crm-mail-trash-purge','0 * * * *','select cga_mail_private.purge_expired_trash(100);');
- end if;
-end$$;
+-- Purge activation deliberately separated from schema review. No cron installed by I00 candidate.
 
 commit;

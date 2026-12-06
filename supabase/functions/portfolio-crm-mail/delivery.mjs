@@ -24,6 +24,7 @@ export async function deliverMail({db,user,input,key,filesEnabled,reply,enqueue=
  }
  if(enqueue){if(!general)return reply(400,{status:"invalid"});return enqueue({id,context:"general",recipient,sender,subject,body,categories,...(input.format?{format:input.format}:{}),in_reply_to:replyId});}
  const reserve=general?await db.rpc("reserve_portfolio_crm_general_mail",{p_id:id,p_actor:user.id,p_recipient:recipient,p_subject:subject,p_body:body,p_reply:replyId,p_sender:sender,p_categories:categories}):await db.rpc("reserve_portfolio_crm_mail",{p_id:id,p_lead:lead,p_actor:user.id,p_subject:subject,p_body:body,p_context:context,p_sender:sender,p_reply:replyId,p_categories:categories});
+ if(reserve.error?.code==="P0001"&&reserve.error?.message==="cga_retired_mail_id")return reply(200,{status:"conflict"});
  if(reserve.error||!reserve.data)return reply(503,{status:"storage_unavailable"});
  if(reserve.data.status!=="reserved")return reply(200,{status:reserve.data.status});
  // The reservation is authoritative; never substitute a different sender.

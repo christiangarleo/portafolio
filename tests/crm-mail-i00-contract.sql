@@ -26,16 +26,18 @@ set role authenticated;
 do $$begin
  if (select count(*) from public.portfolio_crm_mail_categories)<>11 then raise exception 'expected 11 approved categories';end if;
  if has_table_privilege('authenticated','public.portfolio_crm_mail','UPDATE') then raise exception 'authenticated can mutate outbound content table';end if;
- if not has_table_privilege('authenticated','public.portfolio_crm_outbound_state','UPDATE') then raise exception 'approved admin cannot update outbound mailbox state';end if;
+ if has_table_privilege('authenticated','public.portfolio_crm_outbound_state','UPDATE') then raise exception 'authenticated bypasses mailbox RPC';end if;
+ if has_table_privilege('authenticated','public.portfolio_crm_inbound_category_links','INSERT') or has_table_privilege('authenticated','public.portfolio_crm_outbound_category_links','DELETE') then raise exception 'authenticated bypasses category RPC';end if;
  if has_table_privilege('authenticated','public.portfolio_crm_mail','DELETE') then raise exception 'authenticated can hard delete outbound mail';end if;
 end$$;
-insert into public.portfolio_crm_inbound_category_links(inbound_id,category_id) values('20000000-0000-4000-8000-000000000001','general');
-insert into public.portfolio_crm_outbound_category_links(outbound_id,category_id) values('30000000-0000-4000-8000-000000000001','clientes');
+select public.cga_mailbox_set_categories(array['20000000-0000-4000-8000-000000000001']::uuid[],'{}'::uuid[],array['general']);
+select public.cga_mailbox_set_categories('{}'::uuid[],array['30000000-0000-4000-8000-000000000001']::uuid[],array['clientes']);
 insert into public.portfolio_crm_file_preferences(user_id,file_id,favorite,tags,last_used_at) values
  ('00000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001',true,array['marketing','propuestas'],now());
 update public.portfolio_crm_inbound set read_at=now() where id='20000000-0000-4000-8000-000000000001';
-update public.portfolio_crm_inbound_state set archived_at=now(),starred_at=now() where message_id='20000000-0000-4000-8000-000000000001';
-update public.portfolio_crm_outbound_state set archived_at=now(),deleted_at=now(),deleted_by=auth.uid() where message_id='30000000-0000-4000-8000-000000000001';
+select public.cga_mailbox_update_states('archive',array['20000000-0000-4000-8000-000000000001']::uuid[],array['30000000-0000-4000-8000-000000000001']::uuid[]);
+select public.cga_mailbox_update_states('star',array['20000000-0000-4000-8000-000000000001']::uuid[],'{}'::uuid[]);
+select public.cga_mailbox_update_states('trash','{}'::uuid[],array['30000000-0000-4000-8000-000000000001']::uuid[]);
 do $$begin
  begin
   insert into public.portfolio_crm_file_preferences(user_id,file_id,tags) values(auth.uid(),'10000000-0000-4000-8000-000000000003',array['one,two']);
@@ -44,7 +46,7 @@ do $$begin
  begin
   insert into public.portfolio_crm_inbound_category_links(inbound_id,category_id) values('20000000-0000-4000-8000-000000000001','not-approved');
   raise exception 'invalid category accepted';
- exception when foreign_key_violation then null;end;
+ exception when insufficient_privilege then null;end;
 end$$;
 reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
@@ -66,7 +68,7 @@ reset role;
 do $$begin
  if has_table_privilege('anon','public.portfolio_crm_file_preferences','SELECT') then raise exception 'anon can read file preferences';end if;
  if has_function_privilege('authenticated','cga_mail_private.purge_expired_trash(integer)','EXECUTE') then raise exception 'authenticated can purge';end if;
- if (select count(*) from cron.job where jobname='cga-crm-mail-trash-purge' and schedule='0 * * * *')<>1 then raise exception 'trash retention cron missing or duplicated';end if;
+ if exists(select 1 from cron.job where jobname='cga-crm-mail-trash-purge') then raise exception 'purge activated without independent release gate';end if;
 end$$;
 -- Seed retention cases. Only 8-day trashed, final outbound and inbound messages may purge.
 insert into public.portfolio_crm_inbound(id,provider_email_id,sender,recipients,subject,body) values
@@ -82,6 +84,8 @@ do $$begin if (select count(*) from public.portfolio_crm_outbound_state where me
 update public.portfolio_crm_outbound_state set deleted_at=now()-interval '8 days',deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('30000000-0000-4000-8000-000000000010','30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000012');
 insert into public.portfolio_crm_inbound_attachments values
  ('20000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000003');
+update public.portfolio_crm_inbound set received_at=now()-interval '9 days' where id='20000000-0000-4000-8000-000000000010';
+update public.portfolio_crm_mail set created_at=now()-interval '9 days' where id='30000000-0000-4000-8000-000000000010';
 select cga_mail_private.purge_expired_trash(100);
 do $$begin
  if exists(select 1 from public.portfolio_crm_inbound where id='20000000-0000-4000-8000-000000000010') then raise exception 'expired inbound trash not purged';end if;
@@ -93,6 +97,25 @@ do $$begin
  if (select count(*) from public.portfolio_crm_mail_purge_audit where message_id in ('20000000-0000-4000-8000-000000000010','30000000-0000-4000-8000-000000000010'))<>2 then raise exception 'purge audit missing';end if;
  if exists(select 1 from information_schema.columns where table_schema='public' and table_name='portfolio_crm_mail_purge_audit' and column_name in ('body','recipient','sender')) then raise exception 'purge audit contains message content or address';end if;
 end$$;
+
+-- Legacy and current reservation paths cannot resurrect a retired attempt.
+set role service_role;
+do $$begin
+ begin
+  perform public.reserve_portfolio_crm_general_mail('30000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000001','old@example.invalid','Old accepted','body',null,'hola@christianarleo.com');
+  raise exception 'legacy reservation replay accepted';
+ exception when raise_exception then if sqlerrm<>'cga_retired_mail_id' then raise;end if;end;
+ begin
+  perform public.reserve_portfolio_crm_general_mail('30000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000001','old@example.invalid','Old accepted','body',null,'hola@christianarleo.com',array['general']);
+  raise exception 'category reservation replay accepted';
+ exception when raise_exception then if sqlerrm<>'cga_retired_mail_id' then raise;end if;end;
+ begin
+  insert into public.portfolio_crm_inbound(id,provider_email_id,sender,subject,body) values('20000000-0000-4000-8000-000000000099','provider-old','old@example.invalid','Replay','body');
+  raise exception 'provider replay resurrected inbound message';
+ exception when raise_exception then if sqlerrm<>'cga_retired_inbound_id' then raise;end if;end;
+end$$;
+reset role;
+
 -- Category-aware reservations must be atomic, idempotent and server-enforced.
 insert into public.portfolio_cv_leads(id,email,contact_preference,decision_status) values
  ('40000000-0000-4000-8000-000000000001','prospect@example.invalid','contactar','avanzar');
