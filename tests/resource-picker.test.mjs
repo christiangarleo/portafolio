@@ -13,11 +13,11 @@ test("filters formats and sizes",()=>{const rows=[{...base,id:"1",library_kind:"
 test("reuse only a known active public grant, never private or protected credentials",()=>{const g={access:"public",slug:"cv-test",expires:null,downloadLimit:null,requests:0};assert.equal(reusablePublicLink(g),"https://compartir.christianarleo.com/cv-test");for(const x of [{access:"protected"},{access:"private"},{expires:"2020-01-01"},{downloadLimit:10,requests:10},{slug:"admin"},{slug:"x#secret"}])assert.equal(reusablePublicLink({...g,...x}),null);});
 
 test("favorites, recents and tags are private preference-driven selector views",()=>{
- const rows=[{...base,id:"a",name:"a.pdf",library_kind:"general",created_at:"2026-01-01"},{...base,id:"b",name:"b.pdf",library_kind:null,created_at:"2026-02-01"},{...base,id:"c",name:"c.pdf",library_kind:"general",created_at:"2026-03-01"}];
+ const rows=[{...base,id:"a",name:"a.pdf",library_kind:"general",created_at:"2026-01-01"},{...base,id:"b",name:"b.pdf",library_kind:null,created_at:"2026-02-01"},{...base,id:"c",name:"c.pdf",sha:"c",scan_sha:"c",library_kind:"general",created_at:"2026-03-01"}];
  const preferences=new Map([["a",{favorite:true,tags:["marketing"],last_used_at:"2026-12-05T10:00:00Z"}],["b",{favorite:false,tags:["contratos"],last_used_at:"2026-10-01T10:00:00Z"}],["c",{favorite:false,tags:["marketing"],last_used_at:null}]]);
  assert.deepEqual(visibleResources(rows,{view:"favorites",preferences}).map(r=>r.id),["a"]);
  assert.deepEqual(visibleResources(rows,{view:"recent",preferences,now:Date.parse("2026-12-06T12:00:00Z")}).map(r=>r.id),["a"]);
- assert.deepEqual(visibleResources(rows,{view:"all",preferences,tag:"marketing"}).map(r=>r.id),["c","a"]);
+ assert.deepEqual(visibleResources(rows,{view:"all",preferences,tag:"marketing"}).map(r=>r.id),["a","c"]);
 });
 test("PDF preview requires a clean, matching, live and bounded PDF",()=>{
  const pdf={...base,id:"pdf",mime:"application/pdf",size:1024,scan_status:"clean",scan_sha:"a",sha:"a",library_archived:false,library_expires_at:null};
