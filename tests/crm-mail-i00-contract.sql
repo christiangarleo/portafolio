@@ -94,7 +94,7 @@ insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,
 update public.portfolio_crm_outbound_state set deleted_at=now()-interval '8 days',deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('30000000-0000-4000-8000-000000000020','30000000-0000-4000-8000-000000000021','30000000-0000-4000-8000-000000000022');
 insert into public.portfolio_crm_inbound(id,provider_email_id,sender,subject,body,received_at,lead_id,outbound_id,attachment_count) values
  ('20000000-0000-4000-8000-000000000020','protected-lead','protected@example.invalid','Protected lead','body',now()-interval '9 days','40000000-0000-4000-8000-000000000020',null,0),
- ('20000000-0000-4000-8000-000000000021','protected-outbound','protected@example.invalid','Protected outbound','body',now()-interval '9 days',null,'30000000-0000-4000-8000-000000000021',0),
+ ('20000000-0000-4000-8000-000000000021','protected-outbound','protected@example.invalid','Protected association','body',now()-interval '9 days',null,'30000000-0000-4000-8000-000000000021',0),
  ('20000000-0000-4000-8000-000000000022','protected-attachment','protected@example.invalid','Protected attachment','body',now()-interval '9 days',null,null,1);
 update public.portfolio_crm_inbound_state set deleted_at=now()-interval '8 days',deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('20000000-0000-4000-8000-000000000020','20000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000022');
 select cga_mail_private.purge_expired_trash(100);
