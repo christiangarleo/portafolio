@@ -37,6 +37,6 @@ test("PDF preview downloads only the exact verified object and returns a local P
  const h=await harness();const blob=await h.service.previewPDF(id);assert.equal(blob.type,"application/pdf");assert.equal(blob.size,bytes.length);assert.equal(h.getDownloadedPath(),user+"/"+id);
 });
 test("PDF preview rejects bytes that do not match the stored SHA-256",async()=>{
- const other=new TextEncoder().encode("%PDF-1.4\nchanged fixture bytes\n%%EOF");assert.equal(other.length,bytes.length);
+ const other=bytes.slice();other[12]^=1;assert.equal(other.length,bytes.length);
  const h=await harness(other);await assert.rejects(()=>h.service.previewPDF(id),/no coincide|verific|SHA|hash/i);
 });
