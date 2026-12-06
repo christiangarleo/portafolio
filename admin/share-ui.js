@@ -18,6 +18,11 @@ export function accessSlug(value,access){const slug=parseShareName(value);if(!SH
 export function canShare(row){
  return Boolean(row&&["general","personalizado","otro"].includes(row.library_kind)&&row.mime==="application/pdf"&&!row.library_archived&&row.scan_status==="clean"&&row.scan_sha===row.sha&&(row.library_expires_at==null||Date.parse(row.library_expires_at)>Date.now()));
 }
+// Legacy grants omit downloadLimit; clean/unlimited grants explicitly return null.
+export function shareUsage(item){
+ const unlimited=item.downloadLimit===null, exhausted=!unlimited&&item.requests>=10;
+ return {unlimited,exhausted,label:unlimited?item.requests+" descargas · sin tope acumulado":exhausted?"Agotado · "+item.requests+"/10 usos":item.requests+"/10 usos"};
+}
 const make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 let active=false;
 function modal(title,build){

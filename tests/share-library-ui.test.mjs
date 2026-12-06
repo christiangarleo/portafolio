@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {canShare,shareSlug,parseShareName,accessSlug,copyText,issueCatalogLink} from "../admin/share-ui.js";
+import {canShare,shareSlug,parseShareName,accessSlug,copyText,issueCatalogLink,shareUsage} from "../admin/share-ui.js";
 const row={id:"synthetic",library_kind:"general",mime:"application/pdf",library_archived:false,scan_status:"clean",scan_sha:"abc",sha:"abc",library_title:"CV de Gestión"};
 test("share availability and safe slugs",()=>{
  assert.equal(shareSlug(row.library_title),"cv-de-gestion");assert.equal(shareSlug(".."),"documento");assert.ok(shareSlug("a".repeat(100)).length<=64);
@@ -48,4 +48,15 @@ test("clean URL modes, reserved names and separate protected result",async()=>{
   const service={sharePDF:async(id,args)=>{assert.deepEqual(args,{slug:"cv-marketing",days:15,access});return result;}};
   assert.equal(await issueCatalogLink({row,service,dialog}),true);
  }
+});
+
+test("legacy exhaustion is distinct from unlimited clean grants",()=>{
+ assert.deepEqual(shareUsage({requests:10}),{unlimited:false,exhausted:true,label:"Agotado · 10/10 usos"});
+ assert.equal(shareUsage({requests:9}).exhausted,false);
+ assert.deepEqual(shareUsage({requests:42,downloadLimit:null}),{unlimited:true,exhausted:false,label:"42 descargas · sin tope acumulado"});
+});
+test("exhausted historical URL cannot be copied as an active link",async()=>{
+ const ui=await readFile(new URL("../admin/cv-library-ui.js",import.meta.url),"utf8");
+ assert.match(ui,/if\(clean&&!usage\.exhausted\)btn\("Copiar URL"/);
+ assert.match(ui,/usage\.exhausted\?"Renovar enlace"/);
 });

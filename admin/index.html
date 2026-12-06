@@ -189,7 +189,7 @@ button.primary{background:#171717;color:white;border-color:#171717;font-weight:7
   <link rel="stylesheet" href="/theme/theme.css?v=20261126-approved-yellow1">
   <link rel="stylesheet" href="/theme/modern.css?v=20261205-share-quota">
   <link rel="stylesheet" href="./mail-signatures-modal.css?v=7">
-  <link rel="stylesheet" href="./operability.css?v=1">
+  <link rel="stylesheet" href="./operability.css?v=2">
 </head><body>
 <header class="adminHeader">
   <strong>Christian Arleo <span>· CRM</span></strong>
@@ -290,7 +290,7 @@ button.primary{background:#171717;color:white;border-color:#171717;font-weight:7
   <div class="row"><button class="primary" id="librarySave" type="submit">Guardar documento</button><button id="libraryCancel" type="button">Cancelar</button></div>
  </form>
  <div class="adminFilterLine"><div class="adminSearchWrap cgaFormControls"><label class="srOnly" for="librarySearch">Buscar en biblioteca</label><input id="librarySearch" type="search" placeholder="Buscar documento…" autocomplete="off"></div><label for="libraryView" class="srOnly">Permanencia</label><select id="libraryView"><option value="all">Indefinidos y temporales</option><option value="permanent">Indefinidos</option><option value="temporary">Temporales</option><option value="archived">Archivados</option></select><button id="libraryReload" type="button" class="cgaSoftButton" data-cga-icon="refresh">Actualizar</button></div>
- <p id="libraryStatus" role="status" aria-live="polite" class="cgaMeta"></p><div id="libraryRows" class="cgaFormControls"></div><section class="item" aria-labelledby="libraryShareTitle"><div class="adminSectionHeader"><h2 id="libraryShareTitle">Enlaces activos de mi biblioteca</h2><button type="button" id="libraryShareReload">Actualizar enlaces</button></div><p class="cgaMeta">Modificar URL conserva usos y vencimiento. En enlaces públicos, cambiar el nombre invalida la dirección anterior; reutilizarlo puede volver a habilitarla. Los enlaces históricos sin archivo asociado se conservan en Share.</p><p id="libraryShareStatus" role="status" aria-live="polite" class="cgaMeta"></p><div id="libraryShareRows" class="cgaFormControls"></div></section>
+ <p id="libraryStatus" role="status" aria-live="polite" class="cgaMeta"></p><div id="libraryRows" class="cgaFormControls"></div><section class="item" aria-labelledby="libraryShareTitle"><div class="adminSectionHeader"><h2 id="libraryShareTitle">Enlaces activos de mi biblioteca</h2><button type="button" id="libraryShareReload">Actualizar enlaces</button></div><p class="cgaMeta">Modificar URL conserva usos y vencimiento. En enlaces públicos, cambiar el nombre invalida la dirección anterior; reutilizarlo puede volver a habilitarla. Los enlaces históricos sin archivo asociado se conservan en Share. La vigencia y los usos acumulados son independientes de las cuotas diarias compartidas.</p><p id="libraryShareStatus" role="status" aria-live="polite" class="cgaMeta"></p><div id="libraryShareRows" class="cgaFormControls"></div></section>
 </section>
 </div>
  <div id="adminPanePortfolio" class="adminPane" role="tabpanel" aria-labelledby="adminTabPortfolio" hidden><section class="panel" id="publicPortfolios">
@@ -366,7 +366,7 @@ button.primary{background:#171717;color:white;border-color:#171717;font-weight:7
 <aside id="mailSettingsPanel" aria-label="Configuración rápida de correo" hidden><div class="cgaComposerHeader"><strong>Configuración rápida</strong><button id="mailSettingsClose" type="button" aria-label="Cerrar configuración">×</button></div><div id="mailSignatureSettings" class="cgaFormControls"></div></aside><div id="mailComposerHost" class="cgaFormControls"></div>
 <div id="status" role="status" aria-live="polite" hidden></div>
 </main>
-<script type="module" src="./panel.js?v=crm-operability-20261205"></script>
+<script type="module" src="./panel.js?v=crm-operability-continuity-20261205"></script>
 <script src="/theme/modern.js?v=20261205-operability" defer></script>
   <script src="/theme/theme.js?v=20261126-svg-morph2" defer></script>
 </body></html>
