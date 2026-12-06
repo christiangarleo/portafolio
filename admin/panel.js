@@ -5,6 +5,7 @@ import { createSignatureManager } from "./mail-signatures-ui.js?v=13-picker";
 import { createDocumentService } from "./document-service.js?v=9-operability";
 import { mountCVLibrary } from "./cv-library-ui.js?v=10-picker";
 import { createDraftStore } from "./mail-drafts.js?v=2";
+import {scheduleCall,askSchedule} from "./mail-schedule-ui.js?v=1";
 import { sentText } from "./mail-format.js?v=4";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=27-operability";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
@@ -369,7 +370,11 @@ async function loadMailbox(){
  if(!isAdmin)return;
  const generation=++mailboxGeneration,root=el("crmMailbox");
  const controls=node("div",undefined,"crmFilters"),list=node("div",undefined,"cgaMailboxList"),status=node("p","Consultando…");
- for(const [key,label] of [["received","Recibidos"],["unread","No leídos"],["unassigned","Sin solicitud"],["sent","Enviados"]]){
+ let scheduleReady=false;try{scheduleReady=(await scheduleCall(sb,{action:"capabilities"})).enabled===true;}catch{}
+ if(generation!==mailboxGeneration||!isAdmin)return;
+ if(mailboxMode==="scheduled"&&!scheduleReady)mailboxMode="received";
+ const filters=[["received","Recibidos"],["unread","No leídos"],["unassigned","Sin solicitud"],["sent","Enviados"]];if(scheduleReady)filters.push(["scheduled","Programados"]);
+ for(const [key,label] of filters){
   const b=node("button",label);b.type="button";b.setAttribute("aria-pressed",String(mailboxMode===key));b.onclick=()=>{mailboxMode=key;mailboxPage=0;void loadMailbox()};controls.append(b);
  }
  const account=node("select");account.setAttribute("aria-label","Filtrar por cuenta corporativa");
@@ -377,6 +382,20 @@ async function loadMailbox(){
  account.value=mailboxAccount;account.onchange=()=>{mailboxAccount=account.value;mailboxPage=0;void loadMailbox();};controls.append(account);
  const compose=node("button","Redactar");compose.type="button";compose.onclick=()=>void openMailboxComposer(root);controls.append(compose);const drafts=node("button","Borradores");drafts.type="button";drafts.onclick=()=>void openMailboxComposer(root);controls.append(drafts);
  const refresh=node("button","Actualizar");refresh.type="button";refresh.onclick=()=>void loadMailbox();controls.append(refresh);root.replaceChildren(controls,status,list);
+ if(mailboxMode==="scheduled"){
+  try{
+   const result=await scheduleCall(sb,{action:"list"});if(generation!==mailboxGeneration||!isAdmin)return;
+   const items=(result.items||[]).filter(m=>!mailboxAccount||m.sender===mailboxAccount);
+   status.textContent=items.length+" correos programados e históricos (hasta 100)";
+   const labels={scheduled:"Programado",dispatching:"Procesando",accepted:"Aceptado",failed:"Fallido",uncertain:"Sin confirmar",cancelled:"Cancelado"};
+   for(const m of items){const card=node("article",undefined,"crmMailItem");card.append(node("strong",m.subject||"Sin asunto"),node("p","De: "+m.sender+" · Para: "+m.recipient),node("small",new Date(m.scheduled_at).toLocaleString("es-PE")+" · "+(labels[m.status]||m.status)));
+    if(m.status==="scheduled"){for(const [action,label] of [["reschedule","Cambiar fecha"],["cancel","Cancelar envío"]]){const b=node("button",label);b.type="button";b.onclick=async()=>{const actor=currentUser?.id;b.disabled=true;try{let when=null;if(action==="reschedule"){when=await askSchedule(m.scheduled_at);if(!when)return;}else if(!await window.CGADialog.confirm("¿Cancelar este correo programado?"))return;if(!isAdmin||currentUser?.id!==actor||generation!==mailboxGeneration)return;const r=await scheduleCall(sb,{action,id:m.id,...(when?{scheduled_at:when}:{})});if(!["scheduled","cancelled"].includes(r.status))throw Error("El correo ya no está pendiente o la operación no fue confirmada.");notice(action==="cancel"?"Programación cancelada.":"Fecha actualizada.");await loadMailbox();}catch(e){notice(e.message,true);}finally{b.disabled=false;}};card.append(b);}}
+    list.append(card);
+   }
+   if(!items.length)list.append(node("p","No hay correos programados."));
+  }catch(e){if(generation===mailboxGeneration)status.textContent=e.message;}
+  return;
+ }
  const sent=mailboxMode==="sent",from=mailboxPage*30;
  let query=sent?sb.from("portfolio_crm_mail").select("id,subject,body,recipient,sender,status,created_at",{count:"exact"}):sb.from("portfolio_crm_inbound").select("id,lead_id,sender,recipients,subject,body,body_limited,attachment_count,received_at,read_at",{count:"exact"});
  if(mailboxAccount)query=sent?query.eq("sender",mailboxAccount):query.contains("recipients",[mailboxAccount]);
@@ -441,6 +460,11 @@ async function openMailboxComposer(root,message=null){
    if(!isAdmin||currentUser?.id!==composeActor)return;
    if(!prior.error&&prior.data?.status==="accepted"){await store.remove();saved=null;notice("El envío anterior fue aceptado; se liberó su borrador.");}
    else if(!prior.error&&prior.data?.status==="failed"){saved={...saved,attempt:null};await store.save(saved);}
+   else if(!prior.error&&!prior.data){let scheduled;try{scheduled=(await scheduleCall(sb,{action:"lookup",id:saved.attempt})).items?.[0];}catch{}
+    if(!isAdmin||currentUser?.id!==composeActor)return;
+    if(scheduled&&["scheduled","dispatching","accepted"].includes(scheduled.status)){await store.remove();saved=null;notice("La programación anterior está registrada; se liberó su borrador.");}
+    else if(scheduled&&["failed","cancelled"].includes(scheduled.status)){saved={...saved,attempt:null};await store.save(saved);}
+   }
   }
   if(saved){if(saved.reply){const r=await sb.from("portfolio_crm_inbound").select("id,sender,recipients,subject").eq("id",saved.reply).maybeSingle();if(r.error||!r.data)throw Error("No se encontró el mensaje original del borrador.");message=r.data;}else message=null;}
  }catch(error){if(isAdmin&&currentUser?.id===composeActor)notice(error.message||"No se pudo recuperar el borrador.",true);return;}finally{draftOpening=false;}
@@ -453,10 +477,11 @@ async function openMailboxComposer(root,message=null){
  body.required=true;body.maxLength=5000;body.rows=8;
  function field(label,control){const wrap=node("div",undefined,"crmField"),lab=node("label",label);control.id="mail-"+crypto.randomUUID();lab.htmlFor=control.id;wrap.append(lab,control);return wrap;}
  const submit=node("button","Enviar","cgaComposerSend");submit.type="submit";
+ const schedule=node("button","Programar","cgaComposerSchedule");schedule.type="button";schedule.hidden=true;let scheduleAt=null;
  const cancel=tool("Descartar correo","","cgaComposerDiscard");const trash=document.createElementNS("http://www.w3.org/2000/svg","svg"),trashPath=document.createElementNS(trash.namespaceURI,"path");trash.setAttribute("viewBox","0 0 24 24");trash.setAttribute("aria-hidden","true");trashPath.setAttribute("d","M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6");trashPath.setAttribute("fill","none");trashPath.setAttribute("stroke","currentColor");trashPath.setAttribute("stroke-width","1.7");trashPath.setAttribute("stroke-linecap","round");trashPath.setAttribute("stroke-linejoin","round");trash.append(trashPath);cancel.append(trash);close.onclick=()=>{form.dataset.minimized="true";min.setAttribute("aria-expanded","false");void flushDraft();};
  const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"");status.setAttribute("role","status");
  const format=attachMailFormat(body,{richVersion:2,assetLibrary:mailLibrary,shareDownloads:"cloudflare",signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
- const composerBody=node("div",undefined,"cgaComposerBody"),footer=node("div",undefined,"cgaComposerFooter");composerBody.append(field("De",sender),field("Para",to),field("Asunto",subject),format.element,body);footer.append(submit,cancel,status);form.append(header,composerBody,footer);
+ const composerBody=node("div",undefined,"cgaComposerBody"),footer=node("div",undefined,"cgaComposerFooter");composerBody.append(field("De",sender),field("Para",to),field("Asunto",subject),format.element,body);footer.append(submit,schedule,cancel,status);form.append(header,composerBody,footer);
  let attemptId=saved?.attempt||null,recoveredAttempt=Boolean(attemptId),sending=false,disposed=false,queue=Promise.resolve(),lastState="",saveError=false;
  const draftStatus=node("small","","cgaDraftStatus");header.insertBefore(draftStatus,tools);
  if(saved){if(!locked)sender.value=saved.sender;sender.dispatchEvent(new Event("change"));if(!message)to.value=saved.to;subject.value=saved.subject;if(!format.restoreDraft(saved))status.textContent="La firma anterior ya no está disponible; revisala antes de enviar.";}
@@ -469,24 +494,28 @@ async function openMailboxComposer(root,message=null){
  const changed=()=>{draftDirty=true;draftStatus.textContent="Guardando…";};form.addEventListener("input",changed);const observer=new MutationObserver(changed);observer.observe(format.editor,{childList:true,characterData:true,attributes:true,subtree:true});form.addEventListener("change",()=>{draftDirty=true;});
  cancel.onclick=async()=>{if(sending||attemptId){status.textContent="Consultá Enviados antes de descartar un intento no confirmado.";return;}if(!await window.CGADialog.confirm("¿Descartar este borrador?",{danger:true}))return;sending=true;try{await queue;await store.remove();dispose();}catch(e){status.textContent=e.message;sending=false;}};
  if(recoveredAttempt){format.lock(true);sender.disabled=to.disabled=subject.disabled=submit.disabled=true;status.textContent="Envío anterior no confirmado. No se reintentará automáticamente.";const reconcile=tool("Consultar estado","Consultar estado","cgaDraftReconcile");footer.insertBefore(reconcile,status);reconcile.onclick=async()=>{reconcile.disabled=true;try{const r=await sb.from("portfolio_crm_mail").select("status").eq("id",attemptId).eq("actor_id",composeActor).maybeSingle();if(!isAdmin||currentUser?.id!==composeActor||!form.isConnected)return;if(r.error)throw Error("No se pudo comprobar el estado.");if(r.data?.status==="accepted"){await queue;await store.remove();dispose();notice("Envío anterior aceptado; borrador liberado.");}else if(r.data?.status==="failed"){attemptId=null;if(!await flushDraft(true))throw Error("No se pudo guardar la reconciliación.");recoveredAttempt=false;reconcile.remove();sender.disabled=locked;to.disabled=subject.disabled=submit.disabled=false;format.lock(false);status.textContent="Envío anterior fallido. Podés editar y enviar de nuevo.";}else status.textContent="Aún no hay resultado definitivo. No se reenviará.";}catch(e){status.textContent=e.message;}finally{reconcile.disabled=false;}};}
+ scheduleCall(sb,{action:"capabilities"}).then(r=>{if(!disposed&&isAdmin&&currentUser?.id===composeActor&&r.enabled===true)schedule.hidden=false;}).catch(()=>{});
+ schedule.onclick=async()=>{if(sending||attemptId||recoveredAttempt||!isAdmin||!form.reportValidity())return;const actor=currentUser?.id;schedule.disabled=true;try{const when=await askSchedule();if(!when||disposed||!form.isConnected||!isAdmin||actor!==currentUser?.id)return;scheduleAt=when;form.requestSubmit();}finally{if(!sending)schedule.disabled=false;}};
  form.addEventListener("submit",async e=>{
-  e.preventDefault();if(submit.disabled||sending||recoveredAttempt||!isAdmin||!CRM_SENDERS.includes(sender.value))return;if(format.isFileBusy()){status.textContent="Terminá la carga del archivo antes de enviar.";return;}submit.disabled=true;sending=true;
+  e.preventDefault();const when=scheduleAt;scheduleAt=null;if(submit.disabled||sending||recoveredAttempt||!isAdmin||!CRM_SENDERS.includes(sender.value)||when&&attemptId)return;if(format.isFileBusy()){status.textContent="Terminá la carga del archivo antes de enviar.";return;}submit.disabled=true;schedule.disabled=true;sending=true;
   const from=sender.value;format.lock(true);sender.disabled=true;cancel.disabled=true;to.disabled=true;subject.disabled=true;body.disabled=true;
-  let mailPayload;try{mailPayload=await format.filesPayload();}catch(error){status.textContent=error.message||"Revisá el mensaje y sus archivos.";if(!attemptId){format.lock(false);sender.disabled=locked;cancel.disabled=false;to.disabled=false;subject.disabled=false;body.disabled=false;}submit.disabled=false;sending=false;return;}
+  let mailPayload;try{mailPayload=await format.filesPayload();}catch(error){status.textContent=error.message||"Revisá el mensaje y sus archivos.";if(!attemptId){format.lock(false);sender.disabled=locked;cancel.disabled=false;to.disabled=false;subject.disabled=false;body.disabled=false;}submit.disabled=false;schedule.disabled=false;sending=false;return;}
   if(!isAdmin||currentUser?.id!==composeActor||!form.isConnected)return;
   try{
-   if(!await window.CGADialog.confirm("¿Enviar este correo a "+to.value+" desde "+from+"?")){if(!attemptId){sender.disabled=locked;to.disabled=false;subject.disabled=false;body.disabled=false;format.lock(false);}return;}
+   if(!await window.CGADialog.confirm(when?"¿Programar este correo a "+to.value+" para "+new Date(when).toLocaleString("es-PE")+"?":"¿Enviar este correo a "+to.value+" desde "+from+"?")){if(!attemptId){sender.disabled=locked;to.disabled=false;subject.disabled=false;body.disabled=false;format.lock(false);}return;}
    if(!isAdmin||currentUser?.id!==composeActor||!form.isConnected)return;
    const previousAttempt=attemptId;attemptId=attemptId||crypto.randomUUID();if(!await flushDraft(true)){attemptId=previousAttempt;if(!attemptId){sender.disabled=locked;to.disabled=false;subject.disabled=false;body.disabled=false;format.lock(false);}return;}if(!isAdmin||currentUser?.id!==composeActor||!form.isConnected)return;cancel.disabled=true;to.disabled=true;subject.disabled=true;body.disabled=true;
-   status.textContent="Enviando…";
-   const {data,error}=await sb.functions.invoke("portfolio-crm-mail",{body:{id:attemptId,context:"general",recipient:to.value,subject:subject.value,...mailPayload,sender:from,in_reply_to:message?.id||null}});
+   status.textContent=when?"Programando…":"Enviando…";
+   const payload={id:attemptId,context:"general",recipient:to.value,subject:subject.value,...mailPayload,sender:from,in_reply_to:message?.id||null};
+   const {data,error}=await sb.functions.invoke(when?"portfolio-crm-scheduled":"portfolio-crm-mail",{body:when?{...payload,action:"schedule",scheduled_at:when}:payload});
    if(!isAdmin||currentUser?.id!==composeActor||!form.isConnected)return;if(error)throw error;
+   if(when&&data?.status==="scheduled"){try{await store.remove();}catch{notice("Programación registrada; el borrador se reconciliará al volver a abrir.",true);}dispose();notice("Correo programado.",false,{success:true});mailboxMode="scheduled";mailboxAccount=from;mailboxPage=0;await loadMailbox();return;}
    if(data?.status==="accepted"){try{await store.remove();}catch{notice("Correo aceptado. El borrador se reconciliará al volver a abrirlo.",true);}dispose();notice("Correo aceptado por Resend.",false,{success:true});mailboxMode="sent";mailboxAccount=from;mailboxPage=0;await loadMailbox();return;}
-   const labels={files_not_configured:"El envío con archivos aún no está habilitado.",invalid_files:"Revisá los archivos adjuntos o imágenes.",invalid_sender:"Seleccioná una cuenta autorizada. Actualizá el CRM si es necesario.",sender_mismatch:"La cuenta no coincide con el correo original.",conflict:"El intento no coincide con el envío registrado.",contact_blocked:"Contacto no autorizado.",decision_changed:"Revisá la decisión de la solicitud.",limit:"Límite de 90 intentos de CRM por 24 horas.",duplicate:"Ya se envió un mensaje idéntico recientemente.",uncertain_previous:"Existe un envío sin confirmar. Consultá Enviados.",failed:"El proveedor rechazó el envío.",invalid_reply:"El destinatario no coincide con el mensaje.",sender_not_configured:"Remitente no habilitado."};
+   const labels={schedule_disabled:"La programación aún no está habilitada.",invalid_date:"La fecha no es válida.",invalid:"Revisá los datos del correo.",files_not_configured:"El envío con archivos aún no está habilitado.",invalid_files:"Revisá los archivos adjuntos o imágenes.",invalid_sender:"Seleccioná una cuenta autorizada. Actualizá el CRM si es necesario.",sender_mismatch:"La cuenta no coincide con el correo original.",conflict:"El intento no coincide con el envío registrado.",contact_blocked:"Contacto no autorizado.",decision_changed:"Revisá la decisión de la solicitud.",limit:"Límite de 90 intentos de CRM por 24 horas.",duplicate:"Ya se envió un mensaje idéntico recientemente.",uncertain_previous:"Existe un envío sin confirmar. Consultá Enviados.",failed:"El proveedor rechazó el envío.",invalid_reply:"El destinatario no coincide con el mensaje.",sender_not_configured:"Remitente no habilitado."};
    status.textContent=labels[data?.status]||"Resultado no confirmado. Consultá Enviados antes de repetir.";
-   if(["files_not_configured","invalid_files","contact_blocked","decision_changed","limit","duplicate","failed","invalid_reply","sender_not_configured","invalid_sender","sender_mismatch"].includes(data?.status)){attemptId=null;sender.disabled=locked;to.disabled=false;subject.disabled=false;body.disabled=false;format.lock(false);await flushDraft(true);}
+   if(["schedule_disabled","invalid_date","invalid","files_not_configured","invalid_files","contact_blocked","decision_changed","limit","duplicate","failed","invalid_reply","sender_not_configured","invalid_sender","sender_mismatch"].includes(data?.status)){attemptId=null;sender.disabled=locked;to.disabled=false;subject.disabled=false;body.disabled=false;format.lock(false);await flushDraft(true);}
   }catch{status.textContent="Resultado no confirmado. Consultá Enviados antes de repetir."; }
-  finally{sending=false;submit.disabled=recoveredAttempt;cancel.disabled=false;}
+  finally{sending=false;if(when&&attemptId&&!disposed){recoveredAttempt=true;status.textContent="Programación sin confirmar. No se repetirá automáticamente; consultá Programados o reabrí el borrador.";}submit.disabled=recoveredAttempt;schedule.disabled=recoveredAttempt||Boolean(attemptId);cancel.disabled=false;}
  });
  root.prepend(form);if(message&&locked)format.focus();else (message?sender:to).focus();
 }

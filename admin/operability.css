@@ -97,3 +97,8 @@ html.cgaModern body:has(#loginPanel) .cgaMailboxList .crmMailItem button:hover:n
 html.cgaModern body:has(#loginPanel) #mailComposerHost .cgaComposerDiscard svg{display:block;width:20px;height:20px;margin:auto}
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTabs select{width:auto;flex:1 1 150px;border:0!important;background:transparent!important}
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerThumb img{object-fit:contain}
+
+/* Scheduled mail remains gated by server capabilities. */
+html.cgaModern body:has(#loginPanel) #mailComposerHost .cgaComposerSchedule{border-radius:24px!important;min-height:44px;background:transparent!important;color:var(--cga-text)!important;border:1px solid var(--cga-border)!important}
+html.cgaModern body:has(#loginPanel) .cgaScheduleDialog[open]{width:min(440px,calc(100vw - 32px))}
+html.cgaModern body:has(#loginPanel) .cgaScheduleDialog label{display:grid;gap:8px}

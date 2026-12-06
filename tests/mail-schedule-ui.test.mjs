@@ -1,0 +1,3 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {localTimeValue,parseScheduleTime,scheduleCall} from "../admin/mail-schedule-ui.js";
+test("local datetime round trip and bounds",()=>{const now=Date.now(),v=localTimeValue(new Date(now+3600000));assert.equal(localTimeValue(new Date(parseScheduleTime(v,now))),v);assert.throws(()=>parseScheduleTime("invalid",now));assert.throws(()=>parseScheduleTime(localTimeValue(new Date(now-60000)),now));assert.throws(()=>parseScheduleTime(localTimeValue(new Date(now+31*86400000)),now));});
+test("API rejects ambiguous network response",async()=>{await assert.rejects(scheduleCall({functions:{invoke:async()=>({error:{}})}},{action:"schedule"}));});
