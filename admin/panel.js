@@ -381,7 +381,7 @@ async function loadMailbox(){
  if(generation!==mailboxGeneration||!isAdmin)return;
  const views=[["received","Recibidos"],["unread","No leídos"],["starred","Destacados"],["archived","Archivados"],["sent","Enviados"],["pending","Pendientes"],["trash","Papelera"],["drafts","Borradores"]];
  if(scheduleReady)views.push(["scheduled","Programados"]);
- for(const [key,label] of views){const b=node("button",label,"cgaMailboxView");b.type="button";b.setAttribute("aria-pressed",String(mailboxMode===key));b.onclick=()=>{mailboxMode=key;if(!["received","unread","pending"].includes(key))mailboxUnassigned=false;if(key==="pending")mailboxCategory="";mailboxPage=0;mailboxSelected.clear();void loadMailbox();};nav.append(b);}
+ for(const [key,label] of views){const b=node("button",label,"cgaMailboxView");b.type="button";b.setAttribute("aria-pressed",String(mailboxMode===key));b.onclick=()=>{mailboxMode=key;if(["sent","scheduled","drafts"].includes(key))mailboxUnassigned=false;if(key==="pending")mailboxCategory="";mailboxPage=0;mailboxSelected.clear();void loadMailbox();};nav.append(b);}
  const account=node("select"),category=node("select"),search=node("input"),searchButton=node("button","Buscar");
  account.setAttribute("aria-label","Filtrar por cuenta corporativa");category.setAttribute("aria-label","Filtrar por categoría");search.type="search";search.maxLength=200;search.placeholder="Buscar remitente, asunto o contenido…";search.setAttribute("aria-label","Buscar en Comunicaciones");search.value=mailboxSearch;searchButton.type="button";
  for(const [value,label] of [["","Todas las cuentas"],...CRM_SENDERS.map(a=>[a,a])]){const option=node("option",label);option.value=value;account.append(option);}
@@ -390,7 +390,7 @@ async function loadMailbox(){
  account.onchange=()=>{mailboxAccount=account.value;mailboxPage=0;mailboxSelected.clear();void loadMailbox();};
  category.onchange=()=>{mailboxCategory=category.value;mailboxPage=0;mailboxSelected.clear();void loadMailbox();};
  const unassignedLabel=node("label",undefined,"cgaMailboxUnassigned"),unassigned=node("input"),unassignedText=node("span","Sin solicitud");
- unassigned.type="checkbox";unassigned.checked=mailboxUnassigned;unassigned.disabled=!["received","unread","pending"].includes(mailboxMode);unassigned.onchange=()=>{mailboxUnassigned=unassigned.checked;mailboxPage=0;mailboxSelected.clear();void loadMailbox();};unassignedLabel.append(unassigned,unassignedText);
+ unassigned.type="checkbox";unassigned.checked=mailboxUnassigned;unassigned.disabled=["sent","scheduled","drafts"].includes(mailboxMode);unassigned.onchange=()=>{mailboxUnassigned=unassigned.checked;mailboxPage=0;mailboxSelected.clear();void loadMailbox();};unassignedLabel.append(unassigned,unassignedText);
  searchButton.onclick=()=>{mailboxSearch=search.value.trim();mailboxPage=0;mailboxSelected.clear();void loadMailbox();};
  search.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();searchButton.click();}});
  const compose=node("button","Redactar","cgaMailboxCompose");compose.type="button";compose.onclick=()=>void openMailboxComposer(root);
