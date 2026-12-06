@@ -6,9 +6,9 @@ create schema auth;
 create function auth.uid() returns uuid language sql stable as $$
  select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
 $$;
-create function auth.jwt() returns jsonb language sql stable as $
+create function auth.jwt() returns jsonb language sql stable as $$
  select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb
-$;
+$$;
 grant usage on schema auth to authenticated,service_role;
 grant execute on function auth.uid(),auth.jwt() to authenticated,service_role;
 create schema cron;
