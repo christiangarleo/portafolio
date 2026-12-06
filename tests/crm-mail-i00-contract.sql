@@ -158,6 +158,10 @@ do $$declare r jsonb;begin
  r:=public.cga_mailbox_update_states('restore','{}'::uuid[],array['30000000-0000-4000-8000-000000000001']::uuid[]);
  if r->>'updated'<>'1' then raise exception 'second restore failed: %',r;end if;
  begin
+  perform public.cga_mailbox_update_states(null,array['20000000-0000-4000-8000-000000000001']::uuid[],'{}'::uuid[]);
+  raise exception 'null action accepted';
+ exception when raise_exception then if sqlerrm<>'invalid_action' then raise;end if;end;
+ begin
   perform public.cga_mailbox_update_states('trash','{}'::uuid[],array['30000000-0000-4000-8000-000000000011']::uuid[]);
   raise exception 'pending outbound was moved to trash';
  exception when raise_exception then if sqlerrm<>'unresolved_delivery' then raise;end if;end;

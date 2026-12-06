@@ -233,6 +233,7 @@ begin
     and lower(a.approved_email)=lower((select auth.jwt()->>'email'))
  ) then raise exception 'forbidden';end if;
  if p_view is null or p_view not in ('received','unread','sent','starred','archived','trash','pending') then raise exception 'invalid_view';end if;
+ p_unassigned:=coalesce(p_unassigned,false);
  if p_account is not null and p_account not in ('hola@christianarleo.com','correo@christianarleo.com') then raise exception 'invalid_account';end if;
  if p_category is not null and not exists(select 1 from public.portfolio_crm_mail_categories c where c.category_id=p_category and c.active) then raise exception 'invalid_category';end if;
  if p_limit is null or p_limit<1 or p_limit>100 or p_offset is null or p_offset<0 or p_offset>50000 then raise exception 'invalid_page';end if;
@@ -299,7 +300,7 @@ begin
   where a.user_id=(select auth.uid())
     and lower(a.approved_email)=lower((select auth.jwt()->>'email'))
  ) then raise exception 'forbidden';end if;
- if p_action not in ('read','unread','star','unstar','archive','unarchive','trash','restore') then raise exception 'invalid_action';end if;
+ if p_action is null or p_action not in ('read','unread','star','unstar','archive','unarchive','trash','restore') then raise exception 'invalid_action';end if;
  if cardinality(in_ids)+cardinality(out_ids)<1 or cardinality(in_ids)+cardinality(out_ids)>100
   or array_position(in_ids,null::uuid) is not null or array_position(out_ids,null::uuid) is not null
   or cardinality(in_ids)<>(select count(distinct x) from unnest(in_ids) as t(x))
