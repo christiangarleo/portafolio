@@ -1,7 +1,7 @@
 name: CGA integrated operability QA
 on:
   push:
-    branches: ['qa/crm-operability-20261205']
+    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205']
 permissions:
   contents: read
 jobs:
@@ -34,3 +34,43 @@ jobs:
           node --check supabase/functions/portfolio-cv-portal/document-share-bridge.mjs
           node --check supabase/functions/portfolio-document-expiry/cleanup.mjs
           node --test tests/document-lifecycle.test.mjs tests/share-library-ui.test.mjs tests/share-issue-error.test.mjs tests/document-share-cross-component.test.mjs tests/crm-maintenance-ui.test.mjs
+
+      - name: Render real library in an isolated browser with synthetic grants
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html=Path('admin/index.html').read_text()
+          style=re.search(r'<style>.*?</style>',html,re.S).group(0)
+          start=html.index('<section class="panel" id="cvLibraryPanel">')
+          end=html.index('</section>\n</div>',start)+len('</section>')
+          library=html[start:end]
+          Path('qa-crm-library.html').write_text('''<!doctype html><html class="cgaModern" data-theme="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1">'''+style+'''<link rel="stylesheet" href="/theme/theme.css"><link rel="stylesheet" href="/theme/modern.css"><link rel="stylesheet" href="/admin/operability.css"></head><body><div id="loginPanel" hidden></div>'''+library+'''<script type="module">
+          import {mountCVLibrary} from "/admin/cv-library-ui.js";
+          document.documentElement.dataset.theme=new URLSearchParams(location.search).get("theme")||"dark";
+          const row={id:"fixture",library_title:"Documento sintético",name:"fixture.pdf",size:100,library_kind:"general",library_archived:false,scan_status:"clean",scan_sha:"abc",sha:"abc",mime:"application/pdf"};
+          const el=id=>document.getElementById(id);
+          const library={list:async()=>[row],listShares:async()=>({items:[{id:"one",file_id:"fixture",slug:"old",filename:"old.pdf",access:"public",expires:null,requests:10},{id:"two",file_id:"fixture",slug:"new",filename:"new.pdf",access:"public",expires:null,requests:42,downloadLimit:null}],quota:{active:2,maxActive:20,issued:2,maxIssues:20}})};
+          await mountCVLibrary({library,el,notice:()=>{},onCount:()=>{},getUses:()=>[]}).refresh();
+          setTimeout(()=>{
+            const [old,live]=document.querySelectorAll(".cgaShareGrant");
+            const names=x=>[...x.querySelectorAll("button")].map(b=>b.textContent);
+            const ok=old&&live&&old.textContent.includes("Agotado")&&names(old).includes("Renovar enlace")&&!names(old).includes("Copiar URL")&&live.textContent.includes("42 descargas")&&names(live).includes("Copiar URL")&&[old,live].every(x=>x.scrollWidth<=x.clientWidth+1);
+            document.body.dataset.qa=ok?"pass":"fail";
+          },200);
+          </script></body></html>''')
+          PY
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/cga-qa-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -n "$browser"
+          for mode in dark light; do
+            for width in 500 1000; do
+              profile=$(mktemp -d)
+              "$browser" --user-data-dir="$profile" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size="$width,900" --virtual-time-budget=6000 --dump-dom "http://127.0.0.1:8765/qa-crm-library.html?theme=$mode" >/tmp/cga-library.html 2>/tmp/cga-browser.log
+              rm -rf "$profile"
+              grep -q 'data-qa="pass"' /tmp/cga-library.html
+            done
+          done
+          echo "PASS library grant states and row layout at both viewports and themes"

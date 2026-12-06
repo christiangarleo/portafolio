@@ -1,4 +1,4 @@
-import { canShare, issueCatalogLink, shareDialog, accessSlug, copyText, SHARE_PREFIX } from "./share-ui.js?v=6-operability";
+import { canShare, issueCatalogLink, shareDialog, accessSlug, copyText, SHARE_PREFIX, shareUsage } from "./share-ui.js?v=7-continuity";
 import { ACCEPT_FILES } from "./document-service.js?v=9-operability";
 // UI for the private CV catalog. No portal publishing or sending in phase one.
 export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUses=()=>null}){
@@ -52,21 +52,22 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
   if(!shareRows.length){target.append(make("p","No hay enlaces activos de tu biblioteca.","cgaMeta"));return;}
   for(const item of shareRows){
    const article=make("article",undefined,"item"),source=rows.find(r=>r.id===item.file_id);
-   const access=item.access||"private",clean=access!=="private";
-   article.append(make("strong",source?.library_title||item.filename),make("p",clean?SHARE_PREFIX+item.slug:item.slug),make("span",access==="public"?"Público":access==="protected"?"Protegido":"Privado con token","pill"),make("p",(item.expires===null?"Sin vencimiento":"Vence "+new Date(item.expires).toLocaleString("es-PE"))+" · "+(item.downloadLimit===null?item.requests+" descargas · sin tope acumulado":item.requests+"/10 usos"),"cgaMeta"));
+   const access=item.access||"private",clean=access!=="private",usage=shareUsage(item);
+   article.append(make("strong",source?.library_title||item.filename),make("p",clean?SHARE_PREFIX+item.slug:item.slug),make("span",access==="public"?"Público":access==="protected"?"Protegido":"Privado con token","pill"),make("p",(item.expires===null?"Sin vencimiento":"Vence "+new Date(item.expires).toLocaleString("es-PE"))+" · "+usage.label,"cgaMeta"));
    const actions=make("div",undefined,"row");
    const btn=(label,fn)=>{const b=make("button",label);b.type="button";b.addEventListener("click",()=>run(fn));actions.append(b);return b;};
-   if(clean)btn("Copiar URL",async()=>{if(await copyText(SHARE_PREFIX+item.slug))notice("URL copiada.");else await shareDialog.copy({url:SHARE_PREFIX+item.slug,access,existing:true});});
-   const rotate=btn("Modificar URL",async()=>{
+   if(clean&&!usage.exhausted)btn("Copiar URL",async()=>{if(await copyText(SHARE_PREFIX+item.slug))notice("URL copiada.");else await shareDialog.copy({url:SHARE_PREFIX+item.slug,access,existing:true});});
+   if(usage.exhausted)article.append(make("p","Este enlace histórico agotó sus usos. Modificá su URL o modalidad para habilitar una opción sin tope acumulado; no se reactiva automáticamente.","cgaShareWarning"));
+   const rotate=btn(usage.exhausted?"Renovar enlace":"Modificar URL",async()=>{
     const g=generation,sg=shareGeneration;
-    const config=await shareDialog.configure({name:source?.library_title||item.filename,slug:item.slug,defaultAccess:access,rotation:true,currentExpires:item.expires,allowSame:access==="public"&&item.requests>=10&&item.downloadLimit!==null});
+    const config=await shareDialog.configure({name:source?.library_title||item.filename,slug:item.slug,defaultAccess:usage.exhausted&&access==="private"?"protected":access,rotation:true,currentExpires:item.expires,allowSame:access==="public"&&usage.exhausted});
     if(config===null||g!==generation||sg!==shareGeneration)return;
     const url=await library.rotateShare(item.id,accessSlug(config.slug,config.access),config.access);if(g!==generation||sg!==shareGeneration)return;
     await shareDialog.copy(url);await refreshShares();
    });
    rotate.disabled=!source||source.scan_status!=="clean"||source.scan_sha!==source.sha||(source.library_expires_at!=null&&Date.parse(source.library_expires_at)<=Date.now());
    btn("Revocar",async()=>{const g=generation,sg=shareGeneration;if(!await window.CGADialog.confirm("¿Revocar definitivamente este enlace? El PDF original no se eliminará.")||g!==generation||sg!==shareGeneration)return;await library.revokeShare(item.id);if(g===generation&&sg===shareGeneration){notice("Enlace revocado.");await refreshShares();}});
-   article.append(actions);target.append(article);
+   article.classList.add("cgaShareGrant");article.append(actions);target.append(article);
   }
  }
  async function refreshShares(){
