@@ -55,7 +55,7 @@ Deno.serve(async req=>{
   if(action==="lookup")query=query.eq("id",input.id);
   const r=await query.order("scheduled_at",{ascending:false}).limit(action==="lookup"?1:100);
   if(r.error)return reply(503,{status:"storage_unavailable"});
-  return reply(200,{status:"ok",items:(r.data||[]).map(x=>({id:x.id,status:x.status,scheduled_at:x.scheduled_at,detail:x.detail,subject:x.payload.subject,sender:x.payload.sender,recipient:x.payload.recipient}))});
+  return reply(200,{status:"ok",items:(r.data||[]).map(x=>({id:x.id,status:x.status,scheduled_at:x.scheduled_at,detail:x.detail,subject:x.payload.subject,sender:x.payload.sender,recipient:x.payload.recipient,categories:Array.isArray(x.payload.categories)?x.payload.categories:["general"]}))});
  }
  if(!uuid.test(input?.id||""))return reply(400,{status:"invalid"});
  if(action==="cancel"||action==="reschedule"){

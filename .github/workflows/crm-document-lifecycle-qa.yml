@@ -165,6 +165,50 @@ jobs:
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < supabase/crm-mail-scheduled.review.sql
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-mail-contract.sql
 
+      - name: Verify category picker in isolated browser
+        run: |
+          cat > qa-crm-category.html <<'HTML'
+          <!doctype html><html class="cgaModern" data-theme="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme/theme.css"><link rel="stylesheet" href="/theme/modern.css"><link rel="stylesheet" href="/admin/operability.css"></head><body><div id="loginPanel" hidden></div><main id="fixture"></main><script type="module">
+          import {createMailCategoryPicker} from "/admin/mail-category-ui.mjs";
+          document.documentElement.dataset.theme=new URLSearchParams(location.search).get("theme")||"dark";
+          const makeNode=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
+          const catalog=["clientes","prospectos","proyectos","preventa","general","proveedores","alianzas","administrativo","personal","publicidad","alertas"].map((id,i)=>({category_id:id,name:id[0].toUpperCase()+id.slice(1),sort_order:i}));
+          const picker=createMailCategoryPicker({makeNode,categories:catalog,initial:["general"],min:1,max:3});
+          document.querySelector("#fixture").append(picker.element);
+          const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
+          try{
+            const chips=[...picker.element.querySelectorAll("button")];
+            assert(picker.valid()&&picker.value().length===1,"default General");
+            chips.find(x=>x.textContent==="Clientes").click();
+            chips.find(x=>x.textContent==="Prospectos").click();
+            assert(picker.valid()&&picker.value().length===3,"maximum three");
+            assert(chips.find(x=>x.textContent==="Proyectos").disabled,"fourth disabled");
+            picker.setDisabled(true);assert(chips.every(x=>x.disabled),"locked while sending");
+            const inbound=createMailCategoryPicker({makeNode,categories:catalog,initial:[],min:0,max:3});
+            assert(inbound.valid()&&inbound.value().length===0,"inbound unclassified allowed");
+            document.body.dataset.qa="pass";
+          }catch(e){document.body.dataset.qa="fail";document.body.dataset.error=e.message;}
+          </script></body></html>
+          HTML
+          python3 -m http.server 8767 --bind 127.0.0.1 >/tmp/cga-category-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -n "$browser"
+          for mode in dark light; do
+            for width in 320 390 768 1180 1440; do
+              profile=$(mktemp -d)
+              "$browser" --user-data-dir="$profile" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size="$width,900" --virtual-time-budget=5000 --dump-dom "http://127.0.0.1:8767/qa-crm-category.html?theme=$mode" >/tmp/cga-category.html 2>/tmp/cga-category.log
+              rm -rf "$profile"
+              python3 - <<'PY'
+          from pathlib import Path
+          s=Path('/tmp/cga-category.html').read_text()
+          assert 'data-qa="pass"' in s, s[s.find('<body'):s.find('</body>')+7]
+          PY
+            done
+          done
+          echo "PASS category picker dark/light at 320/390/768/1180/1440 px"
+
       - name: I00 mail state contract
         if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
         run: |

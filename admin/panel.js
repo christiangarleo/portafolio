@@ -386,7 +386,7 @@ async function loadMailbox(){
  account.setAttribute("aria-label","Filtrar por cuenta corporativa");category.setAttribute("aria-label","Filtrar por categoría");search.type="search";search.maxLength=200;search.placeholder="Buscar remitente, asunto o contenido…";search.setAttribute("aria-label","Buscar en Comunicaciones");search.value=mailboxSearch;searchButton.type="button";
  for(const [value,label] of [["","Todas las cuentas"],...CRM_SENDERS.map(a=>[a,a])]){const option=node("option",label);option.value=value;account.append(option);}
  for(const [value,label] of [["","Todas las categorías"],...mailboxCategoriesCache.map(c=>[c.category_id,c.name])]){const option=node("option",label);option.value=value;category.append(option);}
- account.value=mailboxAccount;category.value=mailboxCategory;category.disabled=mailboxMode==="pending";
+ account.value=mailboxAccount;category.value=mailboxCategory;category.disabled=mailboxMode==="pending"||mailboxMode==="drafts";
  account.onchange=()=>{mailboxAccount=account.value;mailboxPage=0;mailboxSelected.clear();void loadMailbox();};
  category.onchange=()=>{mailboxCategory=category.value;mailboxPage=0;mailboxSelected.clear();void loadMailbox();};
  const unassignedLabel=node("label",undefined,"cgaMailboxUnassigned"),unassigned=node("input"),unassignedText=node("span","Sin solicitud");
@@ -435,10 +435,10 @@ async function loadMailbox(){
  }
  if(mailboxMode==="scheduled"){
   try{const result=await scheduleCall(sb,{action:"list"});if(generation!==mailboxGeneration||!isAdmin)return;
-   const term=mailboxSearch.toLocaleLowerCase("es"),items=(result.items||[]).filter(m=>(!mailboxAccount||m.sender===mailboxAccount)&&(!term||[m.subject,m.sender,m.recipient].some(x=>String(x||"").toLocaleLowerCase("es").includes(term))));
+   const term=mailboxSearch.toLocaleLowerCase("es"),items=(result.items||[]).filter(m=>(!mailboxAccount||m.sender===mailboxAccount)&&(!mailboxCategory||(m.categories||["general"]).includes(mailboxCategory))&&(!term||[m.subject,m.sender,m.recipient].some(x=>String(x||"").toLocaleLowerCase("es").includes(term))));
    status.textContent=items.length+" correos programados e históricos (hasta 100)";
    const labels={scheduled:"Programado",dispatching:"Procesando",accepted:"Aceptado",failed:"Fallido",uncertain:"Sin confirmar",cancelled:"Cancelado"};
-   for(const m of items){const card=node("article",undefined,"crmMailItem");card.append(node("strong",m.subject||"Sin asunto"),node("p","De: "+m.sender+" · Para: "+m.recipient),node("small",new Date(m.scheduled_at).toLocaleString("es-PE")+" · "+(labels[m.status]||m.status)));
+   for(const m of items){const card=node("article",undefined,"crmMailItem");card.append(node("strong",m.subject||"Sin asunto"),node("p","De: "+m.sender+" · Para: "+m.recipient),node("small",new Date(m.scheduled_at).toLocaleString("es-PE")+" · "+(labels[m.status]||m.status)));const scheduledTags=node("div",undefined,"cgaMailboxTags");for(const id of m.categories||["general"]){const cat=mailboxCategoriesCache.find(x=>x.category_id===id);scheduledTags.append(node("span",cat?.name||id,"cgaMailboxTag"));}card.append(scheduledTags);
     if(m.status==="scheduled"){for(const [action,label] of [["reschedule","Cambiar fecha"],["cancel","Cancelar envío"]]){const b=node("button",label);b.type="button";b.onclick=async()=>{const actor=currentUser?.id;b.disabled=true;try{let when=null;if(action==="reschedule"){when=await askSchedule(m.scheduled_at);if(!when)return;}else if(!await window.CGADialog.confirm("¿Cancelar este correo programado?"))return;if(!isAdmin||currentUser?.id!==actor||generation!==mailboxGeneration)return;const r=await scheduleCall(sb,{action,id:m.id,...(when?{scheduled_at:when}:{})});if(!["scheduled","cancelled"].includes(r.status))throw Error("El correo ya no está pendiente o la operación no fue confirmada.");notice(action==="cancel"?"Programación cancelada.":"Fecha actualizada.");await loadMailbox();}catch(e){notice(e.message,true);}finally{b.disabled=false;}};card.append(b);}}
     list.append(card);
    }
