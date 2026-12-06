@@ -3,6 +3,7 @@ do $$begin
  if to_regclass('public.portfolio_crm_mail_categories') is null then raise exception 'missing private mail category catalog';end if;
  if to_regclass('public.portfolio_crm_inbound_category_links') is null or to_regclass('public.portfolio_crm_outbound_category_links') is null then raise exception 'missing many-to-many message categories';end if;
  if to_regclass('public.portfolio_crm_file_preferences') is null then raise exception 'missing private file preferences';end if;
+ if to_regprocedure('public.reserve_portfolio_crm_general_mail(uuid,uuid,text,text,text,uuid,text,text[])') is null or to_regprocedure('public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid,text[])') is null then raise exception 'category-aware reservation overloads missing';end if;
  if to_regclass('public.portfolio_crm_mail_purge_audit') is null then raise exception 'missing minimal purge audit';end if;
  if to_regclass('public.portfolio_crm_inbound_state') is null or to_regclass('public.portfolio_crm_outbound_state') is null then raise exception 'dedicated message state tables missing';end if;
 end$$;
@@ -92,4 +93,29 @@ do $$begin
  if (select count(*) from public.portfolio_crm_mail_purge_audit where message_id in ('20000000-0000-4000-8000-000000000010','30000000-0000-4000-8000-000000000010'))<>2 then raise exception 'purge audit missing';end if;
  if exists(select 1 from information_schema.columns where table_schema='public' and table_name='portfolio_crm_mail_purge_audit' and column_name in ('body','recipient','sender')) then raise exception 'purge audit contains message content or address';end if;
 end$$;
+-- Category-aware reservations must be atomic, idempotent and server-enforced.
+insert into public.portfolio_cv_leads(id,email,contact_preference,decision_status) values
+ ('40000000-0000-4000-8000-000000000001','prospect@example.invalid','contactar','avanzar');
+set role service_role;
+do $declare r jsonb;begin
+ r:=public.reserve_portfolio_crm_general_mail('50000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','general@example.invalid','General test','Body',null,'hola@christianarleo.com',array['prospectos','general']);
+ if r->>'status'<>'reserved' then raise exception 'general category reservation failed: %',r;end if;
+ if (select count(*) from public.portfolio_crm_outbound_category_links where outbound_id='50000000-0000-4000-8000-000000000001')<>2 then raise exception 'general categories not persisted atomically';end if;
+ r:=public.reserve_portfolio_crm_general_mail('50000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','general@example.invalid','General test','Body',null,'hola@christianarleo.com',array['general','prospectos']);
+ if r->>'status'<>'pending' then raise exception 'same category retry not idempotent: %',r;end if;
+ r:=public.reserve_portfolio_crm_general_mail('50000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','general@example.invalid','General test','Body',null,'hola@christianarleo.com',array['clientes']);
+ if r->>'status'<>'conflict' then raise exception 'category mismatch did not conflict: %',r;end if;
+ r:=public.reserve_portfolio_crm_general_mail('50000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','bad@example.invalid','Invalid','Body',null,'hola@christianarleo.com',array['unknown']);
+ if r->>'status'<>'invalid_category' then raise exception 'invalid category accepted: %',r;end if;
+ if exists(select 1 from public.portfolio_crm_mail where id='50000000-0000-4000-8000-000000000002') then raise exception 'invalid category reserved message';end if;
+ r:=public.reserve_portfolio_crm_mail('50000000-0000-4000-8000-000000000003','40000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Followup','Body','followup','hola@christianarleo.com',null,array['prospectos']);
+ if r->>'status'<>'reserved' then raise exception 'lead category reservation failed: %',r;end if;
+ if (select count(*) from public.portfolio_crm_outbound_category_links where outbound_id='50000000-0000-4000-8000-000000000003' and category_id='prospectos')<>1 then raise exception 'lead category not persisted';end if;
+end$;
+reset role;
+do $begin
+ if has_function_privilege('authenticated','public.reserve_portfolio_crm_general_mail(uuid,uuid,text,text,text,uuid,text,text[])','EXECUTE') then raise exception 'authenticated can reserve server mail directly';end if;
+ if has_function_privilege('anon','public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid,text[])','EXECUTE') then raise exception 'anon can reserve lead mail';end if;
+end$;
+
 select 'I00 SQL contract passed' as result;
