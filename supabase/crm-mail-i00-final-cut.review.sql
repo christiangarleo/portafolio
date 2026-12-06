@@ -1,48 +1,86 @@
 begin;
 
--- Private metadata only. Existing message bodies and file objects are not rewritten.
-alter table public.portfolio_crm_inbound
- add column if not exists archived_at timestamptz,
- add column if not exists deleted_at timestamptz,
- add column if not exists deleted_by uuid,
- add column if not exists starred_at timestamptz,
- add column if not exists state_updated_at timestamptz not null default clock_timestamp();
-alter table public.portfolio_crm_mail
- add column if not exists archived_at timestamptz,
- add column if not exists deleted_at timestamptz,
- add column if not exists deleted_by uuid,
- add column if not exists starred_at timestamptz,
- add column if not exists state_updated_at timestamptz not null default clock_timestamp();
+-- One-to-one state tables keep mailbox controls separate from immutable message content.
+create table if not exists public.portfolio_crm_inbound_state(
+ message_id uuid primary key references public.portfolio_crm_inbound(id) on delete cascade,
+ archived_at timestamptz,
+ deleted_at timestamptz,
+ deleted_by uuid,
+ starred_at timestamptz,
+ updated_at timestamptz not null default clock_timestamp(),
+ constraint portfolio_crm_inbound_state_deleted_by_check check((deleted_at is null)=(deleted_by is null))
+);
+create table if not exists public.portfolio_crm_outbound_state(
+ message_id uuid primary key references public.portfolio_crm_mail(id) on delete cascade,
+ archived_at timestamptz,
+ deleted_at timestamptz,
+ deleted_by uuid,
+ starred_at timestamptz,
+ updated_at timestamptz not null default clock_timestamp(),
+ constraint portfolio_crm_outbound_state_deleted_by_check check((deleted_at is null)=(deleted_by is null))
+);
+alter table public.portfolio_crm_inbound_state enable row level security;
+alter table public.portfolio_crm_outbound_state enable row level security;
+revoke all on public.portfolio_crm_inbound_state,public.portfolio_crm_outbound_state from public,anon,authenticated;
+grant select,insert,update on public.portfolio_crm_inbound_state,public.portfolio_crm_outbound_state to authenticated,service_role;
+create index if not exists portfolio_crm_inbound_state_trash on public.portfolio_crm_inbound_state(deleted_at,message_id) where deleted_at is not null;
+create index if not exists portfolio_crm_inbound_state_starred on public.portfolio_crm_inbound_state(starred_at desc,message_id) where starred_at is not null and deleted_at is null;
+create index if not exists portfolio_crm_inbound_state_archived on public.portfolio_crm_inbound_state(archived_at desc,message_id) where archived_at is not null and deleted_at is null;
+create index if not exists portfolio_crm_outbound_state_trash on public.portfolio_crm_outbound_state(deleted_at,message_id) where deleted_at is not null;
+create index if not exists portfolio_crm_outbound_state_starred on public.portfolio_crm_outbound_state(starred_at desc,message_id) where starred_at is not null and deleted_at is null;
+create index if not exists portfolio_crm_outbound_state_archived on public.portfolio_crm_outbound_state(archived_at desc,message_id) where archived_at is not null and deleted_at is null;
 
 do $$
 begin
- if not exists(select 1 from pg_constraint where conrelid='public.portfolio_crm_inbound'::regclass and conname='portfolio_crm_inbound_deleted_by_check') then
-  alter table public.portfolio_crm_inbound add constraint portfolio_crm_inbound_deleted_by_check check((deleted_at is null)=(deleted_by is null));
+ if not exists(select 1 from pg_policies where schemaname='public' and tablename='portfolio_crm_inbound_state' and policyname='Approved admins manage inbound mailbox state') then
+  create policy "Approved admins manage inbound mailbox state" on public.portfolio_crm_inbound_state for all to authenticated
+  using(exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))))
+  with check(exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))));
  end if;
- if not exists(select 1 from pg_constraint where conrelid='public.portfolio_crm_mail'::regclass and conname='portfolio_crm_mail_deleted_by_check') then
-  alter table public.portfolio_crm_mail add constraint portfolio_crm_mail_deleted_by_check check((deleted_at is null)=(deleted_by is null));
+ if not exists(select 1 from pg_policies where schemaname='public' and tablename='portfolio_crm_outbound_state' and policyname='Approved admins manage outbound mailbox state') then
+  create policy "Approved admins manage outbound mailbox state" on public.portfolio_crm_outbound_state for all to authenticated
+  using(exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))))
+  with check(exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))));
  end if;
 end$$;
 
-create index if not exists portfolio_crm_inbound_active_time on public.portfolio_crm_inbound(received_at desc,id desc) where deleted_at is null and archived_at is null;
-create index if not exists portfolio_crm_inbound_trash_time on public.portfolio_crm_inbound(deleted_at,id) where deleted_at is not null;
-create index if not exists portfolio_crm_inbound_starred_time on public.portfolio_crm_inbound(starred_at desc,id desc) where starred_at is not null and deleted_at is null;
-create index if not exists portfolio_crm_mail_active_time on public.portfolio_crm_mail(created_at desc,id desc) where deleted_at is null and archived_at is null;
-create index if not exists portfolio_crm_mail_trash_time on public.portfolio_crm_mail(deleted_at,id) where deleted_at is not null;
-create index if not exists portfolio_crm_mail_starred_time on public.portfolio_crm_mail(starred_at desc,id desc) where starred_at is not null and deleted_at is null;
+-- Backfill state for existing messages and create it automatically for future inbound/outbound rows.
+insert into public.portfolio_crm_inbound_state(message_id)
+ select id from public.portfolio_crm_inbound on conflict(message_id) do nothing;
+insert into public.portfolio_crm_outbound_state(message_id)
+ select id from public.portfolio_crm_mail on conflict(message_id) do nothing;
 
--- Keep message content immutable to authenticated clients; only mailbox state is editable.
-revoke update,delete on public.portfolio_crm_inbound from public,anon,authenticated;
-grant update(read_at,archived_at,deleted_at,deleted_by,starred_at,state_updated_at) on public.portfolio_crm_inbound to authenticated;
-revoke update,delete on public.portfolio_crm_mail from public,anon,authenticated;
-grant update(archived_at,deleted_at,deleted_by,starred_at,state_updated_at) on public.portfolio_crm_mail to authenticated;
+create or replace function public.cga_ensure_mail_state()
+returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+ if tg_table_name='portfolio_crm_inbound' then
+  insert into public.portfolio_crm_inbound_state(message_id) values(new.id) on conflict(message_id) do nothing;
+ elsif tg_table_name='portfolio_crm_mail' then
+  insert into public.portfolio_crm_outbound_state(message_id) values(new.id) on conflict(message_id) do nothing;
+ end if;
+ return new;
+end$$;
+revoke all on function public.cga_ensure_mail_state() from public,anon,authenticated;
+grant execute on function public.cga_ensure_mail_state() to service_role;
+
+create or replace function public.cga_touch_mail_state()
+returns trigger language plpgsql security invoker set search_path='' as $$
+begin new.updated_at:=clock_timestamp();return new;end$$;
+revoke all on function public.cga_touch_mail_state() from public,anon,authenticated,service_role;
 
 do $$
 begin
- if not exists(select 1 from pg_policies where schemaname='public' and tablename='portfolio_crm_mail' and policyname='Approved admins update outbound mailbox state') then
-  create policy "Approved admins update outbound mailbox state" on public.portfolio_crm_mail for update to authenticated
-  using(exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))))
-  with check(exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))));
+ if not exists(select 1 from pg_trigger where tgrelid='public.portfolio_crm_inbound'::regclass and tgname='cga_inbound_state_after_insert' and not tgisinternal) then
+  create trigger cga_inbound_state_after_insert after insert on public.portfolio_crm_inbound for each row execute function public.cga_ensure_mail_state();
+ end if;
+ if not exists(select 1 from pg_trigger where tgrelid='public.portfolio_crm_mail'::regclass and tgname='cga_outbound_state_after_insert' and not tgisinternal) then
+  create trigger cga_outbound_state_after_insert after insert on public.portfolio_crm_mail for each row execute function public.cga_ensure_mail_state();
+ end if;
+ if not exists(select 1 from pg_trigger where tgrelid='public.portfolio_crm_inbound_state'::regclass and tgname='cga_inbound_state_touch' and not tgisinternal) then
+  create trigger cga_inbound_state_touch before update on public.portfolio_crm_inbound_state for each row execute function public.cga_touch_mail_state();
+ end if;
+ if not exists(select 1 from pg_trigger where tgrelid='public.portfolio_crm_outbound_state'::regclass and tgname='cga_outbound_state_touch' and not tgisinternal) then
+  create trigger cga_outbound_state_touch before update on public.portfolio_crm_outbound_state for each row execute function public.cga_touch_mail_state();
  end if;
 end$$;
 
@@ -152,8 +190,12 @@ do $$
 begin
  if not exists(select 1 from pg_policies where schemaname='public' and tablename='portfolio_crm_file_preferences' and policyname='Owner approved admin manages file preferences') then
   create policy "Owner approved admin manages file preferences" on public.portfolio_crm_file_preferences for all to authenticated
-  using(user_id=(select auth.uid()) and exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))))
-  with check(user_id=(select auth.uid()) and exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))));
+  using(user_id=(select auth.uid())
+    and exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email')))
+    and exists(select 1 from public.portfolio_crm_files f where f.id=file_id and f.user_id=(select auth.uid())))
+  with check(user_id=(select auth.uid())
+    and exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email')))
+    and exists(select 1 from public.portfolio_crm_files f where f.id=file_id and f.user_id=(select auth.uid())));
  end if;
 end$$;
 
@@ -178,9 +220,10 @@ begin
  if current_user<>'postgres' then raise exception 'forbidden';end if;
  if p_limit is null or p_limit<1 or p_limit>500 then raise exception 'invalid_limit';end if;
  for r in
-  select id,deleted_at,deleted_by from public.portfolio_crm_inbound
-  where deleted_at is not null and deleted_at<=clock_timestamp()-interval '7 days'
-  order by deleted_at,id limit p_limit for update skip locked
+  select m.id,s.deleted_at,s.deleted_by
+  from public.portfolio_crm_inbound m join public.portfolio_crm_inbound_state s on s.message_id=m.id
+  where s.deleted_at is not null and s.deleted_at<=clock_timestamp()-interval '7 days'
+  order by s.deleted_at,m.id limit p_limit for update of m,s skip locked
  loop
   insert into public.portfolio_crm_mail_purge_audit(direction,message_id,deleted_at,deleted_by,reason)
   values('inbound',r.id,r.deleted_at,r.deleted_by,'retention_7d') on conflict do nothing;
@@ -188,10 +231,11 @@ begin
   inbound_purged:=inbound_purged+1;
  end loop;
  for r in
-  select id,deleted_at,deleted_by from public.portfolio_crm_mail
-  where deleted_at is not null and deleted_at<=clock_timestamp()-interval '7 days'
-    and status not in ('pending','uncertain')
-  order by deleted_at,id limit p_limit for update skip locked
+  select m.id,s.deleted_at,s.deleted_by
+  from public.portfolio_crm_mail m join public.portfolio_crm_outbound_state s on s.message_id=m.id
+  where s.deleted_at is not null and s.deleted_at<=clock_timestamp()-interval '7 days'
+    and m.status not in ('pending','uncertain')
+  order by s.deleted_at,m.id limit p_limit for update of m,s skip locked
  loop
   insert into public.portfolio_crm_mail_purge_audit(direction,message_id,deleted_at,deleted_by,reason)
   values('outbound',r.id,r.deleted_at,r.deleted_by,'retention_7d') on conflict do nothing;
