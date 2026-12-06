@@ -1,0 +1,2 @@
+const terminalFailure=new Set(["failed","invalid","invalid_category","invalid_files","invalid_sender","invalid_email","invalid_reply","sender_mismatch","contact_blocked","duplicate","limit","files_not_configured","forbidden","conflict"]);
+export function classifyDispatchResult(code){if(code==="accepted")return {status:"accepted",detail:"accepted"};if(terminalFailure.has(code))return {status:"failed",detail:code};return {status:"uncertain",detail:"unconfirmed"};}

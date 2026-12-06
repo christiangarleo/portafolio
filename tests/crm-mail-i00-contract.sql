@@ -83,32 +83,46 @@ insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,
 do $$begin if (select count(*) from public.portfolio_crm_outbound_state where message_id in ('30000000-0000-4000-8000-000000000010','30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000012'))<>3 then raise exception 'outbound state trigger missing';end if;end$$;
 update public.portfolio_crm_outbound_state set deleted_at=now()-interval '8 days',deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('30000000-0000-4000-8000-000000000010','30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000012');
 insert into public.portfolio_crm_inbound_attachments values
- ('20000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000003');
+ ('20000000-0000-4000-8000-000000000011','10000000-0000-4000-8000-000000000003');
 update public.portfolio_crm_inbound set received_at=now()-interval '9 days' where id='20000000-0000-4000-8000-000000000010';
 update public.portfolio_crm_mail set created_at=now()-interval '9 days' where id='30000000-0000-4000-8000-000000000010';
+-- Protected examples: lead history, reply routing, linked attachments and an outbound reply.
+insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status,created_at,lead_id,reply_address,in_reply_to) values
+ ('30000000-0000-4000-8000-000000000020','00000000-0000-4000-8000-000000000001','protected@example.invalid','hola@christianarleo.com','Protected lead','body','general','accepted',now()-interval '9 days','40000000-0000-4000-8000-000000000020',null,null),
+ ('30000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000001','route@example.invalid','hola@christianarleo.com','Protected route','body','general','accepted',now()-interval '9 days',null,'fixture-route',null),
+ ('30000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001','reply@example.invalid','hola@christianarleo.com','Protected reply','body','general','accepted',now()-interval '9 days',null,null,'20000000-0000-4000-8000-000000000011');
+update public.portfolio_crm_outbound_state set deleted_at=now()-interval '8 days',deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('30000000-0000-4000-8000-000000000020','30000000-0000-4000-8000-000000000021','30000000-0000-4000-8000-000000000022');
+insert into public.portfolio_crm_inbound(id,provider_email_id,sender,subject,body,received_at,lead_id,outbound_id,attachment_count) values
+ ('20000000-0000-4000-8000-000000000020','protected-lead','protected@example.invalid','Protected lead','body',now()-interval '9 days','40000000-0000-4000-8000-000000000020',null,0),
+ ('20000000-0000-4000-8000-000000000021','protected-outbound','protected@example.invalid','Protected outbound','body',now()-interval '9 days',null,'30000000-0000-4000-8000-000000000021',0),
+ ('20000000-0000-4000-8000-000000000022','protected-attachment','protected@example.invalid','Protected attachment','body',now()-interval '9 days',null,null,1);
+update public.portfolio_crm_inbound_state set deleted_at=now()-interval '8 days',deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('20000000-0000-4000-8000-000000000020','20000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000022');
 select cga_mail_private.purge_expired_trash(100);
+do $$begin
+ if (select count(*) from public.portfolio_crm_mail where id in ('30000000-0000-4000-8000-000000000020','30000000-0000-4000-8000-000000000021','30000000-0000-4000-8000-000000000022') and body='body')<>3 then raise exception 'protected outbound changed';end if;
+ if (select count(*) from public.portfolio_crm_inbound where id in ('20000000-0000-4000-8000-000000000020','20000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000022') and body='body')<>3 then raise exception 'protected inbound changed';end if;
+ if public.cga_is_retired_inbound('provider-old') then raise exception 'postgres should not call service RPC';end if;
+exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;
+end$$;
 do $$begin
  if exists(select 1 from public.portfolio_crm_inbound where id='20000000-0000-4000-8000-000000000010') then raise exception 'expired inbound trash not purged';end if;
  if not exists(select 1 from public.portfolio_crm_inbound where id='20000000-0000-4000-8000-000000000011') then raise exception 'recent trash purged too early';end if;
- if exists(select 1 from public.portfolio_crm_mail where id='30000000-0000-4000-8000-000000000010') then raise exception 'expired accepted outbound not purged';end if;
+ if not exists(select 1 from public.portfolio_crm_mail where id='30000000-0000-4000-8000-000000000010' and status='accepted' and subject='[Mensaje eliminado]' and body='[Contenido eliminado]') then raise exception 'canonical reservation not preserved/redacted';end if;
  if not exists(select 1 from public.portfolio_crm_mail where id in ('30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000012')) then raise exception 'pending or uncertain mail purged';end if;
- if exists(select 1 from public.portfolio_crm_inbound_state where message_id='20000000-0000-4000-8000-000000000010') or exists(select 1 from public.portfolio_crm_outbound_state where message_id='30000000-0000-4000-8000-000000000010') then raise exception 'state rows not cascaded';end if;
+ if exists(select 1 from public.portfolio_crm_inbound_state where message_id='20000000-0000-4000-8000-000000000010') or not exists(select 1 from public.portfolio_crm_outbound_state where message_id='30000000-0000-4000-8000-000000000010' and purged_at is not null) then raise exception 'purge state inconsistent';end if;
  if not exists(select 1 from public.portfolio_crm_files where id='10000000-0000-4000-8000-000000000001') then raise exception 'purge deleted file metadata';end if;
  if (select count(*) from public.portfolio_crm_mail_purge_audit where message_id in ('20000000-0000-4000-8000-000000000010','30000000-0000-4000-8000-000000000010'))<>2 then raise exception 'purge audit missing';end if;
  if exists(select 1 from information_schema.columns where table_schema='public' and table_name='portfolio_crm_mail_purge_audit' and column_name in ('body','recipient','sender')) then raise exception 'purge audit contains message content or address';end if;
 end$$;
 
--- Legacy and current reservation paths cannot resurrect a retired attempt.
+-- Old and current callers never reserve a retired ID; webhook lookup is terminal.
 set role service_role;
-do $$begin
- begin
-  perform public.reserve_portfolio_crm_general_mail('30000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000001','old@example.invalid','Old accepted','body',null,'hola@christianarleo.com');
-  raise exception 'legacy reservation replay accepted';
- exception when raise_exception then if sqlerrm<>'cga_retired_mail_id' then raise;end if;end;
- begin
-  perform public.reserve_portfolio_crm_general_mail('30000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000001','old@example.invalid','Old accepted','body',null,'hola@christianarleo.com',array['general']);
-  raise exception 'category reservation replay accepted';
- exception when raise_exception then if sqlerrm<>'cga_retired_mail_id' then raise;end if;end;
+do $$declare r jsonb;begin
+ if not public.cga_is_retired_inbound('provider-old') or public.cga_is_retired_inbound('provider-recent') then raise exception 'retired lookup mismatch';end if;
+ r:=public.reserve_portfolio_crm_general_mail('30000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000001','old@example.invalid','Old accepted','body',null,'hola@christianarleo.com');
+ if r->>'status'<>'conflict' then raise exception 'legacy replay not blocked: %',r;end if;
+ r:=public.reserve_portfolio_crm_general_mail('30000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000001','old@example.invalid','Old accepted','body',null,'hola@christianarleo.com',array['general']);
+ if r->>'status'<>'conflict' then raise exception 'new replay not blocked: %',r;end if;
  begin
   insert into public.portfolio_crm_inbound(id,provider_email_id,sender,subject,body) values('20000000-0000-4000-8000-000000000099','provider-old','old@example.invalid','Replay','body');
   raise exception 'provider replay resurrected inbound message';
@@ -208,6 +222,27 @@ do $$begin
   perform public.cga_mailbox_list('received',null,null,false,null,30,0);
   raise exception 'non-admin listed mailbox';
  exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;end;
+end$$;
+reset role;
+
+
+-- Reclassification must never change immutable send intent or restart a send.
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('request.jwt.claims','{"email":"admin1@example.invalid"}',false);
+set role authenticated;
+select public.cga_mailbox_set_categories('{}'::uuid[],array['50000000-0000-4000-8000-000000000001']::uuid[],array['clientes']);
+do $$begin
+ if has_table_privilege('authenticated','public.portfolio_crm_mail_reservation_categories','INSERT') or has_table_privilege('authenticated','public.portfolio_crm_mail_reservation_categories','SELECT') or has_function_privilege('authenticated','public.cga_is_retired_inbound(text)','EXECUTE') then raise exception 'private reservation or retirement permissions leaked';end if;
+ if (public.cga_mailbox_list('trash',null,null,false,'Mensaje eliminado',30,0)->>'total')::integer<>0 then raise exception 'purged outbound still visible';end if;
+end$$;
+reset role;
+set role service_role;
+do $$declare r jsonb;begin
+ r:=public.reserve_portfolio_crm_general_mail('50000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','general@example.invalid','General test','Body',null,'hola@christianarleo.com',array['general','prospectos']);
+ if r->>'status'<>'pending' then raise exception 'original retry broken after reclassification: %',r;end if;
+ r:=public.reserve_portfolio_crm_general_mail('50000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','general@example.invalid','General test','Body',null,'hola@christianarleo.com',array['clientes']);
+ if r->>'status'<>'conflict' then raise exception 'edited category changed send intent: %',r;end if;
+ if has_table_privilege('service_role','public.portfolio_crm_mail_reservation_categories','UPDATE') or has_table_privilege('service_role','public.portfolio_crm_mail_reservation_categories','DELETE') then raise exception 'snapshot mutable by service';end if;
 end$$;
 reset role;
 

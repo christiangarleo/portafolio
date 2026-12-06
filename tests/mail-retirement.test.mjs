@@ -1,0 +1,6 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {retiredInbound,isRetiredInboundError} from "../supabase/functions/portfolio-crm-inbound/retirement.mjs";
+import {classifyDispatchResult} from "../supabase/functions/portfolio-crm-scheduled/dispatch-result.mjs";
+test("retired inbound lookup is typed, fail-closed and does not fetch provider",async()=>{const calls=[];const db={rpc:async(name,args)=>{calls.push([name,args]);return {data:true,error:null};}};assert.equal(await retiredInbound(db,"fixture"),true);assert.deepEqual(calls,[["cga_is_retired_inbound",{p_provider_id:"fixture"}]]);assert.equal(await retiredInbound({rpc:async()=>({data:false})},"fixture"),false);await assert.rejects(()=>retiredInbound({rpc:async()=>({data:null,error:{}})},"fixture"));assert.equal(isRetiredInboundError({code:"P0001",message:"cga_retired_inbound_id"}),true);assert.equal(isRetiredInboundError({code:"P0001",message:"other"}),false);});
+test("invalid category dispatch is terminal failure, ambiguous delivery remains uncertain",()=>{assert.deepEqual(classifyDispatchResult("invalid_category"),{status:"failed",detail:"invalid_category"});assert.deepEqual(classifyDispatchResult("accepted"),{status:"accepted",detail:"accepted"});assert.deepEqual(classifyDispatchResult("storage_unavailable"),{status:"uncertain",detail:"unconfirmed"});});

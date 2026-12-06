@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { importFromResend } from "./attachments-store.js";
+import {retiredInbound,isRetiredInboundError} from "./retirement.mjs";
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const routePattern=/^reply-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@respuestas\.christianarleo\.com$/;
@@ -55,6 +56,7 @@ Deno.serve(async req=>{
  if(typeof emailId!=="string"||!uuid.test(emailId))return reply(400,"invalid_event");
  const route=routes(data?.to),direct=addresses(data?.to).filter(x=>fixed.has(x));
  if(route.length===0&&direct.length===0)return reply(200,"unmatched");
+ try{if(await retiredInbound(db,emailId))return reply(200,"retired");}catch{return reply(503,"storage_unavailable");}
  const existing=await db.from("portfolio_crm_inbound").select("id,attachment_count").eq("provider_email_id",emailId).maybeSingle();
  if(existing.error)return reply(503,"storage_unavailable");
  if(existing.data)return finishInbound(emailId,existing.data,true);
@@ -88,9 +90,11 @@ Deno.serve(async req=>{
  const body=plain.trim()?plain.replace(/\x00/g,"").slice(0,20000):"[Mensaje sin texto plano disponible. Revisar en Resend.]";
  const subject=typeof received.subject==="string"?received.subject.replace(/[\r\n\x00]/g," ").slice(0,500):"Sin asunto";
  const inserted=await db.from("portfolio_crm_inbound").insert({provider_email_id:emailId,outbound_id:outboundId,lead_id:leadId,sender,recipients:recipients.filter(x=>fixed.has(x)||(outboundId!==null&&route.includes(x))).slice(0,100),attachment_count:Array.isArray(received.attachments)?received.attachments.length:Array.isArray(data?.attachments)?data.attachments.length:0,subject,body,body_limited:limited}).select("id,attachment_count").single();
+ if(isRetiredInboundError(inserted.error))return reply(200,"retired");
  if(inserted.error?.code==="23505"){
   const prior=await db.from("portfolio_crm_inbound").select("id,attachment_count").eq("provider_email_id",emailId).maybeSingle();
-  if(prior.error||!prior.data)return reply(503,"storage_unavailable");
+  if(prior.error)return reply(503,"storage_unavailable");
+  if(!prior.data){try{if(await retiredInbound(db,emailId))return reply(200,"retired");}catch{}return reply(503,"storage_unavailable");}
   return finishInbound(emailId,prior.data,true);
  }
  if(inserted.error){console.warn("crm_inbound_store_failed");return reply(503,"storage_unavailable");}

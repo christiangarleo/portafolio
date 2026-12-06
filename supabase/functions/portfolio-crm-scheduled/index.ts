@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.57.0";
 import {deliverMail} from "../portfolio-crm-mail/delivery.mjs";
+import {classifyDispatchResult} from "./dispatch-result.mjs";
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const origins=new Set(["https://christianarleo.com","https://www.christianarleo.com"]);
 const table="portfolio_crm_scheduled_mail",uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -34,8 +35,7 @@ Deno.serve(async req=>{
    else{
     const response=await deliverMail({db,user,input:job.payload,key:key!,filesEnabled,reply});
     const result=await response.json(),code=result.status;
-    if(code==="accepted"){status="accepted";detail="accepted";}
-    else if(["failed","invalid","invalid_files","invalid_sender","invalid_email","invalid_reply","sender_mismatch","contact_blocked","duplicate","limit","files_not_configured","forbidden","conflict"].includes(code)){status="failed";detail=code;}
+    const outcome=classifyDispatchResult(code);status=outcome.status;detail=outcome.detail;
    }
   }catch{/* ambiguous outcome: no retry */}
   const done=await db.from(table).update({status,detail,finished_at:new Date().toISOString()}).eq("id",job.id).eq("status","dispatching").select("id").maybeSingle();

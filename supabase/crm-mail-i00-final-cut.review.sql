@@ -20,6 +20,8 @@ create table if not exists public.portfolio_crm_outbound_state(
  deleted_at timestamptz,
  deleted_by uuid,
  starred_at timestamptz,
+ purged_at timestamptz,
+ constraint cga_outbound_purged_requires_trash check(purged_at is null or deleted_at is not null),
  updated_at timestamptz not null default clock_timestamp(),
  constraint portfolio_crm_outbound_state_deleted_by_check check((deleted_at is null)=(deleted_by is null))
 );
@@ -162,6 +164,15 @@ begin
  end if;
 end$$;
 
+-- Immutable reservation categories: never read the editable classification for idempotency.
+create table if not exists public.portfolio_crm_mail_reservation_categories(
+ message_id uuid primary key references public.portfolio_crm_mail(id) on delete restrict,
+ category_ids text[] not null check(cardinality(category_ids) between 1 and 3 and array_position(category_ids,null) is null)
+);
+alter table public.portfolio_crm_mail_reservation_categories enable row level security;
+revoke all on public.portfolio_crm_mail_reservation_categories from public,anon,authenticated,service_role;
+grant select,insert on public.portfolio_crm_mail_reservation_categories to service_role;
+
 -- Category-aware overloads preserve the existing reservation functions and idempotency lock.
 create or replace function public.reserve_portfolio_crm_general_mail(
  p_id uuid,p_actor uuid,p_recipient text,p_subject text,p_body text,p_reply uuid,p_sender text,p_categories text[]
@@ -179,10 +190,13 @@ begin
   return jsonb_build_object('status','invalid_category');
  end if;
  select array_agg(c order by c) into normalized from unnest(p_categories) as t(c);
+ perform pg_advisory_xact_lock(120039871,20261127);
+ if exists(select 1 from public.portfolio_crm_outbound_state where message_id=p_id and purged_at is not null) then return jsonb_build_object('status','conflict');end if;
  result:=public.reserve_portfolio_crm_general_mail(p_id,p_actor,p_recipient,p_subject,p_body,p_reply,p_sender);
- select array_agg(category_id order by category_id) into existing from public.portfolio_crm_outbound_category_links where outbound_id=p_id;
+ select category_ids into existing from public.portfolio_crm_mail_reservation_categories where message_id=p_id;
  if existing is not null and existing is distinct from normalized then return jsonb_build_object('status','conflict');end if;
  if result->>'status'='reserved' and existing is null then
+  insert into public.portfolio_crm_mail_reservation_categories(message_id,category_ids) values(p_id,normalized);
   insert into public.portfolio_crm_outbound_category_links(outbound_id,category_id,created_by)
   select p_id,c,p_actor from unnest(normalized) as t(c);
  end if;
@@ -205,10 +219,13 @@ begin
   return jsonb_build_object('status','invalid_category');
  end if;
  select array_agg(c order by c) into normalized from unnest(p_categories) as t(c);
+ perform pg_advisory_xact_lock(120039871,20261127);
+ if exists(select 1 from public.portfolio_crm_outbound_state where message_id=p_id and purged_at is not null) then return jsonb_build_object('status','conflict');end if;
  result:=public.reserve_portfolio_crm_mail(p_id,p_lead,p_actor,p_subject,p_body,p_context,p_sender,p_reply);
- select array_agg(category_id order by category_id) into existing from public.portfolio_crm_outbound_category_links where outbound_id=p_id;
+ select category_ids into existing from public.portfolio_crm_mail_reservation_categories where message_id=p_id;
  if existing is not null and existing is distinct from normalized then return jsonb_build_object('status','conflict');end if;
  if result->>'status'='reserved' and existing is null then
+  insert into public.portfolio_crm_mail_reservation_categories(message_id,category_ids) values(p_id,normalized);
   insert into public.portfolio_crm_outbound_category_links(outbound_id,category_id,created_by)
   select p_id,c,p_actor from unnest(normalized) as t(c);
  end if;
@@ -267,6 +284,7 @@ begin
   join public.portfolio_crm_outbound_state s on s.message_id=m.id
   left join public.portfolio_crm_outbound_category_links l on l.outbound_id=m.id
   left join public.portfolio_crm_mail_categories c on c.category_id=l.category_id
+  where s.purged_at is null
   group by m.id,s.archived_at,s.deleted_at,s.starred_at
  ), filtered as (
   select * from messages x
@@ -502,6 +520,18 @@ create trigger cga_retired_mail_guard before insert on public.portfolio_crm_mail
 drop trigger if exists cga_retired_inbound_guard on public.portfolio_crm_inbound;
 create trigger cga_retired_inbound_guard before insert on public.portfolio_crm_inbound for each row execute function cga_mail_private.prevent_retired_message_insert();
 
+-- Service-only terminal replay lookup. A signed webhook calls it before reading provider content.
+grant select on public.portfolio_crm_mail_purge_audit to service_role;
+create or replace function public.cga_is_retired_inbound(p_provider_id text)
+returns boolean language plpgsql stable security invoker set search_path='' as $$
+begin
+ if current_user<>'service_role' then raise exception 'forbidden';end if;
+ if p_provider_id is null or length(p_provider_id)>128 then raise exception 'invalid_provider_id';end if;
+ return exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='inbound' and provider_fingerprint=sha256(convert_to(p_provider_id,'UTF8')));
+end$$;
+revoke all on function public.cga_is_retired_inbound(text) from public,anon,authenticated,service_role;
+grant execute on function public.cga_is_retired_inbound(text) to service_role;
+
 create or replace function cga_mail_private.purge_expired_trash(p_limit integer default 100)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare r record; inbound_purged integer:=0; outbound_purged integer:=0;
@@ -514,6 +544,8 @@ begin
   from public.portfolio_crm_inbound m join public.portfolio_crm_inbound_state s on s.message_id=m.id
   where s.deleted_at is not null and s.deleted_at<=clock_timestamp()-interval '7 days'
     and m.received_at<=clock_timestamp()-interval '24 hours'
+    and m.lead_id is null and m.outbound_id is null and m.attachment_count=0
+    and not exists(select 1 from public.portfolio_crm_inbound_attachments a where a.inbound_id=m.id)
     and not exists(select 1 from public.portfolio_crm_mail o where o.in_reply_to=m.id)
   order by s.deleted_at,m.id limit p_limit for update of m,s skip locked
  loop
@@ -530,13 +562,19 @@ begin
   where s.deleted_at is not null and s.deleted_at<=clock_timestamp()-interval '7 days'
     and m.status in ('accepted','failed')
     and m.created_at<=clock_timestamp()-interval '24 hours'
+    and m.context='general' and m.lead_id is null and m.reply_address is null and m.in_reply_to is null
+    and s.purged_at is null
     and not exists(select 1 from public.portfolio_crm_inbound i where i.outbound_id=m.id)
   order by s.deleted_at,m.id limit p_limit for update of m,s skip locked
  loop
   begin
    insert into public.portfolio_crm_mail_purge_audit(direction,message_id,deleted_at,deleted_by,reason)
    values('outbound',r.id,r.deleted_at,r.deleted_by,'retention_7d') on conflict do nothing;
-   delete from public.portfolio_crm_mail where id=r.id;
+   -- Keep canonical reservation, actor, delivery result, timestamps and provider identity.
+   -- Only redact the unlinked general message content and remove it from mailbox views.
+   update public.portfolio_crm_mail set subject='[Mensaje eliminado]',body='[Contenido eliminado]' where id=r.id;
+   update public.portfolio_crm_outbound_state set purged_at=clock_timestamp(),starred_at=null where message_id=r.id;
+   delete from public.portfolio_crm_outbound_category_links where outbound_id=r.id;
    outbound_purged:=outbound_purged+1;
   exception when foreign_key_violation then null;end;
  end loop;

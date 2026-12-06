@@ -25,8 +25,9 @@ create table public.portfolio_crm_inbound(
 create table public.portfolio_crm_mail(
  id uuid primary key,actor_id uuid,lead_id uuid,recipient text not null,sender text not null,subject text not null,
  body text not null,context text not null,status text not null,created_at timestamptz not null default now(),
- accepted_at timestamptz,provider_id text,in_reply_to uuid references public.portfolio_crm_inbound(id) on delete set null
+ accepted_at timestamptz,provider_id text,reply_address text unique,in_reply_to uuid references public.portfolio_crm_inbound(id) on delete set null
 );
+alter table public.portfolio_crm_inbound add foreign key(outbound_id) references public.portfolio_crm_mail(id) on delete set null;
 create table public.portfolio_crm_files(
  id uuid primary key,user_id uuid not null,name text not null,mime text not null,size bigint not null,sha text not null,
  reusable boolean not null default false,scan_status text not null default 'pending',scan_sha text,
