@@ -97,7 +97,7 @@ end$$;
 insert into public.portfolio_cv_leads(id,email,contact_preference,decision_status) values
  ('40000000-0000-4000-8000-000000000001','prospect@example.invalid','contactar','avanzar');
 set role service_role;
-do $declare r jsonb;begin
+do $$declare r jsonb;begin
  r:=public.reserve_portfolio_crm_general_mail('50000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','general@example.invalid','General test','Body',null,'hola@christianarleo.com',array['prospectos','general']);
  if r->>'status'<>'reserved' then raise exception 'general category reservation failed: %',r;end if;
  if (select count(*) from public.portfolio_crm_outbound_category_links where outbound_id='50000000-0000-4000-8000-000000000001')<>2 then raise exception 'general categories not persisted atomically';end if;
@@ -111,11 +111,11 @@ do $declare r jsonb;begin
  r:=public.reserve_portfolio_crm_mail('50000000-0000-4000-8000-000000000003','40000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Followup','Body','followup','hola@christianarleo.com',null,array['prospectos']);
  if r->>'status'<>'reserved' then raise exception 'lead category reservation failed: %',r;end if;
  if (select count(*) from public.portfolio_crm_outbound_category_links where outbound_id='50000000-0000-4000-8000-000000000003' and category_id='prospectos')<>1 then raise exception 'lead category not persisted';end if;
-end$;
+end$$;
 reset role;
-do $begin
+do $$begin
  if has_function_privilege('authenticated','public.reserve_portfolio_crm_general_mail(uuid,uuid,text,text,text,uuid,text,text[])','EXECUTE') then raise exception 'authenticated can reserve server mail directly';end if;
  if has_function_privilege('anon','public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid,text[])','EXECUTE') then raise exception 'anon can reserve lead mail';end if;
-end$;
+end$$;
 
 select 'I00 SQL contract passed' as result;

@@ -38,7 +38,7 @@ create table public.portfolio_crm_inbound_attachments(
  primary key(inbound_id,file_id)
 );
 grant all on public.portfolio_cv_admins,public.portfolio_cv_leads,public.portfolio_crm_inbound,public.portfolio_crm_mail,public.portfolio_crm_files,public.portfolio_crm_inbound_attachments to service_role;
-create function public.reserve_portfolio_crm_general_mail(p_id uuid,p_actor uuid,p_recipient text,p_subject text,p_body text,p_reply uuid,p_sender text) returns jsonb language plpgsql security invoker set search_path='pg_catalog' as $
+create function public.reserve_portfolio_crm_general_mail(p_id uuid,p_actor uuid,p_recipient text,p_subject text,p_body text,p_reply uuid,p_sender text) returns jsonb language plpgsql security invoker set search_path='pg_catalog' as $$
 declare prior public.portfolio_crm_mail%rowtype;
 begin
  if current_user<>'service_role' then raise exception 'forbidden';end if;
@@ -51,8 +51,8 @@ begin
  insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status,in_reply_to)
  values(p_id,p_actor,p_recipient,p_sender,p_subject,p_body,'general','pending',p_reply);
  return jsonb_build_object('status','reserved','recipient',p_recipient,'sender',p_sender);
-end$;
-create function public.reserve_portfolio_crm_mail(p_id uuid,p_lead uuid,p_actor uuid,p_subject text,p_body text,p_context text,p_sender text,p_reply uuid) returns jsonb language plpgsql security invoker set search_path='pg_catalog' as $
+end$$;
+create function public.reserve_portfolio_crm_mail(p_id uuid,p_lead uuid,p_actor uuid,p_subject text,p_body text,p_context text,p_sender text,p_reply uuid) returns jsonb language plpgsql security invoker set search_path='pg_catalog' as $$
 declare prior public.portfolio_crm_mail%rowtype;target public.portfolio_cv_leads%rowtype;
 begin
  if current_user<>'service_role' then raise exception 'forbidden';end if;
@@ -67,7 +67,7 @@ begin
  insert into public.portfolio_crm_mail(id,actor_id,lead_id,recipient,sender,subject,body,context,status,in_reply_to)
  values(p_id,p_actor,p_lead,target.email,p_sender,p_subject,p_body,p_context,'pending',p_reply);
  return jsonb_build_object('status','reserved','recipient',target.email,'sender',p_sender);
-end$;
+end$$;
 revoke all on function public.reserve_portfolio_crm_general_mail(uuid,uuid,text,text,text,uuid,text) from public,anon,authenticated;
 revoke all on function public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid) from public,anon,authenticated;
 grant execute on function public.reserve_portfolio_crm_general_mail(uuid,uuid,text,text,text,uuid,text) to service_role;
