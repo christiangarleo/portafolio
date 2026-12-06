@@ -6,9 +6,11 @@ create schema auth;
 create function auth.uid() returns uuid language sql stable as $$
  select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
 $$;
-create function auth.jwt() returns jsonb language sql stable as $$
+create function auth.jwt() returns jsonb language sql stable as $
  select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb
-$$;
+$;
+grant usage on schema auth to authenticated,service_role;
+grant execute on function auth.uid(),auth.jwt() to authenticated,service_role;
 create schema cron;
 create table cron.job(jobid bigserial primary key,jobname text unique,schedule text,command text,active boolean default true,username text default current_user);
 create function cron.schedule(job_name text,schedule text,command text) returns bigint language plpgsql as $$
