@@ -1,7 +1,7 @@
 name: CGA integrated operability QA
 on:
   push:
-    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205', 'qa/crm-mail-2-selector-20261205']
+    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205', 'qa/crm-mail-2-selector-20261205', 'qa/crm-mail-2-i00-20261206']
 permissions:
   contents: read
 jobs:
@@ -27,6 +27,7 @@ jobs:
           node --check admin/share-ui.js
           node --check admin/document-service.js
           node --check admin/mail-format-ui.js
+          node --test tests/resource-picker.test.mjs
           node --check admin/cv-library-ui.js
           node --check admin/panel.js
           node --check admin/solicitudes.js
@@ -85,7 +86,7 @@ jobs:
           Path('qa-crm-picker.html').write_text('''<!doctype html><html class="cgaModern" data-theme="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1">'''+style+'''<link rel="stylesheet" href="/theme/theme.css"><link rel="stylesheet" href="/theme/modern.css"><link rel="stylesheet" href="/admin/mail-signatures-modal.css"><link rel="stylesheet" href="/admin/operability.css"></head><body><div id="loginPanel" hidden></div><div id="mailComposerHost" class="cgaFormControls"><form id="fixture"><textarea id="source"></textarea></form></div><script type="module">
           import {attachMailFormat} from "/admin/mail-format-ui.js";
           document.documentElement.dataset.theme=new URLSearchParams(location.search).get("theme")||"dark";
-          const row=(n,title,kind)=>({id:"00000000-0000-4000-8000-"+String(n).padStart(12,"0"),name:"fixture-"+n+".pdf",library_title:title,library_kind:kind,mime:"application/pdf",size:100,scan_status:"clean",scan_sha:"abc",sha:"abc",library_archived:false});
+          const row=(n,title,kind)=>({id:"00000000-0000-4000-8000-"+String(n).padStart(12,"0"),name:"fixture-"+n+".pdf",library_title:title,library_kind:kind,mime:"application/pdf",size:100,scan_status:"clean",scan_sha:"fixture-"+n,sha:"fixture-"+n,library_archived:false});
           const docs=[row(1,"Marketing sintético","general"),row(2,"Operaciones sintético","general"),row(3,null,null)];
           const source=document.getElementById("source");
           source.value="Borrador intacto";

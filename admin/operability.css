@@ -92,3 +92,8 @@ html.cgaModern body:has(#loginPanel) .cgaMailboxList .crmMailItem[data-unread=tr
 html.cgaModern body:has(#loginPanel) .cgaMailboxList .crmMailItem button{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--cga-text)!important;border-radius:8px!important}
 html.cgaModern body:has(#loginPanel) .cgaMailboxList .crmMailItem button:hover:not(:disabled){background:var(--cga-hover)!important}
 @media(max-width:600px){html.cgaModern body:has(#loginPanel) .cgaResourcePicker[open]{width:calc(100vw - 12px);max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);border-radius:10px;padding:16px}html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTabs button{flex:1 1 auto}}
+
+/* I00: secondary toolbar hidden by default; light/dark tokens remain canonical. */
+html.cgaModern body:has(#loginPanel) #mailComposerHost .cgaComposerDiscard svg{display:block;width:20px;height:20px;margin:auto}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTabs select{width:auto;flex:1 1 150px;border:0!important;background:transparent!important}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerThumb img{object-fit:contain}
