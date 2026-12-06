@@ -1,4 +1,6 @@
 import {FILE_BUCKET,FILE_MAX,FILE_UUID,IMAGE_TYPES,fileName,fileDigest,checkFileBytes,verifyFileBytes,validateFileDescriptor} from "./mail-format.js?v=4";
+import {normalizeFileTags} from "./file-preferences.mjs?v=1";
+import {canPreviewPDF} from "./resource-picker.mjs?v=2";
 export const ACCEPT_FILES=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.zip,.docx,.xlsx,.pptx",ACCEPT_IMAGES=".png,.jpg,.jpeg,.gif,.webp";
 const titleOf=value=>{const s=String(value||"").trim();if(!s||s.length>140||/[\x00-\x1f\x7f]/.test(s))throw Error("Ingresá un nombre de hasta 140 caracteres.");return s;};
 export function createDocumentService({sb,actor}){
@@ -14,6 +16,12 @@ export function createDocumentService({sb,actor}){
  async function listDocuments(){const u=owner(),g=epoch;const r=await sb.from(table).select(cols).eq("user_id",u).not("library_kind","is",null).order("created_at",{ascending:false}).limit(200);guard(u,g);if(r.error)throw Error("No se pudo consultar la biblioteca.");return r.data||[];}
  async function listCV(){return (await listDocuments()).filter(r=>["general","personalizado"].includes(r.library_kind)&&r.library_expires_at==null);}
  async function listShareable(){return (await listDocuments()).filter(r=>r.mime==="application/pdf"&&!r.library_archived&&r.scan_status==="clean"&&r.scan_sha===r.sha&&(r.library_expires_at==null||Date.parse(r.library_expires_at)>Date.now()));}
+ async function listFilePreferences(){const u=owner(),g=epoch;const r=await sb.from("portfolio_crm_file_preferences").select("file_id,favorite,tags,last_used_at,updated_at").eq("user_id",u).order("last_used_at",{ascending:false}).limit(500);guard(u,g);if(r.error)throw Error("No se pudieron consultar las preferencias de archivos.");return new Map((r.data||[]).map(x=>[x.file_id,{favorite:x.favorite===true,tags:Array.isArray(x.tags)?x.tags:[],last_used_at:x.last_used_at,updated_at:x.updated_at}]));}
+ async function saveFilePreference(id,patch){const u=owner(),g=epoch;if(!FILE_UUID.test(id||""))throw Error("Archivo inválido.");const read=await sb.from("portfolio_crm_file_preferences").select("favorite,tags,last_used_at").eq("user_id",u).eq("file_id",id).maybeSingle();guard(u,g);if(read.error)throw Error("No se pudieron consultar las preferencias del archivo.");const current=read.data||{};const row={user_id:u,file_id:id,favorite:patch.favorite??current.favorite??false,tags:patch.tags??current.tags??[],last_used_at:patch.last_used_at??current.last_used_at??null,updated_at:new Date().toISOString()};const saved=await sb.from("portfolio_crm_file_preferences").upsert(row,{onConflict:"user_id,file_id"}).select("file_id,favorite,tags,last_used_at,updated_at").single();guard(u,g);if(saved.error||saved.data?.file_id!==id)throw Error("No se pudieron guardar las preferencias del archivo.");return {favorite:saved.data.favorite,tags:saved.data.tags||[],last_used_at:saved.data.last_used_at,updated_at:saved.data.updated_at};}
+ async function setFavorite(id,value){if(typeof value!=="boolean")throw Error("Estado de favorito inválido.");return saveFilePreference(id,{favorite:value});}
+ async function setTags(id,value){return saveFilePreference(id,{tags:normalizeFileTags(value)});}
+ async function markRecent(id){return saveFilePreference(id,{last_used_at:new Date().toISOString()});}
+ async function previewPDF(id){const u=owner(),g=epoch,row=await get(id);guard(u,g);if(!canPreviewPDF(row))throw Error("Vista previa no disponible: el PDF debe estar verificado, vigente y pesar hasta 5 MiB.");const key=u+"/"+id;const object=await sb.storage.from(FILE_BUCKET).download(key);guard(u,g);if(object.error||!object.data||object.data.size!==row.size)throw Error("PDF no disponible.");const bytes=new Uint8Array(await object.data.arrayBuffer());await verifyFileBytes(bytes,descriptor(row,"a"));guard(u,g);return new Blob([bytes],{type:"application/pdf"});}
  async function findCV(u,g,sha){const r=await sb.from(table).select(cols).eq("user_id",u).eq("sha",sha).not("library_kind","is",null).maybeSingle();guard(u,g);if(r.error)throw Error("No se pudo comprobar si el CV ya existe.");return r.data;}
  async function store(file,{reusable=false,catalog=null}={}){
   const u=owner(),g=epoch;if(!file||file.size<1||file.size>FILE_MAX)throw Error("Archivo no admitido (máximo 5 MiB).");
@@ -91,5 +99,5 @@ export function createDocumentService({sb,actor}){
   if(data.status!=="revoked")throw Error("No se confirmó la revocación.");
  }
  function clear(){epoch++;for(const url of urls.values())URL.revokeObjectURL(url);urls.clear();previewBytes=0;}
- return {get,list,listCV,listDocuments,listShareable,listAttachments,selectAttachment,sharePDF,listShares,rotateShare,revokeShare,upload,uploadCV,uploadDocument,editCV,preview,download,descriptor,clear};
+ return {get,list,listCV,listDocuments,listShareable,listAttachments,selectAttachment,listFilePreferences,setFavorite,setTags,markRecent,previewPDF,sharePDF,listShares,rotateShare,revokeShare,upload,uploadCV,uploadDocument,editCV,preview,download,descriptor,clear};
 }
