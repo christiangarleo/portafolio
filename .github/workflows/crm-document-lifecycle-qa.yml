@@ -1,7 +1,7 @@
 name: CGA integrated operability QA
 on:
   push:
-    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205', 'qa/crm-mail-2-selector-20261205']
+    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205', 'qa/crm-mail-2-selector-20261205', 'qa/crm-mail-2-i00-20261206']
 permissions:
   contents: read
 jobs:
@@ -27,6 +27,7 @@ jobs:
           node --check admin/share-ui.js
           node --check admin/document-service.js
           node --check admin/mail-format-ui.js
+          node --test tests/resource-picker.test.mjs
           node --check admin/cv-library-ui.js
           node --check admin/panel.js
           node --check admin/solicitudes.js

@@ -1,7 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=21-picker";
+import { attachMailFormat } from "./mail-format-ui.js?v=22-picker";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
-import { createSignatureManager } from "./mail-signatures-ui.js?v=12-picker";
+import { createSignatureManager } from "./mail-signatures-ui.js?v=13-picker";
 import { createDocumentService } from "./document-service.js?v=9-operability";
 import { mountCVLibrary } from "./cv-library-ui.js?v=10-picker";
 import { createDraftStore } from "./mail-drafts.js?v=2";
@@ -453,7 +453,7 @@ async function openMailboxComposer(root,message=null){
  body.required=true;body.maxLength=5000;body.rows=8;
  function field(label,control){const wrap=node("div",undefined,"crmField"),lab=node("label",label);control.id="mail-"+crypto.randomUUID();lab.htmlFor=control.id;wrap.append(lab,control);return wrap;}
  const submit=node("button","Enviar","cgaComposerSend");submit.type="submit";
- const cancel=tool("Descartar correo","×","cgaComposerDiscard");close.onclick=()=>{form.dataset.minimized="true";min.setAttribute("aria-expanded","false");void flushDraft();};
+ const cancel=tool("Descartar correo","","cgaComposerDiscard");const trash=document.createElementNS("http://www.w3.org/2000/svg","svg"),trashPath=document.createElementNS(trash.namespaceURI,"path");trash.setAttribute("viewBox","0 0 24 24");trash.setAttribute("aria-hidden","true");trashPath.setAttribute("d","M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6");trashPath.setAttribute("fill","none");trashPath.setAttribute("stroke","currentColor");trashPath.setAttribute("stroke-width","1.7");trashPath.setAttribute("stroke-linecap","round");trashPath.setAttribute("stroke-linejoin","round");trash.append(trashPath);cancel.append(trash);close.onclick=()=>{form.dataset.minimized="true";min.setAttribute("aria-expanded","false");void flushDraft();};
  const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"");status.setAttribute("role","status");
  const format=attachMailFormat(body,{richVersion:2,assetLibrary:mailLibrary,shareDownloads:"cloudflare",signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
  const composerBody=node("div",undefined,"cgaComposerBody"),footer=node("div",undefined,"cgaComposerFooter");composerBody.append(field("De",sender),field("Para",to),field("Asunto",subject),format.element,body);footer.append(submit,cancel,status);form.append(header,composerBody,footer);
