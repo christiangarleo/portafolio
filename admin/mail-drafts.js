@@ -1,12 +1,15 @@
 import {parseRichV2,PREFIX_V2,FILES_PREFIX,FILE_UUID,FILE_COUNT} from "./mail-format.js?v=4";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validId=v=>v===null||typeof v==="string"&&uuid.test(v);
+const CATEGORY_IDS=new Set(["clientes","prospectos","proyectos","preventa","general","proveedores","alianzas","administrativo","personal","publicidad","alertas"]);
 export function validateDraft(value,accounts){
  if(!value||typeof value!=="object"||value.v!==1||(!accounts.includes(value.sender)&&value.sender!=="")||typeof value.to!=="string"||value.to.length>254||typeof value.subject!=="string"||value.subject.length>180||typeof value.source!=="string"||value.source.length>5000||typeof value.rich!=="boolean"||typeof value.signature!=="string"||value.signature.length>64||!validId(value.reply)||!validId(value.attempt))throw Error("Borrador inválido.");
+ const categories=value.categories===undefined?["general"]:value.categories;
+ if(!Array.isArray(categories)||categories.length<1||categories.length>3||categories.some(x=>typeof x!=="string"||!CATEGORY_IDS.has(x))||new Set(categories).size!==categories.length)throw Error("Categorías de borrador inválidas.");
  if(value.rich&&value.source){if(!value.source.startsWith(PREFIX_V2))throw Error("Formato de borrador inválido.");parseRichV2(value.source);}
  if(value.source.startsWith(FILES_PREFIX)||!value.rich&&value.source.startsWith(PREFIX_V2))throw Error("Formato de borrador inválido.");
  const attachments=value.attachments;if(attachments!==undefined&&(!Array.isArray(attachments)||attachments.length>FILE_COUNT||attachments.some(id=>typeof id!=="string"||!FILE_UUID.test(id))||new Set(attachments).size!==attachments.length))throw Error("Adjuntos de borrador inválidos.");
- return {v:1,sender:value.sender,to:value.to,subject:value.subject,source:value.source,rich:value.rich,signature:value.signature,reply:value.reply,attempt:value.attempt,...(attachments!==undefined?{attachments:[...attachments]}:{})};
+ return {v:1,sender:value.sender,to:value.to,subject:value.subject,categories:[...categories],source:value.source,rich:value.rich,signature:value.signature,reply:value.reply,attempt:value.attempt,...(attachments!==undefined?{attachments:[...attachments]}:{})};
 }
 // One active draft per authorized user. All writes use CAS; no local storage.
 export function createDraftStore({sb,actor,accounts}){

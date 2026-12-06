@@ -117,3 +117,43 @@ html.cgaModern body:has(#loginPanel) .cgaPickerActions button{border:0!important
 html.cgaModern body:has(#loginPanel) .cgaPdfPreviewDialog[open]{width:min(980px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:16px;border:1px solid var(--cga-border);border-radius:18px;background:var(--cga-surface);color:var(--cga-text)}
 html.cgaModern body:has(#loginPanel) .cgaPdfPreviewDialog::backdrop{background:rgba(0,0,0,.48)}
 html.cgaModern body:has(#loginPanel) .cgaPdfPreviewDialog iframe{display:block;width:100%;height:min(72dvh,760px);border:0;background:var(--cga-surface)}
+
+/* I00-E mailbox: dense navigation, quiet actions, clear message hierarchy. */
+html.cgaModern body:has(#loginPanel) .cgaMailboxViews{display:flex;gap:4px;overflow-x:auto;overscroll-behavior-inline:contain;padding:2px 0 8px;border-bottom:1px solid var(--cga-border);scrollbar-width:thin}
+html.cgaModern body:has(#loginPanel) .cgaMailboxViews .cgaMailboxView{flex:0 0 auto;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:8px!important;padding:8px 11px;color:var(--cga-muted)!important}
+html.cgaModern body:has(#loginPanel) .cgaMailboxViews .cgaMailboxView[aria-pressed=true]{background:var(--cga-hover)!important;color:var(--cga-text)!important;font-weight:600}
+html.cgaModern body:has(#loginPanel) .cgaMailboxFilters{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:10px 0}
+html.cgaModern body:has(#loginPanel) .cgaMailboxFilters input[type=search]{flex:1 1 220px;min-width:160px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxFilters :is(select,button){min-height:36px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxUnassigned{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--cga-muted);white-space:nowrap}
+html.cgaModern body:has(#loginPanel) .cgaMailboxBulk{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:8px 0;border-bottom:1px solid var(--cga-border)}
+html.cgaModern body:has(#loginPanel) .cgaMailboxBulk[hidden]{display:none}
+html.cgaModern body:has(#loginPanel) .cgaMailboxBulk button{border:0!important;background:transparent!important;box-shadow:none!important;padding:6px 9px;border-radius:8px!important}
+html.cgaModern body:has(#loginPanel) .cgaMailboxSelectedCount{font-size:13px;color:var(--cga-muted);margin-right:6px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxMessage{border-bottom:1px solid var(--cga-border)!important;padding:13px 2px!important}
+html.cgaModern body:has(#loginPanel) .cgaMailboxMessageTop{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:start;gap:9px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxMessageMain{display:grid;gap:4px;min-width:0}
+html.cgaModern body:has(#loginPanel) .cgaMailboxMessageMain p,html.cgaModern body:has(#loginPanel) .cgaMailboxMessageMain small{margin:0;color:var(--cga-muted);overflow-wrap:anywhere}
+html.cgaModern body:has(#loginPanel) .cgaMailboxMessageMain strong{overflow-wrap:anywhere}
+html.cgaModern body:has(#loginPanel) .cgaMailboxMessageActions{display:flex;align-items:center;gap:2px;flex-wrap:wrap;justify-content:flex-end}
+html.cgaModern body:has(#loginPanel) .cgaMailboxMessageActions .cgaMailboxAction{border:0!important;background:transparent!important;box-shadow:none!important;border-radius:7px!important;padding:5px 7px;min-height:30px;color:var(--cga-muted)!important}
+html.cgaModern body:has(#loginPanel) .cgaMailboxMessageActions .cgaMailboxAction:hover:not(:disabled){background:var(--cga-hover)!important;color:var(--cga-text)!important}
+html.cgaModern body:has(#loginPanel) .cgaMailboxMessageActions .cgaMailboxAction:disabled{opacity:.35}
+html.cgaModern body:has(#loginPanel) .cgaMailboxMessage[data-unread=true] .cgaMailboxMessageMain strong{font-weight:750}
+html.cgaModern body:has(#loginPanel) .cgaMailboxTags{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 0 31px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxTag{font-size:11px;padding:3px 8px;border-radius:999px;background:var(--cga-hover);color:var(--cga-text)}
+html.cgaModern body:has(#loginPanel) .cgaMailboxTagMuted{color:var(--cga-muted);background:transparent;border:1px dashed var(--cga-border)}
+html.cgaModern body:has(#loginPanel) .cgaMailboxContent{margin:8px 0 0 31px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxContent summary{cursor:pointer;color:var(--cga-muted);font-size:13px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxAttachments{margin:8px 0 0 31px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxCategoryPicker{display:flex;flex-wrap:wrap;gap:6px;border:0;padding:0;margin:8px 0}
+html.cgaModern body:has(#loginPanel) .cgaMailboxCategoryPicker legend{width:100%;font-weight:600;margin-bottom:4px}
+html.cgaModern body:has(#loginPanel) .cgaMailCategoryChip{border:1px solid var(--cga-border)!important;background:transparent!important;box-shadow:none!important;border-radius:999px!important;padding:5px 10px;min-height:30px;font-size:12px}
+html.cgaModern body:has(#loginPanel) .cgaMailCategoryChip[aria-pressed=true]{border-color:var(--cga-accent)!important;background:var(--cga-hover)!important;color:var(--cga-text)!important}
+html.cgaModern body:has(#loginPanel) .cgaMailCategoryChip:disabled{opacity:.4}
+html.cgaModern body:has(#loginPanel) .cgaMailCategoryHint{width:100%;color:var(--cga-muted);font-size:11px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxCategoryDialog[open]{width:min(540px,calc(100vw - 24px));padding:20px;border:1px solid var(--cga-border);border-radius:16px;background:var(--cga-surface);color:var(--cga-text)}
+html.cgaModern body:has(#loginPanel) .cgaMailboxCategoryDialog::backdrop{background:rgba(0,0,0,.48)}
+html.cgaModern body:has(#loginPanel) .cgaMailboxDialogActions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxPagination{display:flex;justify-content:flex-end;gap:8px;padding:12px 0}
+@media(max-width:640px){html.cgaModern body:has(#loginPanel) .cgaMailboxMessageTop{grid-template-columns:22px minmax(0,1fr)}html.cgaModern body:has(#loginPanel) .cgaMailboxMessageActions{grid-column:2;justify-content:flex-start}html.cgaModern body:has(#loginPanel) .cgaMailboxFilters>*{max-width:100%}}
