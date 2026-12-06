@@ -4,7 +4,7 @@ export const MAIL_CATEGORIES=Object.freeze([
 ]);
 const allowed=new Set(MAIL_CATEGORIES);
 export function normalizeMailCategories(value){
- if(!Array.isArray(value)||value.length<1||value.length>MAIL_CATEGORIES.length)throw new TypeError("invalid_category");
+ if(!Array.isArray(value)||value.length<1||value.length>3)throw new TypeError("invalid_category");
  const seen=new Set();
  for(const category of value){
   if(typeof category!=="string"||!allowed.has(category)||seen.has(category))throw new TypeError("invalid_category");

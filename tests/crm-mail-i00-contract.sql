@@ -105,6 +105,9 @@ do $$declare r jsonb;begin
  if r->>'status'<>'pending' then raise exception 'same category retry not idempotent: %',r;end if;
  r:=public.reserve_portfolio_crm_general_mail('50000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','general@example.invalid','General test','Body',null,'hola@christianarleo.com',array['clientes']);
  if r->>'status'<>'conflict' then raise exception 'category mismatch did not conflict: %',r;end if;
+ r:=public.reserve_portfolio_crm_general_mail('50000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','bad@example.invalid','Too many','Body',null,'hola@christianarleo.com',array['clientes','prospectos','general','alertas']);
+ if r->>'status'<>'invalid_category' then raise exception 'more than three categories accepted: %',r;end if;
+ if exists(select 1 from public.portfolio_crm_mail where id='50000000-0000-4000-8000-000000000004') then raise exception 'invalid category count reserved message';end if;
  r:=public.reserve_portfolio_crm_general_mail('50000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','bad@example.invalid','Invalid','Body',null,'hola@christianarleo.com',array['unknown']);
  if r->>'status'<>'invalid_category' then raise exception 'invalid category accepted: %',r;end if;
  if exists(select 1 from public.portfolio_crm_mail where id='50000000-0000-4000-8000-000000000002') then raise exception 'invalid category reserved message';end if;
@@ -117,5 +120,68 @@ do $$begin
  if has_function_privilege('authenticated','public.reserve_portfolio_crm_general_mail(uuid,uuid,text,text,text,uuid,text,text[])','EXECUTE') then raise exception 'authenticated can reserve server mail directly';end if;
  if has_function_privilege('anon','public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid,text[])','EXECUTE') then raise exception 'anon can reserve lead mail';end if;
 end$$;
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('request.jwt.claims','{"email":"admin1@example.invalid"}',false);
+set role authenticated;
+do $$declare r jsonb;begin
+ r:=public.cga_mailbox_list('archived',null,null,false,'Inbound',30,0);
+ if (r->>'total')::integer<>1 or r->'items'->0->>'direction'<>'inbound' then raise exception 'archived mailbox query failed: %',r;end if;
+ r:=public.cga_mailbox_list('trash',null,null,false,'Outbound',30,0);
+ if (r->>'total')::integer<>1 or r->'items'->0->>'direction'<>'outbound' then raise exception 'trash mailbox query failed: %',r;end if;
+ r:=public.cga_mailbox_update_states('restore','{}'::uuid[],array['30000000-0000-4000-8000-000000000001']::uuid[]);
+ if r->>'updated'<>'1' then raise exception 'restore failed: %',r;end if;
+ r:=public.cga_mailbox_list('archived',null,null,false,'Outbound',30,0);
+ if (r->>'total')::integer<>1 then raise exception 'restore did not preserve previous archive state: %',r;end if;
+ r:=public.cga_mailbox_update_states('unarchive',array['20000000-0000-4000-8000-000000000001']::uuid[],array['30000000-0000-4000-8000-000000000001']::uuid[]);
+ if r->>'updated'<>'2' then raise exception 'bulk unarchive failed: %',r;end if;
+ r:=public.cga_mailbox_update_states('unread',array['20000000-0000-4000-8000-000000000001']::uuid[],'{}'::uuid[]);
+ if r->>'updated'<>'1' then raise exception 'mark unread failed: %',r;end if;
+ r:=public.cga_mailbox_list('unread',null,null,true,'Inbound',30,0);
+ if (r->>'total')::integer<>1 then raise exception 'unread + unassigned + search filters failed: %',r;end if;
+ r:=public.cga_mailbox_set_categories(array['20000000-0000-4000-8000-000000000001']::uuid[],array['30000000-0000-4000-8000-000000000001']::uuid[],array['prospectos','general']::text[]);
+ if r->>'inbound_updated'<>'1' or r->>'outbound_updated'<>'1' then raise exception 'bulk classification failed: %',r;end if;
+ r:=public.cga_mailbox_list('received',null,'prospectos',false,'Inbound',30,0);
+ if (r->>'total')::integer<>1 then raise exception 'category filter failed: %',r;end if;
+ r:=public.cga_mailbox_set_categories(array['20000000-0000-4000-8000-000000000001']::uuid[],'{}'::uuid[],'{}'::text[]);
+ if r->>'inbound_updated'<>'1' then raise exception 'inbound unclassification failed: %',r;end if;
+ r:=public.cga_mailbox_list('pending',null,null,false,'Inbound',30,0);
+ if (r->>'total')::integer<>1 then raise exception 'pending unclassified view failed: %',r;end if;
+ r:=public.cga_mailbox_update_states('star',array['20000000-0000-4000-8000-000000000001']::uuid[],array['30000000-0000-4000-8000-000000000001']::uuid[]);
+ if r->>'updated'<>'2' then raise exception 'bulk star failed: %',r;end if;
+ r:=public.cga_mailbox_list('starred',null,null,false,'Outbound',30,0);
+ if (r->>'total')::integer<>1 then raise exception 'starred outbound view failed: %',r;end if;
+ r:=public.cga_mailbox_update_states('trash','{}'::uuid[],array['30000000-0000-4000-8000-000000000001']::uuid[]);
+ if r->>'updated'<>'1' then raise exception 'move outbound to trash failed: %',r;end if;
+ r:=public.cga_mailbox_list('trash',null,null,false,'Outbound',30,0);
+ if (r->>'total')::integer<>1 then raise exception 'trash search failed: %',r;end if;
+ r:=public.cga_mailbox_update_states('restore','{}'::uuid[],array['30000000-0000-4000-8000-000000000001']::uuid[]);
+ if r->>'updated'<>'1' then raise exception 'second restore failed: %',r;end if;
+ begin
+  perform public.cga_mailbox_update_states('trash','{}'::uuid[],array['30000000-0000-4000-8000-000000000011']::uuid[]);
+  raise exception 'pending outbound was moved to trash';
+ exception when raise_exception then if sqlerrm<>'unresolved_delivery' then raise;end if;end;
+ begin
+  perform public.cga_mailbox_set_categories(array['20000000-0000-4000-8000-000000000001']::uuid[],'{}'::uuid[],array['clientes','prospectos','proyectos','alertas']::text[]);
+  raise exception 'more than three categories accepted by mailbox classifier';
+ exception when raise_exception then if sqlerrm<>'invalid_categories' then raise;end if;end;
+end$$;
+reset role;
+do $$begin
+ if not has_function_privilege('authenticated','public.cga_mailbox_list(text,text,text,boolean,text,integer,integer)','EXECUTE') then raise exception 'authenticated mailbox list not granted';end if;
+ if has_function_privilege('anon','public.cga_mailbox_list(text,text,text,boolean,text,integer,integer)','EXECUTE') then raise exception 'anon can list mailbox';end if;
+ if has_function_privilege('anon','public.cga_mailbox_update_states(text,uuid[],uuid[])','EXECUTE') then raise exception 'anon can update mailbox state';end if;
+ if has_function_privilege('anon','public.cga_mailbox_set_categories(uuid[],uuid[],text[])','EXECUTE') then raise exception 'anon can classify messages';end if;
+end$$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
+select set_config('request.jwt.claims','{"email":"not-admin@example.invalid"}',false);
+set role authenticated;
+do $$begin
+ begin
+  perform public.cga_mailbox_list('received',null,null,false,null,30,0);
+  raise exception 'non-admin listed mailbox';
+ exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;end;
+end$$;
+reset role;
 
 select 'I00 SQL contract passed' as result;

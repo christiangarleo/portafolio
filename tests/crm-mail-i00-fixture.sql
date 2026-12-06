@@ -20,7 +20,7 @@ create table public.portfolio_cv_admins(user_id uuid primary key,approved_email 
 create table public.portfolio_cv_leads(id uuid primary key,email text,contact_preference text default 'contactar',contact_override_at timestamptz,decision_status text,email_sent_at timestamptz,status text);
 create table public.portfolio_crm_inbound(
  id uuid primary key,provider_email_id text unique,sender text not null,recipients text[] not null default '{}',
- subject text,body text,lead_id uuid,outbound_id uuid,received_at timestamptz not null default now(),read_at timestamptz
+ subject text,body text,body_limited boolean not null default false,attachment_count integer not null default 0,lead_id uuid,outbound_id uuid,received_at timestamptz not null default now(),read_at timestamptz
 );
 create table public.portfolio_crm_mail(
  id uuid primary key,actor_id uuid,lead_id uuid,recipient text not null,sender text not null,subject text not null,

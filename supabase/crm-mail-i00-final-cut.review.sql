@@ -163,7 +163,7 @@ create or replace function public.reserve_portfolio_crm_general_mail(
 declare result jsonb; normalized text[]; existing text[];
 begin
  if current_user<>'service_role' then raise exception 'forbidden';end if;
- if p_categories is null or cardinality(p_categories)<1 or cardinality(p_categories)>11 or array_position(p_categories,null) is not null then
+ if p_categories is null or cardinality(p_categories)<1 or cardinality(p_categories)>3 or array_position(p_categories,null) is not null then
   return jsonb_build_object('status','invalid_category');
  end if;
  if cardinality(p_categories)<>(select count(distinct c) from unnest(p_categories) as t(c)) then
@@ -189,7 +189,7 @@ create or replace function public.reserve_portfolio_crm_mail(
 declare result jsonb; normalized text[]; existing text[];
 begin
  if current_user<>'service_role' then raise exception 'forbidden';end if;
- if p_categories is null or cardinality(p_categories)<1 or cardinality(p_categories)>11 or array_position(p_categories,null) is not null then
+ if p_categories is null or cardinality(p_categories)<1 or cardinality(p_categories)>3 or array_position(p_categories,null) is not null then
   return jsonb_build_object('status','invalid_category');
  end if;
  if cardinality(p_categories)<>(select count(distinct c) from unnest(p_categories) as t(c)) then
@@ -213,6 +213,180 @@ revoke all on function public.reserve_portfolio_crm_general_mail(uuid,uuid,text,
 revoke all on function public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid,text[]) from public,anon,authenticated;
 grant execute on function public.reserve_portfolio_crm_general_mail(uuid,uuid,text,text,text,uuid,text,text[]) to service_role;
 grant execute on function public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid,text[]) to service_role;
+
+-- Authenticated mailbox query and reversible state/category operations.
+create or replace function public.cga_mailbox_list(
+ p_view text default 'received',
+ p_account text default null,
+ p_category text default null,
+ p_unassigned boolean default false,
+ p_search text default null,
+ p_limit integer default 30,
+ p_offset integer default 0
+) returns jsonb
+language plpgsql stable security invoker set search_path='' as $$
+declare result jsonb; term text:=nullif(btrim(p_search),'');
+begin
+ if (select auth.uid()) is null or not exists(
+  select 1 from public.portfolio_cv_admins a
+  where a.user_id=(select auth.uid())
+    and lower(a.approved_email)=lower((select auth.jwt()->>'email'))
+ ) then raise exception 'forbidden';end if;
+ if p_view is null or p_view not in ('received','unread','sent','starred','archived','trash','pending') then raise exception 'invalid_view';end if;
+ if p_account is not null and p_account not in ('hola@christianarleo.com','correo@christianarleo.com') then raise exception 'invalid_account';end if;
+ if p_category is not null and not exists(select 1 from public.portfolio_crm_mail_categories c where c.category_id=p_category and c.active) then raise exception 'invalid_category';end if;
+ if p_limit is null or p_limit<1 or p_limit>100 or p_offset is null or p_offset<0 or p_offset>50000 then raise exception 'invalid_page';end if;
+ if term is not null and length(term)>200 then raise exception 'invalid_search';end if;
+ with messages as (
+  select m.id as message_id,'inbound'::text as direction,m.lead_id,m.sender,
+   array_to_string(m.recipients,', ') as recipient,m.recipients,m.subject,m.body,
+   m.body_limited,m.attachment_count,m.read_at,null::text as status,m.received_at as created_at,
+   s.archived_at,s.deleted_at,s.starred_at,
+   coalesce(array_agg(l.category_id order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_ids,
+   coalesce(array_agg(c.name order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_names
+  from public.portfolio_crm_inbound m
+  join public.portfolio_crm_inbound_state s on s.message_id=m.id
+  left join public.portfolio_crm_inbound_category_links l on l.inbound_id=m.id
+  left join public.portfolio_crm_mail_categories c on c.category_id=l.category_id
+  group by m.id,s.archived_at,s.deleted_at,s.starred_at
+  union all
+  select m.id as message_id,'outbound'::text as direction,m.lead_id,m.sender,
+   m.recipient as recipient,array[m.recipient]::text[] as recipients,m.subject,m.body,
+   false as body_limited,0 as attachment_count,null::timestamptz as read_at,m.status,m.created_at,
+   s.archived_at,s.deleted_at,s.starred_at,
+   coalesce(array_agg(l.category_id order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_ids,
+   coalesce(array_agg(c.name order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_names
+  from public.portfolio_crm_mail m
+  join public.portfolio_crm_outbound_state s on s.message_id=m.id
+  left join public.portfolio_crm_outbound_category_links l on l.outbound_id=m.id
+  left join public.portfolio_crm_mail_categories c on c.category_id=l.category_id
+  group by m.id,s.archived_at,s.deleted_at,s.starred_at
+ ), filtered as (
+  select * from messages x
+  where
+   ((p_view='received' and x.direction='inbound' and x.deleted_at is null and x.archived_at is null)
+    or (p_view='unread' and x.direction='inbound' and x.read_at is null and x.deleted_at is null and x.archived_at is null)
+    or (p_view='sent' and x.direction='outbound' and x.deleted_at is null and x.archived_at is null)
+    or (p_view='starred' and x.starred_at is not null and x.deleted_at is null)
+    or (p_view='archived' and x.archived_at is not null and x.deleted_at is null)
+    or (p_view='trash' and x.deleted_at is not null)
+    or (p_view='pending' and x.direction='inbound' and cardinality(x.category_ids)=0 and x.deleted_at is null and x.archived_at is null))
+   and (p_account is null or case when x.direction='inbound' then p_account=any(x.recipients) else x.sender=p_account end)
+   and (p_category is null or p_category=any(x.category_ids))
+   and (not p_unassigned or (x.direction='inbound' and x.lead_id is null))
+   and (term is null or position(lower(term) in lower(concat_ws(' ',x.sender,x.recipient,x.subject,x.body)))>0)
+ )
+ select jsonb_build_object(
+  'total',(select count(*) from filtered),
+  'items',coalesce((
+   select jsonb_agg(to_jsonb(page) order by page.created_at desc,page.message_id desc)
+   from (select * from filtered order by created_at desc,message_id desc limit p_limit offset p_offset) page
+  ),'[]'::jsonb)
+ ) into result;
+ return result;
+end$$;
+
+create or replace function public.cga_mailbox_update_states(
+ p_action text,
+ p_inbound_ids uuid[] default '{}'::uuid[],
+ p_outbound_ids uuid[] default '{}'::uuid[]
+) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare in_ids uuid[]:=coalesce(p_inbound_ids,'{}'::uuid[]);out_ids uuid[]:=coalesce(p_outbound_ids,'{}'::uuid[]);affected integer;changed integer:=0;
+begin
+ if (select auth.uid()) is null or not exists(
+  select 1 from public.portfolio_cv_admins a
+  where a.user_id=(select auth.uid())
+    and lower(a.approved_email)=lower((select auth.jwt()->>'email'))
+ ) then raise exception 'forbidden';end if;
+ if p_action not in ('read','unread','star','unstar','archive','unarchive','trash','restore') then raise exception 'invalid_action';end if;
+ if cardinality(in_ids)+cardinality(out_ids)<1 or cardinality(in_ids)+cardinality(out_ids)>100
+  or array_position(in_ids,null::uuid) is not null or array_position(out_ids,null::uuid) is not null
+  or cardinality(in_ids)<>(select count(distinct x) from unnest(in_ids) as t(x))
+  or cardinality(out_ids)<>(select count(distinct x) from unnest(out_ids) as t(x)) then raise exception 'invalid_message_ids';end if;
+ if p_action in ('read','unread') then
+  if cardinality(out_ids)>0 then raise exception 'read_state_is_inbound_only';end if;
+  update public.portfolio_crm_inbound set read_at=case when p_action='read' then clock_timestamp() else null end where id=any(in_ids);
+  get diagnostics affected=row_count;
+  if affected<>cardinality(in_ids) then raise exception 'message_not_found_or_forbidden';end if;
+  return jsonb_build_object('updated',affected,'action',p_action);
+ end if;
+ if p_action='trash' and exists(select 1 from public.portfolio_crm_mail where id=any(out_ids) and status in ('pending','uncertain')) then
+  raise exception 'unresolved_delivery';
+ end if;
+ if p_action='restore' and (
+  exists(select 1 from public.portfolio_crm_inbound_state where message_id=any(in_ids) and deleted_at<=clock_timestamp()-interval '7 days')
+  or exists(select 1 from public.portfolio_crm_outbound_state where message_id=any(out_ids) and deleted_at<=clock_timestamp()-interval '7 days')
+ ) then raise exception 'trash_expired';end if;
+ if cardinality(in_ids)>0 then
+  if p_action='star' then update public.portfolio_crm_inbound_state set starred_at=coalesce(starred_at,clock_timestamp()) where message_id=any(in_ids) and deleted_at is null;
+  elsif p_action='unstar' then update public.portfolio_crm_inbound_state set starred_at=null where message_id=any(in_ids) and deleted_at is null;
+  elsif p_action='archive' then update public.portfolio_crm_inbound_state set archived_at=coalesce(archived_at,clock_timestamp()) where message_id=any(in_ids) and deleted_at is null;
+  elsif p_action='unarchive' then update public.portfolio_crm_inbound_state set archived_at=null where message_id=any(in_ids) and deleted_at is null;
+  elsif p_action='trash' then update public.portfolio_crm_inbound_state set deleted_at=clock_timestamp(),deleted_by=(select auth.uid()) where message_id=any(in_ids) and deleted_at is null;
+  elsif p_action='restore' then update public.portfolio_crm_inbound_state set deleted_at=null,deleted_by=null where message_id=any(in_ids) and deleted_at is not null and deleted_at>clock_timestamp()-interval '7 days';
+  end if;
+  get diagnostics affected=row_count;
+  if affected<>cardinality(in_ids) then raise exception 'message_not_found_or_forbidden';end if;
+  changed:=changed+affected;
+ end if;
+ if cardinality(out_ids)>0 then
+  if p_action='star' then update public.portfolio_crm_outbound_state set starred_at=coalesce(starred_at,clock_timestamp()) where message_id=any(out_ids) and deleted_at is null;
+  elsif p_action='unstar' then update public.portfolio_crm_outbound_state set starred_at=null where message_id=any(out_ids) and deleted_at is null;
+  elsif p_action='archive' then update public.portfolio_crm_outbound_state set archived_at=coalesce(archived_at,clock_timestamp()) where message_id=any(out_ids) and deleted_at is null;
+  elsif p_action='unarchive' then update public.portfolio_crm_outbound_state set archived_at=null where message_id=any(out_ids) and deleted_at is null;
+  elsif p_action='trash' then update public.portfolio_crm_outbound_state set deleted_at=clock_timestamp(),deleted_by=(select auth.uid()) where message_id=any(out_ids) and deleted_at is null;
+  elsif p_action='restore' then update public.portfolio_crm_outbound_state set deleted_at=null,deleted_by=null where message_id=any(out_ids) and deleted_at is not null and deleted_at>clock_timestamp()-interval '7 days';
+  end if;
+  get diagnostics affected=row_count;
+  if affected<>cardinality(out_ids) then raise exception 'message_not_found_or_forbidden';end if;
+  changed:=changed+affected;
+ end if;
+ return jsonb_build_object('updated',changed,'action',p_action);
+end$$;
+
+create or replace function public.cga_mailbox_set_categories(
+ p_inbound_ids uuid[] default '{}'::uuid[],
+ p_outbound_ids uuid[] default '{}'::uuid[],
+ p_categories text[] default '{}'::text[]
+) returns jsonb
+language plpgsql security invoker set search_path='' as $$
+declare in_ids uuid[]:=coalesce(p_inbound_ids,'{}'::uuid[]);out_ids uuid[]:=coalesce(p_outbound_ids,'{}'::uuid[]);cats text[]:=coalesce(p_categories,'{}'::text[]);affected integer;
+begin
+ if (select auth.uid()) is null or not exists(
+  select 1 from public.portfolio_cv_admins a
+  where a.user_id=(select auth.uid())
+    and lower(a.approved_email)=lower((select auth.jwt()->>'email'))
+ ) then raise exception 'forbidden';end if;
+ if cardinality(in_ids)+cardinality(out_ids)<1 or cardinality(in_ids)+cardinality(out_ids)>100
+  or array_position(in_ids,null::uuid) is not null or array_position(out_ids,null::uuid) is not null
+  or cardinality(in_ids)<>(select count(distinct x) from unnest(in_ids) as t(x))
+  or cardinality(out_ids)<>(select count(distinct x) from unnest(out_ids) as t(x)) then raise exception 'invalid_message_ids';end if;
+ if cardinality(cats)>3 or array_position(cats,null::text) is not null
+  or cardinality(cats)<>(select count(distinct x) from unnest(cats) as t(x))
+  or (cardinality(out_ids)>0 and cardinality(cats)=0) then raise exception 'invalid_categories';end if;
+ if cardinality(cats)<>(select count(*) from public.portfolio_crm_mail_categories where category_id=any(cats) and active) then raise exception 'invalid_categories';end if;
+ if cardinality(in_ids)>0 and (select count(*) from public.portfolio_crm_inbound where id=any(in_ids))<>cardinality(in_ids) then raise exception 'message_not_found_or_forbidden';end if;
+ if cardinality(out_ids)>0 and (select count(*) from public.portfolio_crm_mail where id=any(out_ids))<>cardinality(out_ids) then raise exception 'message_not_found_or_forbidden';end if;
+ if cardinality(in_ids)>0 then
+  delete from public.portfolio_crm_inbound_category_links where inbound_id=any(in_ids);
+  insert into public.portfolio_crm_inbound_category_links(inbound_id,category_id,created_by)
+   select i.id,c.category_id,(select auth.uid()) from unnest(in_ids) as i(id) cross join unnest(cats) as c(category_id);
+ end if;
+ if cardinality(out_ids)>0 then
+  delete from public.portfolio_crm_outbound_category_links where outbound_id=any(out_ids);
+  insert into public.portfolio_crm_outbound_category_links(outbound_id,category_id,created_by)
+   select i.id,c.category_id,(select auth.uid()) from unnest(out_ids) as i(id) cross join unnest(cats) as c(category_id);
+ end if;
+ return jsonb_build_object('inbound_updated',cardinality(in_ids),'outbound_updated',cardinality(out_ids),'categories',cats);
+end$$;
+
+revoke all on function public.cga_mailbox_list(text,text,text,boolean,text,integer,integer) from public,anon;
+revoke all on function public.cga_mailbox_update_states(text,uuid[],uuid[]) from public,anon;
+revoke all on function public.cga_mailbox_set_categories(uuid[],uuid[],text[]) from public,anon;
+grant execute on function public.cga_mailbox_list(text,text,text,boolean,text,integer,integer) to authenticated;
+grant execute on function public.cga_mailbox_update_states(text,uuid[],uuid[]) to authenticated;
+grant execute on function public.cga_mailbox_set_categories(uuid[],uuid[],text[]) to authenticated;
 
 create or replace function public.cga_valid_file_tags(p_tags text[])
 returns boolean language sql immutable parallel safe set search_path='pg_catalog' as $$
