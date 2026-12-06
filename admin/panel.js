@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=22-picker";
+import { attachMailFormat } from "./mail-format-ui.js?v=23-i00";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=13-picker";
 import { createDocumentService } from "./document-service.js?v=10-i00";

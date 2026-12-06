@@ -102,3 +102,18 @@ html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerThumb img{obje
 html.cgaModern body:has(#loginPanel) #mailComposerHost .cgaComposerSchedule{border-radius:24px!important;min-height:44px;background:transparent!important;color:var(--cga-text)!important;border:1px solid var(--cga-border)!important}
 html.cgaModern body:has(#loginPanel) .cgaScheduleDialog[open]{width:min(440px,calc(100vw - 32px))}
 html.cgaModern body:has(#loginPanel) .cgaScheduleDialog label{display:grid;gap:8px}
+
+/* I00 selector/library: quiet controls, persistent preferences and verified PDF preview. */
+html.cgaModern body:has(#loginPanel) .cgaLibraryFavorite,
+html.cgaModern body:has(#loginPanel) .cgaPickerStar{border:0!important;background:transparent!important;box-shadow:none!important;color:var(--cga-accent)!important;min-width:30px;min-height:30px;padding:2px 6px;font-size:20px;line-height:1}
+html.cgaModern body:has(#loginPanel) .cgaLibraryFavorite:focus-visible,
+html.cgaModern body:has(#loginPanel) .cgaPickerStar:focus-visible{outline:2px solid var(--cga-focus);outline-offset:2px}
+html.cgaModern body:has(#loginPanel) .cgaFileTags{font-size:12px;color:var(--cga-muted);margin:4px 0}
+html.cgaModern body:has(#loginPanel) .cgaPickerRow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+html.cgaModern body:has(#loginPanel) .cgaPickerChoice{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+html.cgaModern body:has(#loginPanel) .cgaPickerChoice>span{display:grid;min-width:0;gap:3px}
+html.cgaModern body:has(#loginPanel) .cgaPickerActions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+html.cgaModern body:has(#loginPanel) .cgaPickerActions button{border:0!important;background:transparent!important;box-shadow:none!important;padding:5px 8px}
+html.cgaModern body:has(#loginPanel) .cgaPdfPreviewDialog[open]{width:min(980px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:16px;border:1px solid var(--cga-border);border-radius:18px;background:var(--cga-surface);color:var(--cga-text)}
+html.cgaModern body:has(#loginPanel) .cgaPdfPreviewDialog::backdrop{background:rgba(0,0,0,.48)}
+html.cgaModern body:has(#loginPanel) .cgaPdfPreviewDialog iframe{display:block;width:100%;height:min(72dvh,760px);border:0;background:var(--cga-surface)}
