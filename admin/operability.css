@@ -42,3 +42,53 @@ html.cgaModern body:has(#loginPanel) #libraryShareRows .cgaShareGrant .pill{just
 html.cgaModern body:has(#loginPanel) #libraryShareRows .cgaShareGrant .row{display:flex;flex-wrap:wrap;gap:6px}
 html.cgaModern body:has(#loginPanel) #libraryShareRows .cgaShareWarning{font-size:12px;line-height:1.5;border-inline-start:2px solid var(--cga-border-strong);padding-inline-start:9px;color:var(--cga-text)}
 @media(max-width:480px){html.cgaModern body:has(#loginPanel) .adminStat{padding:12px;min-width:0}html.cgaModern body:has(#loginPanel) #libraryShareRows .cgaShareGrant .row button{flex:1 1 auto;min-width:0;white-space:normal}}
+
+/* CGA Mail 2.0: neutral surfaces, theme tokens, clear focus; private CRM only. */
+html.cgaModern body:has(#loginPanel) :is(.cgaMailPro .cgaMailToolbar,.cgaMailPro .cgaMailActions){background:transparent!important;border:0!important;box-shadow:none!important;padding:3px 0;gap:3px}
+html.cgaModern body:has(#loginPanel) .cgaMailPro :is(.cgaMailToolbar,.cgaMailActions)>button:not(.cgaMailSwatch),html.cgaModern body:has(#loginPanel) .cgaMailPro .cgaMailPopupWrap>button{border:0!important;box-shadow:none!important;background:transparent!important;border-radius:8px!important;min-height:40px;min-width:40px;color:var(--cga-text)!important}
+html.cgaModern body:has(#loginPanel) .cgaMailPro :is(.cgaMailToolbar,.cgaMailActions) button:is(:hover,:focus-visible,[aria-pressed=true],[aria-expanded=true]):not(.cgaMailSwatch){background:var(--cga-hover)!important;color:var(--cga-text)!important}
+html.cgaModern body:has(#loginPanel) .cgaMailPro .cgaMailToolbar select{border:0!important;box-shadow:none!important;background:transparent!important;padding:6px 8px;font-size:13px}
+html.cgaModern body:has(#loginPanel) #mailComposerHost .crmField{border-bottom:0;padding:5px 0;gap:12px}
+html.cgaModern body:has(#loginPanel) #mailComposerHost .crmField :is(input,select){border:0!important;box-shadow:none!important;background:transparent!important;border-radius:0!important}
+html.cgaModern body:has(#loginPanel) #mailComposerHost .crmField:focus-within{box-shadow:inset 0 -1px var(--cga-focus)}
+html.cgaModern body:has(#loginPanel) #mailComposerHost .cgaMailVisual{border:0!important;background:transparent!important;box-shadow:none!important;border-radius:0}
+html.cgaModern body:has(#loginPanel) #mailComposerHost .cgaComposerHeader{background:var(--cga-surface)!important}
+html.cgaModern body:has(#loginPanel) #mailComposerHost .cgaComposerFooter{border-top:0}
+html.cgaModern body:has(#loginPanel) #mailComposerHost .cgaComposerSend{background:var(--cga-primary)!important;color:var(--cga-primary-text)!important;border:0!important;box-shadow:none!important;border-radius:24px!important;min-height:44px}
+html.cgaModern body:has(#loginPanel) #mailComposerHost .cgaComposerDiscard{background:transparent!important;border:0!important;box-shadow:none!important}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker[open]{display:flex;flex-direction:column;gap:16px;position:fixed;inset:0;margin:auto;width:min(960px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;padding:clamp(16px,3vw,28px);background:var(--cga-surface)!important;color:var(--cga-text);border:1px solid var(--cga-border);border-radius:16px;box-shadow:none!important;box-sizing:border-box}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker::backdrop{background:var(--cga-shadow)}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerHeader{display:flex;justify-content:space-between;align-items:center;background:transparent;color:var(--cga-text);padding:0;gap:12px}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker h2{font-size:21px;margin:0}html.cgaModern body:has(#loginPanel) .cgaResourcePicker h3{font-size:16px;margin:10px 0 0}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker :is(input:not([type=checkbox]),select){max-width:100%;min-width:0;background:var(--cga-surface-2)!important;color:var(--cga-text);border:1px solid var(--cga-border)!important;box-shadow:none!important;border-radius:8px!important;min-height:44px}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker button{background:transparent!important;color:var(--cga-text)!important;border:0!important;box-shadow:none!important;border-radius:8px!important;min-height:40px;text-align:start;font-size:13px;padding:8px 12px}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker button:hover:not(:disabled){background:var(--cga-hover)!important}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker button.cgaPickerPrimary{background:var(--cga-primary)!important;color:var(--cga-primary-text)!important;border-radius:20px!important;font-weight:700}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--cga-border)}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTabs button[aria-pressed=true]{box-shadow:inset 0 -2px var(--cga-focus)!important;font-weight:700}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerList{display:grid;gap:0;width:100%;min-height:120px;max-height:none;overflow:visible}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerList>button{border-bottom:1px solid var(--cga-border)!important;border-radius:0!important;width:100%;overflow-wrap:anywhere}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow{display:flex;gap:14px;align-items:center;margin:0;padding:12px 4px;border-bottom:1px solid var(--cga-border);cursor:pointer;font-weight:400}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow:has(input:checked){background:var(--cga-hover)}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow input{width:18px!important;height:18px!important;min-height:18px!important;min-width:18px!important;transform:none!important;appearance:auto!important;flex:none}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow span{min-width:0;overflow-wrap:anywhere}html.cgaModern body:has(#loginPanel) .cgaResourcePicker small{display:block;color:var(--cga-muted);font-size:12px;overflow-wrap:anywhere}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerFooter{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;bottom:0;padding:10px 0;background:var(--cga-surface)}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:18px}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerImage{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerThumb{min-height:90px;aspect-ratio:4/3;display:grid;place-items:center;background:var(--cga-surface-2);border-radius:8px;color:var(--cga-muted);font-size:12px;overflow:hidden}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerThumb img{width:100%;height:100%;object-fit:contain}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaMailLinkRow{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaMailLinkRow label{grid-column:1/-1}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker :is(button,input,select):focus-visible,html.cgaModern body:has(#loginPanel) .cgaMailPro :is(button,select,.cgaMailVisual):focus-visible{outline:2px solid var(--cga-focus)!important;outline-offset:2px}
+html.cgaModern body:has(#loginPanel) #cvLibraryPanel{background:transparent!important;border:0!important;padding:0!important}
+html.cgaModern body:has(#loginPanel) #cvLibraryPanel .cgaLibrarySection{margin:36px 0 0;padding:20px 0 0;border-top:1px solid var(--cga-border)}
+html.cgaModern body:has(#loginPanel) #cvLibraryPanel .cgaLibrarySection h2{font-size:20px;margin-bottom:16px}
+html.cgaModern body:has(#loginPanel) #cvLibraryPanel :is(.cgaLibraryDocument,.cgaShareGrant){padding:14px 0;border:0;border-bottom:1px solid var(--cga-border);background:transparent;box-shadow:none}
+html.cgaModern body:has(#loginPanel) #cvLibraryPanel :is(.cgaLibraryDocument,.cgaShareGrant) .row button{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:8px!important;color:var(--cga-text)!important}
+html.cgaModern body:has(#loginPanel) #cvLibraryPanel :is(.cgaLibraryDocument,.cgaShareGrant) .row button:hover:not(:disabled){background:var(--cga-hover)!important}
+html.cgaModern body:has(#loginPanel) #cvLibraryPanel .pill{background:transparent!important;border:0!important;padding:2px 5px;margin:0 4px 0 0;color:var(--cga-muted)!important}
+html.cgaModern body:has(#loginPanel) .cgaMailboxList .crmMailItem{background:transparent!important;border:0!important;border-bottom:1px solid var(--cga-border)!important;border-radius:0!important;box-shadow:none!important;padding:15px 4px;margin:0}
+html.cgaModern body:has(#loginPanel) .cgaMailboxList .crmMailItem[data-unread=true]{border-inline-start:2px solid var(--cga-accent)!important;padding-inline-start:12px}
+html.cgaModern body:has(#loginPanel) .cgaMailboxList .crmMailItem button{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--cga-text)!important;border-radius:8px!important}
+html.cgaModern body:has(#loginPanel) .cgaMailboxList .crmMailItem button:hover:not(:disabled){background:var(--cga-hover)!important}
+@media(max-width:600px){html.cgaModern body:has(#loginPanel) .cgaResourcePicker[open]{width:calc(100vw - 12px);max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);border-radius:10px;padding:16px}html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTabs button{flex:1 1 auto}}

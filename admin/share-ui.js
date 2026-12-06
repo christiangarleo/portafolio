@@ -88,7 +88,7 @@ export async function issueCatalogLink({row,service,dialog=shareDialog,stillCurr
  if(!SHARE_DAYS.includes(days))throw Error("Vigencia inválida.");
  const url=await service.sharePDF(row.id,{slug,days,...(config.access?{access:config.access}:{})});
  if(!stillCurrent())return false;
- onIssued();
+ onIssued(url);
  await dialog.copy(url);
  return true;
 }

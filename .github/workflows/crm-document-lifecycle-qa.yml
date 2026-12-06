@@ -1,7 +1,7 @@
 name: CGA integrated operability QA
 on:
   push:
-    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205']
+    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205', 'qa/crm-mail-2-selector-20261205']
 permissions:
   contents: read
 jobs:
@@ -74,3 +74,75 @@ jobs:
             done
           done
           echo "PASS library grant states and row layout at both viewports and themes"
+
+      - name: Exercise real composer selector in isolated browser
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html=Path('admin/index.html').read_text()
+          style=re.search(r'<style>.*?</style>',html,re.S).group(0)
+          Path('qa-crm-picker.html').write_text('''<!doctype html><html class="cgaModern" data-theme="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1">'''+style+'''<link rel="stylesheet" href="/theme/theme.css"><link rel="stylesheet" href="/theme/modern.css"><link rel="stylesheet" href="/admin/mail-signatures-modal.css"><link rel="stylesheet" href="/admin/operability.css"></head><body><div id="loginPanel" hidden></div><div id="mailComposerHost" class="cgaFormControls"><form id="fixture"><textarea id="source"></textarea></form></div><script type="module">
+          import {attachMailFormat} from "/admin/mail-format-ui.js";
+          document.documentElement.dataset.theme=new URLSearchParams(location.search).get("theme")||"dark";
+          const row=(n,title,kind)=>({id:"00000000-0000-4000-8000-"+String(n).padStart(12,"0"),name:"fixture-"+n+".pdf",library_title:title,library_kind:kind,mime:"application/pdf",size:100,scan_status:"clean",scan_sha:"abc",sha:"abc",library_archived:false});
+          const docs=[row(1,"Marketing sintético","general"),row(2,"Operaciones sintético","general"),row(3,null,null)];
+          const source=document.getElementById("source");
+          source.value="Borrador intacto";
+          const get=async id=>docs.find(x=>x.id===id);
+          const format=attachMailFormat(source,{richVersion:2,assetLibrary:{listAttachments:async()=>docs,selectAttachment:get,get,list:async()=>[],listShareable:async()=>docs,sharePDF:async()=>{throw Error("No emitir");}},shareDownloads:"cloudflare"});
+          source.before(format.element);
+          const byLabel=s=>format.element.querySelector('button[aria-label="'+s+'"]');
+          const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+          const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
+          try{
+            byLabel("Adjuntar archivos").click();await wait(100);
+            const d=format.element.querySelector("dialog.cgaResourcePicker[open]");
+            assert(d&&d.getBoundingClientRect().width>Math.min(400,innerWidth-40),"wide dialog");
+            assert(d.querySelectorAll(".cgaPickerRow").length===2,"catalog default excludes unclassified");
+            assert(!d.textContent.includes("fixture-3.pdf"),"unclassified excluded");
+            d.querySelector(".cgaPickerTabs button:nth-child(2)").click();
+            assert(d.querySelectorAll(".cgaPickerRow").length===1&&d.textContent.includes("fixture-3.pdf"),"historical optional");
+            d.querySelector(".cgaPickerTabs button:first-child").click();
+            for(const check of d.querySelectorAll(".cgaPickerRow input"))check.click();
+            d.querySelector(".cgaPickerPrimary").click();await wait(100);
+            assert(!d.open,"closed after selection");
+            const state=format.draftState();assert(state.attachments.length===2,"multi selection");
+            assert(format.editor.textContent.includes("Borrador intacto"),"draft intact");
+            byLabel("Enlace").click();await wait(100);
+            const link=format.element.querySelector("dialog.cgaResourcePicker[open]");
+            assert(link&&link.getBoundingClientRect().width>Math.min(400,innerWidth-40),"link dialog");
+            link.querySelector('input[aria-label="Texto para mostrar"]').value="Ejemplo";
+            link.querySelector('input[aria-label="URL HTTPS"]').value="https://example.invalid/";
+            [...link.querySelectorAll("button")].find(b=>b.textContent==="Aplicar enlace").click();
+            assert(!link.open&&format.editor.querySelector('a[href="https://example.invalid/"]'),"insert link");
+            byLabel("Insertar imagen").click();await wait(100);
+            const image=format.element.querySelector('dialog.cgaResourcePicker[open][aria-label="Insertar imagen"]');
+            for(let i=0;i<10&&image?.querySelector(".cgaPickerGallery")?.dataset.state==="loading";i++)await wait(100);
+            assert(image&&image.querySelector(".cgaPickerGallery")?.dataset.state==="empty"&&image.querySelectorAll(".cgaPickerImage").length===0,"gallery empty-state contract: "+image?.querySelector(".cgaPickerGallery")?.dataset.state);
+            image.querySelector('button[aria-label="Cerrar selector"]').click();
+            assert(!image.open&&format.draftState().attachments.length===2,"cancel preserves draft");
+            document.body.dataset.qa="pass";
+          }catch(e){document.body.dataset.qa="fail";document.body.dataset.error=e.message;}
+          </script></body></html>''')
+          PY
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/cga-picker-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -n "$browser"
+          for mode in dark light; do
+            for width in 500 1000; do
+              profile=$(mktemp -d)
+              "$browser" --user-data-dir="$profile" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size="$width,900" --virtual-time-budget=6000 --dump-dom "http://127.0.0.1:8766/qa-crm-picker.html?theme=$mode" >/tmp/cga-picker.html 2>/tmp/cga-picker.log
+              rm -rf "$profile"
+              python3 - <<'PY'
+          from pathlib import Path
+          import re
+          s=Path('/tmp/cga-picker.html').read_text()
+          print(re.search(r'<body[^>]*>',s).group(0))
+          assert 'data-qa="pass"' in s
+          PY
+            done
+          done
+          echo "PASS real composer and resource selectors with mock library"

@@ -1,9 +1,9 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=20-operability";
+import { attachMailFormat } from "./mail-format-ui.js?v=21-picker";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
-import { createSignatureManager } from "./mail-signatures-ui.js?v=11";
+import { createSignatureManager } from "./mail-signatures-ui.js?v=12-picker";
 import { createDocumentService } from "./document-service.js?v=9-operability";
-import { mountCVLibrary } from "./cv-library-ui.js?v=9-continuity";
+import { mountCVLibrary } from "./cv-library-ui.js?v=10-picker";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import { sentText } from "./mail-format.js?v=4";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=27-operability";
@@ -368,7 +368,7 @@ verifyAdmin().catch(e=>notice(e.message,true));
 async function loadMailbox(){
  if(!isAdmin)return;
  const generation=++mailboxGeneration,root=el("crmMailbox");
- const controls=node("div",undefined,"crmFilters"),list=node("div"),status=node("p","Consultando…");
+ const controls=node("div",undefined,"crmFilters"),list=node("div",undefined,"cgaMailboxList"),status=node("p","Consultando…");
  for(const [key,label] of [["received","Recibidos"],["unread","No leídos"],["unassigned","Sin solicitud"],["sent","Enviados"]]){
   const b=node("button",label);b.type="button";b.setAttribute("aria-pressed",String(mailboxMode===key));b.onclick=()=>{mailboxMode=key;mailboxPage=0;void loadMailbox()};controls.append(b);
  }
