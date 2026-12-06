@@ -156,6 +156,64 @@ begin
  end if;
 end$$;
 
+-- Category-aware overloads preserve the existing reservation functions and idempotency lock.
+create or replace function public.reserve_portfolio_crm_general_mail(
+ p_id uuid,p_actor uuid,p_recipient text,p_subject text,p_body text,p_reply uuid,p_sender text,p_categories text[]
+) returns jsonb language plpgsql security invoker set search_path='pg_catalog' as $$
+declare result jsonb; normalized text[]; existing text[];
+begin
+ if current_user<>'service_role' then raise exception 'forbidden';end if;
+ if p_categories is null or cardinality(p_categories)<1 or cardinality(p_categories)>11 or array_position(p_categories,null) is not null then
+  return jsonb_build_object('status','invalid_category');
+ end if;
+ if cardinality(p_categories)<>(select count(distinct c) from unnest(p_categories) as t(c)) then
+  return jsonb_build_object('status','invalid_category');
+ end if;
+ if exists(select 1 from unnest(p_categories) as t(c) left join public.portfolio_crm_mail_categories cat on cat.category_id=c and cat.active where cat.category_id is null) then
+  return jsonb_build_object('status','invalid_category');
+ end if;
+ select array_agg(c order by c) into normalized from unnest(p_categories) as t(c);
+ result:=public.reserve_portfolio_crm_general_mail(p_id,p_actor,p_recipient,p_subject,p_body,p_reply,p_sender);
+ select array_agg(category_id order by category_id) into existing from public.portfolio_crm_outbound_category_links where outbound_id=p_id;
+ if existing is not null and existing is distinct from normalized then return jsonb_build_object('status','conflict');end if;
+ if result->>'status'='reserved' and existing is null then
+  insert into public.portfolio_crm_outbound_category_links(outbound_id,category_id,created_by)
+  select p_id,c,p_actor from unnest(normalized) as t(c);
+ end if;
+ return result;
+end$$;
+
+create or replace function public.reserve_portfolio_crm_mail(
+ p_id uuid,p_lead uuid,p_actor uuid,p_subject text,p_body text,p_context text,p_sender text,p_reply uuid,p_categories text[]
+) returns jsonb language plpgsql security invoker set search_path='pg_catalog' as $$
+declare result jsonb; normalized text[]; existing text[];
+begin
+ if current_user<>'service_role' then raise exception 'forbidden';end if;
+ if p_categories is null or cardinality(p_categories)<1 or cardinality(p_categories)>11 or array_position(p_categories,null) is not null then
+  return jsonb_build_object('status','invalid_category');
+ end if;
+ if cardinality(p_categories)<>(select count(distinct c) from unnest(p_categories) as t(c)) then
+  return jsonb_build_object('status','invalid_category');
+ end if;
+ if exists(select 1 from unnest(p_categories) as t(c) left join public.portfolio_crm_mail_categories cat on cat.category_id=c and cat.active where cat.category_id is null) then
+  return jsonb_build_object('status','invalid_category');
+ end if;
+ select array_agg(c order by c) into normalized from unnest(p_categories) as t(c);
+ result:=public.reserve_portfolio_crm_mail(p_id,p_lead,p_actor,p_subject,p_body,p_context,p_sender,p_reply);
+ select array_agg(category_id order by category_id) into existing from public.portfolio_crm_outbound_category_links where outbound_id=p_id;
+ if existing is not null and existing is distinct from normalized then return jsonb_build_object('status','conflict');end if;
+ if result->>'status'='reserved' and existing is null then
+  insert into public.portfolio_crm_outbound_category_links(outbound_id,category_id,created_by)
+  select p_id,c,p_actor from unnest(normalized) as t(c);
+ end if;
+ return result;
+end$$;
+
+revoke all on function public.reserve_portfolio_crm_general_mail(uuid,uuid,text,text,text,uuid,text,text[]) from public,anon,authenticated;
+revoke all on function public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid,text[]) from public,anon,authenticated;
+grant execute on function public.reserve_portfolio_crm_general_mail(uuid,uuid,text,text,text,uuid,text,text[]) to service_role;
+grant execute on function public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid,text[]) to service_role;
+
 create or replace function public.cga_valid_file_tags(p_tags text[])
 returns boolean language sql immutable parallel safe set search_path='pg_catalog' as $$
  select p_tags is not null

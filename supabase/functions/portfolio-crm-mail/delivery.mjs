@@ -1,4 +1,5 @@
 import {decodeOutgoing,FILE_BUCKET,prepareFileAttachments} from "./mail-format.js";
+import {normalizeMailCategories} from "./mail-categories.mjs";
 const senders=new Set(["hola@christianarleo.com","correo@christianarleo.com"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Shared delivery: existing reserve RPC and provider idempotency remain authoritative.
@@ -11,6 +12,7 @@ export async function deliverMail({db,user,input,key,filesEnabled,reply,enqueue=
  if(typeof id!=="string"||!uuid.test(id)||!subject||subject.length>180||/[\r\n\x00]/.test(subject)||!body||body.length>5000||!["rejection","followup","general"].includes(context))return reply(400,{status:"invalid"});
  if(general){if(!recipient||recipient.length>254||! /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipient)||(replyId!==null&&(typeof replyId!=="string"||!uuid.test(replyId))))return reply(400,{status:"invalid"});}
  else if(typeof lead!=="string"||!uuid.test(lead))return reply(400,{status:"invalid"});
+ let categories;try{categories=normalizeMailCategories(input?.categories===undefined?["general"]:input.categories);}catch{return reply(200,{status:"invalid_category"});}
  let content;try{content=decodeOutgoing(body,input?.format);}catch{return reply(400,{status:"invalid"});}
  let attachments=[];
  if(input?.format==="cga-files-v1"){
@@ -20,8 +22,8 @@ export async function deliverMail({db,user,input,key,filesEnabled,reply,enqueue=
    download:async(path,size)=>{const r=await db.storage.from(FILE_BUCKET).download(path);if(r.error||!r.data||r.data.size!==size)throw Error("invalid_file");return new Uint8Array(await r.data.arrayBuffer());}
   });}catch{return reply(200,{status:"invalid_files"});}
  }
- if(enqueue){if(!general)return reply(400,{status:"invalid"});return enqueue({id,context:"general",recipient,sender,subject,body,...(input.format?{format:input.format}:{}),in_reply_to:replyId});}
- const reserve=general?await db.rpc("reserve_portfolio_crm_general_mail",{p_id:id,p_actor:user.id,p_recipient:recipient,p_subject:subject,p_body:body,p_reply:replyId,p_sender:sender}):await db.rpc("reserve_portfolio_crm_mail",{p_id:id,p_lead:lead,p_actor:user.id,p_subject:subject,p_body:body,p_context:context,p_sender:sender,p_reply:replyId});
+ if(enqueue){if(!general)return reply(400,{status:"invalid"});return enqueue({id,context:"general",recipient,sender,subject,body,categories,...(input.format?{format:input.format}:{}),in_reply_to:replyId});}
+ const reserve=general?await db.rpc("reserve_portfolio_crm_general_mail",{p_id:id,p_actor:user.id,p_recipient:recipient,p_subject:subject,p_body:body,p_reply:replyId,p_sender:sender,p_categories:categories}):await db.rpc("reserve_portfolio_crm_mail",{p_id:id,p_lead:lead,p_actor:user.id,p_subject:subject,p_body:body,p_context:context,p_sender:sender,p_reply:replyId,p_categories:categories});
  if(reserve.error||!reserve.data)return reply(503,{status:"storage_unavailable"});
  if(reserve.data.status!=="reserved")return reply(200,{status:reserve.data.status});
  // The reservation is authoritative; never substitute a different sender.

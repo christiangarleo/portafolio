@@ -29,6 +29,8 @@ jobs:
           node --check admin/mail-format-ui.js
           node --test tests/resource-picker.test.mjs
           if [ -f tests/scheduled-mail.test.mjs ]; then node --test tests/scheduled-mail.test.mjs tests/mail-schedule-ui.test.mjs; fi
+          node --check supabase/functions/portfolio-crm-mail/delivery.mjs
+          node --check supabase/functions/portfolio-crm-mail/mail-categories.mjs
           node --check admin/cv-library-ui.js
           node --check admin/panel.js
           node --check admin/solicitudes.js
