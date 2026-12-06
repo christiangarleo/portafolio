@@ -3,17 +3,20 @@ do $$begin
 end$$;
 set role service_role;
 do $$declare r jsonb;begin
- r:=public.cga_enqueue_scheduled_mail('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','{"id":"00000000-0000-4000-8000-000000000002","context":"general"}',clock_timestamp()+interval '5 minutes');
+ r:=public.cga_enqueue_scheduled_mail('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','{"id":"00000000-0000-4000-8000-000000000002","context":"general","categories":["general","prospectos"]}',clock_timestamp()+interval '5 minutes');
  if r->>'status'<>'schedule_disabled' then raise exception 'gate failed';end if;
 end$$;
 reset role;
 update public.portfolio_crm_schedule_control set enabled=true;
 set role service_role;
 do $$declare r jsonb; t timestamptz:=clock_timestamp()+interval '5 minutes';begin
- r:=public.cga_enqueue_scheduled_mail('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','{"id":"00000000-0000-4000-8000-000000000002","context":"general"}',t);
+ r:=public.cga_enqueue_scheduled_mail('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','{"id":"00000000-0000-4000-8000-000000000002","context":"general","categories":["general","prospectos"]}',t);
  if r->>'status'<>'scheduled' then raise exception 'enqueue failed';end if;
- r:=public.cga_enqueue_scheduled_mail('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','{"id":"00000000-0000-4000-8000-000000000002","context":"general"}',t);
+ r:=public.cga_enqueue_scheduled_mail('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','{"id":"00000000-0000-4000-8000-000000000002","context":"general","categories":["general","prospectos"]}',t);
  if r->>'existing'<>'true' then raise exception 'idempotency failed';end if;
+ if (select payload->'categories' from public.portfolio_crm_scheduled_mail where id='00000000-0000-4000-8000-000000000002')<>'["general","prospectos"]'::jsonb then raise exception 'scheduled categories not persisted';end if;
+ r:=public.cga_enqueue_scheduled_mail('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','{"id":"00000000-0000-4000-8000-000000000002","context":"general","categories":["general","clientes"]}',t);
+ if r->>'status'<>'conflict' then raise exception 'category mismatch did not conflict';end if;
  if public.cga_claim_scheduled_mail(repeat('a',64)) is not null then raise exception 'nonce bypass';end if;
 end$$;
 reset role;

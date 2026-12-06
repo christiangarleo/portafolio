@@ -156,7 +156,7 @@ jobs:
           echo "PASS real composer and resource selectors with mock library"
 
       - name: Isolated scheduler database contract (no external delivery)
-        if: github.ref_name == 'qa/crm-mail-schedule-20261206'
+        if: github.ref_name == 'qa/crm-mail-schedule-20261206' || github.ref_name == 'qa/crm-i00-final-cut-20261206'
         run: |
           docker run --rm -d --name cga-schedule-pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
           trap 'docker rm -f cga-schedule-pg >/dev/null 2>&1 || true' EXIT
