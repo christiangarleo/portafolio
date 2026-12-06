@@ -71,17 +71,14 @@ end$$;
 insert into public.portfolio_crm_inbound(id,provider_email_id,sender,recipients,subject,body) values
  ('20000000-0000-4000-8000-000000000010','provider-old','old@example.invalid','{}','Old trash','body'),
  ('20000000-0000-4000-8000-000000000011','provider-recent','recent@example.invalid','{}','Recent trash','body');
-insert into public.portfolio_crm_inbound_state(message_id,deleted_at,deleted_by) values
- ('20000000-0000-4000-8000-000000000010',now()-interval '8 days','00000000-0000-4000-8000-000000000001'),
- ('20000000-0000-4000-8000-000000000011',now()-interval '6 days','00000000-0000-4000-8000-000000000001');
+do $begin if (select count(*) from public.portfolio_crm_inbound_state where message_id in ('20000000-0000-4000-8000-000000000010','20000000-0000-4000-8000-000000000011'))<>2 then raise exception 'inbound state trigger missing';end if;end$;
+update public.portfolio_crm_inbound_state set deleted_at=case when message_id='20000000-0000-4000-8000-000000000010' then now()-interval '8 days' else now()-interval '6 days' end,deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('20000000-0000-4000-8000-000000000010','20000000-0000-4000-8000-000000000011');
 insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status) values
  ('30000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000001','old@example.invalid','hola@christianarleo.com','Old accepted','body','general','accepted'),
  ('30000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000001','pending@example.invalid','hola@christianarleo.com','Old pending','body','general','pending'),
  ('30000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000001','uncertain@example.invalid','hola@christianarleo.com','Old uncertain','body','general','uncertain');
-insert into public.portfolio_crm_outbound_state(message_id,deleted_at,deleted_by) values
- ('30000000-0000-4000-8000-000000000010',now()-interval '8 days','00000000-0000-4000-8000-000000000001'),
- ('30000000-0000-4000-8000-000000000011',now()-interval '8 days','00000000-0000-4000-8000-000000000001'),
- ('30000000-0000-4000-8000-000000000012',now()-interval '8 days','00000000-0000-4000-8000-000000000001');
+do $begin if (select count(*) from public.portfolio_crm_outbound_state where message_id in ('30000000-0000-4000-8000-000000000010','30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000012'))<>3 then raise exception 'outbound state trigger missing';end if;end$;
+update public.portfolio_crm_outbound_state set deleted_at=now()-interval '8 days',deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('30000000-0000-4000-8000-000000000010','30000000-0000-4000-8000-000000000011','30000000-0000-4000-8000-000000000012');
 insert into public.portfolio_crm_inbound_attachments values
  ('20000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000003');
 select cga_mail_private.purge_expired_trash(100);
