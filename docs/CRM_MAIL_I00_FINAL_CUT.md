@@ -78,7 +78,7 @@ Completar el alcance autorizado I00-A…E en una sola línea coherente, sin dupl
 
 ### Tarea 1 — Contrato de datos I00-E + preferencias del selector
 **Archivos previstos:** `supabase/crm-mail-i00-final-cut.review.sql`, fixtures y tests SQL aislados, `docs/CRM_MAIL_I00_FINAL_CUT.md`.  
-**Cambios:** estados de correo (archived/deleted/starred), catálogo de categorías, relaciones inbound/outbound, preferencias de archivos (favorite/tags/last_used_at), RLS y grants mínimos, índices, triggers para estados por defecto, auditoría de purga y función de purga limitada a mensajes con más de 7 días en papelera.  
+**Cambios:** estados de correo en tablas 1:1 separadas (archived/deleted/starred), catálogo de categorías, relaciones inbound/outbound, preferencias de archivos (favorite/tags/last_used_at), RLS y grants mínimos, índices, triggers para estados por defecto, auditoría de purga y función de purga limitada a mensajes con más de 7 días en papelera.  
 **RED:** fixtures PostgreSQL prueban permisos, categorías inválidas, soft delete/restore, retención, exclusión de pending/uncertain, auditoría y preservación de objetos.  
 **GREEN:** migración exacta supera pruebas en PostgreSQL aislado con rollback y sin conexión a producción.
 
@@ -124,6 +124,7 @@ Completar el alcance autorizado I00-A…E en una sola línea coherente, sin dupl
 
 - `2026-12-06` — Reconciliación ejecutada: `main=fa55c9906a9e2f4a1ed381cbe8754b037d7060fc`; PR53/54 integrados; Pages run 47658094284 SUCCESS; cron activo y cola 0; 45 outbound/22 inbound/15 objetos; sin cambios de datos.  
 - `Ruling:` categorías de correo son tags internos independientes de entidades CRM; «Papelera» y «Pendientes» son vistas/estados de sistema, no etiquetas de negocio. Motivo: las fuentes canónicas de clientes/proyectos/proveedores aún no existen; no se inventan asociaciones. Costo si es incorrecto: habría que migrar la navegación, no los mensajes ni sus cuerpos.
+- `Ruling:` estado de bandeja en tablas 1:1 separadas y no en columnas editables de las tablas de contenido. Motivo: la documentación vigente de Supabase recomienda una tabla dedicada frente a privilegios por columna para la mayoría de casos; así no se amplía UPDATE sobre mensajes ni se toca el permiso existente de read_at. Costo si es incorrecto: consultas con join y mantenimiento de triggers/backfill; se cubre con tests y FK/cascade.
 - `Ruling:` purga tras 7 días solo elimina filas de mensajes con estado final y registra tombstone mínimo; preserva archivos/objetos, Share y reservas. Motivo: retención aprobada UX-21 y seguridad de archivos/idempotencia. Costo si es incorrecto: retención mayor a la esperada de objetos huérfanos; se revisa en I01.
 - `Ruling:` no incluir CC/CCO en I00; no está en UX-01–22 aprobado ni en contrato actual. Motivo: no expandir el contrato de envío sin requerimiento. Costo si es incorrecto: faltaría esa función hasta un incremento autorizado.
 - `Status:` tareas 1–6 A_EJECUTAR.
