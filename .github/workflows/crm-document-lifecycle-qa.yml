@@ -166,4 +166,7 @@ jobs:
           trap 'docker rm -f cga-i00-pg >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 30); do docker exec cga-i00-pg pg_isready -U postgres && break; sleep 1; done
           docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/crm-mail-i00-fixture.sql
+          docker cp supabase/crm-mail-i00-final-cut.review.sql cga-i00-pg:/tmp/i00.sql
+          docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/crm-mail-i00-fixture.sql
+          docker exec cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 -f /tmp/i00.sql
           docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/crm-mail-i00-contract.sql
