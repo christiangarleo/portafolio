@@ -16,12 +16,12 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
   const groups=[["permanent","Indefinidos",r=>!r.library_archived&&r.library_expires_at==null],["temporary","Temporales",r=>!r.library_archived&&r.library_expires_at!=null],["archived","Archivados",r=>r.library_archived]];
   for(const [kind,label,include] of groups){
    if(view!==kind&&(view!=="all"||kind==="archived"))continue;
-   const section=make("section"),filtered=rows.filter(r=>include(r)&&matches(r));
+   const section=make("section",undefined,"cgaLibrarySection"),filtered=rows.filter(r=>include(r)&&matches(r));
    section.append(make("h2",label+" ("+filtered.length+")"));
    if(!filtered.length)section.append(make("p",query?"Sin coincidencias.":"No hay documentos en esta sección.","cgaMeta"));
    for(const row of filtered){
     const expired=row.library_expires_at!=null&&Date.parse(row.library_expires_at)<=Date.now();
-   const article=make("article",undefined,"item"),title=make("strong",row.library_title),meta=make("small",row.name+" · "+(row.size<1048576?Math.ceil(row.size/1024)+" KiB":(row.size/1048576).toFixed(2)+" MiB")),tags=make("div"),actions=make("div",undefined,"row");
+   const article=make("article",undefined,"item cgaLibraryDocument"),title=make("strong",row.library_title),meta=make("small",row.name+" · "+(row.size<1048576?Math.ceil(row.size/1024)+" KiB":(row.size/1048576).toFixed(2)+" MiB")),tags=make("div"),actions=make("div",undefined,"row");
    for(const tag of [row.library_kind==="general"?"CV general":row.library_kind==="personalizado"?"CV personalizado":"Otro documento",expired?"Vencido · limpieza pendiente":state[row.scan_status]||"No disponible",row.library_expires_at==null?"Indefinido":"Vence "+new Date(row.library_expires_at).toLocaleString("es-PE"),row.library_archived?"Archivado":null].filter(Boolean))tags.append(make("span",tag,"pill"));
    const btn=(label,fn)=>{const b=make("button",label);b.type="button";b.addEventListener("click",()=>run(fn));actions.append(b);return b;};
    const down=btn("Descargar",async()=>{const g=generation;const file=await library.download(row.id);if(g!==generation)return;const url=URL.createObjectURL(file.blob);try{const a=make("a");a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}});
