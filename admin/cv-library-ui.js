@@ -86,7 +86,7 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
  }
  async function refresh(){
   const g=++generation;message("Consultando biblioteca…");
-  try{const result=await library.list();if(g!==generation)return;rows=result;try{preferences=typeof library.listFilePreferences==="function"?await library.listFilePreferences():new Map();}catch{preferences=new Map();}if(g!==generation)return;loaded=true;onCount(rows.filter(r=>!r.library_archived&&r.library_expires_at==null&&["general","personalizado"].includes(r.library_kind)).length);render();message("");await refreshShares();}
+  try{const result=await library.list();if(g!==generation)return;rows=result;let preferenceWarning="";try{preferences=typeof library.listFilePreferences==="function"?await library.listFilePreferences():new Map();}catch{preferences=new Map();preferenceWarning="Biblioteca disponible; favoritos y etiquetas no se pudieron cargar.";}if(g!==generation)return;loaded=true;onCount(rows.filter(r=>!r.library_archived&&r.library_expires_at==null&&["general","personalizado"].includes(r.library_kind)).length);render();message(preferenceWarning);await refreshShares();}
   catch(e){if(g!==generation)return;rows=[];loaded=false;onCount(null);target.replaceChildren();message(e.message||"Biblioteca no disponible.");}
  }
  async function run(fn){if(busy)return;busy=true;save.disabled=true;const g=generation;try{await fn();}catch(e){if(g===generation)notice(e.message||"No se pudo completar la operación.",true);}finally{busy=false;save.disabled=false;}}
