@@ -2,8 +2,8 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { attachMailFormat } from "./mail-format-ui.js?v=22-picker";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=13-picker";
-import { createDocumentService } from "./document-service.js?v=9-operability";
-import { mountCVLibrary } from "./cv-library-ui.js?v=10-picker";
+import { createDocumentService } from "./document-service.js?v=10-i00";
+import { mountCVLibrary } from "./cv-library-ui.js?v=11-i00";
 import { createDraftStore } from "./mail-drafts.js?v=2";
 import {scheduleCall,askSchedule} from "./mail-schedule-ui.js?v=1";
 import { sentText } from "./mail-format.js?v=4";
@@ -56,7 +56,7 @@ let currentUser=null, isAdmin=false, documents=[];let draftOpening=false,activeD
 window.addEventListener("beforeunload",e=>{if(draftDirty){e.preventDefault();e.returnValue="";}});
 const documentService=createDocumentService({sb,actor:()=>isAdmin?currentUser?.id:null});
 const mailLibrary=documentService;
-const cvLibrary={list:documentService.listCV,upload:documentService.uploadCV,edit:documentService.editCV,download:id=>documentService.download(id,{cvOnly:true}),sharePDF:documentService.sharePDF,clear:documentService.clear};
+const cvLibrary={list:documentService.listCV,upload:documentService.uploadCV,edit:documentService.editCV,download:id=>documentService.download(id,{cvOnly:true}),sharePDF:documentService.sharePDF,listFilePreferences:documentService.listFilePreferences,setFavorite:documentService.setFavorite,setTags:documentService.setTags,markRecent:documentService.markRecent,previewPDF:documentService.previewPDF,clear:documentService.clear};
 const documentLibrary={...cvLibrary,list:documentService.listDocuments,upload:documentService.uploadDocument,download:id=>documentService.download(id),listShares:documentService.listShares,rotateShare:documentService.rotateShare,revokeShare:documentService.revokeShare};
 let cvLibraryCount=null;
 const libraryUI=mountCVLibrary({library:documentLibrary,el,notice,refreshUses:loadDocuments,getUses:id=>documentsLoaded?documents.filter(x=>x.library_file_id===id):null,onCount:value=>{cvLibraryCount=value;el("statCV").textContent=value===null?"—":String(value);}});
