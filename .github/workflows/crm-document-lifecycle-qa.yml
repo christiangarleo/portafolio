@@ -117,8 +117,9 @@ jobs:
             [...link.querySelectorAll("button")].find(b=>b.textContent==="Aplicar enlace").click();
             assert(!link.open&&format.editor.querySelector('a[href="https://example.invalid/"]'),"insert link");
             byLabel("Insertar imagen").click();await wait(100);
-            const image=format.element.querySelector("dialog.cgaResourcePicker[open]");
-            assert(image&&image.textContent.includes("No hay imágenes disponibles"),"image gallery empty: "+JSON.stringify({open:[...format.element.querySelectorAll("dialog[open]")].map(x=>x.getAttribute("aria-label")),disabled:byLabel("Insertar imagen")?.disabled,content:image?.textContent.slice(0,350)}));
+            const image=format.element.querySelector('dialog.cgaResourcePicker[open][aria-label="Insertar imagen"]');
+            for(let i=0;i<10&&image?.querySelector(".cgaPickerGallery")?.dataset.state==="loading";i++)await wait(100);
+            assert(image&&image.querySelector(".cgaPickerGallery")?.dataset.state==="empty"&&image.querySelectorAll(".cgaPickerImage").length===0,"gallery empty-state contract: "+image?.querySelector(".cgaPickerGallery")?.dataset.state);
             image.querySelector('button[aria-label="Cerrar selector"]').click();
             assert(!image.open&&format.draftState().attachments.length===2,"cancel preserves draft");
             document.body.dataset.qa="pass";
