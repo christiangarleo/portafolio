@@ -1,7 +1,7 @@
 name: CGA integrated operability QA
 on:
   push:
-    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205', 'qa/crm-mail-2-selector-20261205', 'qa/crm-mail-2-i00-20261206']
+    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205', 'qa/crm-mail-2-selector-20261205', 'qa/crm-mail-2-i00-20261206', 'qa/crm-mail-schedule-20261206']
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,7 @@ jobs:
           node --check admin/document-service.js
           node --check admin/mail-format-ui.js
           node --test tests/resource-picker.test.mjs
+          if [ -f tests/scheduled-mail.test.mjs ]; then node --test tests/scheduled-mail.test.mjs tests/mail-schedule-ui.test.mjs; fi
           node --check admin/cv-library-ui.js
           node --check admin/panel.js
           node --check admin/solicitudes.js
@@ -147,3 +148,13 @@ jobs:
             done
           done
           echo "PASS real composer and resource selectors with mock library"
+
+      - name: Isolated scheduler database contract (no external delivery)
+        if: github.ref_name == 'qa/crm-mail-schedule-20261206'
+        run: |
+          docker run --rm -d --name cga-schedule-pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
+          trap 'docker rm -f cga-schedule-pg >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do docker exec cga-schedule-pg pg_isready -U postgres && break; sleep 1; done
+          docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-mail-fixture.sql
+          docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < supabase/crm-mail-scheduled.review.sql
+          docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-mail-contract.sql
