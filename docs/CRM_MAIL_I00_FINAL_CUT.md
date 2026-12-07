@@ -174,3 +174,7 @@ Fixture aislado `tests/r07-preflight-dependencies.sql`: cinco triggers vigentes 
 
 ### R07 — Reaplicación con datos posteriores a la migración
 El ensayo aislado incluye una segunda ejecución de ambos SQL candidatos después de sembrar datos I00 sintéticos: reserva múltiple aceptada, clasificación, estrella/archivo, preferencias de biblioteca, borrador V2 y cola multi-v1. Compara snapshots completos de las tablas anteriores y nuevas (incluyendo snapshots privados), y vuelve a verificar guardas del grafo CV. No se activa el programador, no se envía, no se ejecuta en producción. Reaplicar no equivale a rollback; es un control de recuperación de despliegue parcial. CI exacto pendiente.
+
+
+### I00-B — Cierre de brechas del selector (lista/cuadrícula y etiquetas contextuales)
+Se reutiliza el catálogo y preferencias privadas existentes. Toggle Lista/Cuadrícula con selección/filtros preservados; edición contextual de hasta ocho etiquetas con normalización y validación compartidas, guardado por document-service.setTags y filtro inmediato. Sin nuevas tablas, datos, permisos, iconografía o paleta; cuadrícula responsive sin descargar automáticamente documentos. QA browser real del selector con biblioteca mock, selección, etiqueta inválida, guardado y filtrado, regreso a lista, temas claro/oscuro. No equivale a QA de Storage real ni cierre integral de I00. CI exacto pendiente.
