@@ -238,16 +238,35 @@ grant execute on function public.reserve_portfolio_crm_general_mail(uuid,uuid,te
 grant execute on function public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid,text[]) to service_role;
 
 -- Authenticated mailbox query and reversible state/category operations.
-create or replace function public.cga_mailbox_list(
- p_view text default 'received',
- p_account text default null,
- p_category text default null,
- p_unassigned boolean default false,
- p_search text default null,
- p_limit integer default 30,
- p_offset integer default 0
+-- Shared typed reply graph; no subject/contact inference, no content or CCO.
+create or replace function cga_mail_private.mail_thread_edges()
+returns table(src_direction text,src_id uuid,dst_direction text,dst_id uuid)
+language sql stable security invoker set search_path='' as $cga_edges$
+ with visible as materialized (
+  select 'inbound'::text as direction,m.id,m.outbound_id as parent_id
+  from public.portfolio_crm_inbound m join public.portfolio_crm_inbound_state s on s.message_id=m.id
+  where s.deleted_at is null
+  union all
+  select 'outbound'::text,m.id,m.in_reply_to
+  from public.portfolio_crm_mail m join public.portfolio_crm_outbound_state s on s.message_id=m.id
+  where s.deleted_at is null and s.purged_at is null and m.status='accepted'
+ ), links as (
+  select a.direction as src_direction,a.id as src_id,b.direction as dst_direction,b.id as dst_id
+  from visible a join visible b on b.id=a.parent_id and b.direction<>a.direction
+  where exists(select 1 from public.portfolio_cv_admins adm where adm.user_id=(select auth.uid()) and lower(adm.approved_email)=lower((select auth.jwt()->>'email')))
+ )
+ select src_direction,src_id,dst_direction,dst_id from links
+ union
+ select dst_direction,dst_id,src_direction,src_id from links
+$cga_edges$;
+revoke all on function cga_mail_private.mail_thread_edges() from public,anon,authenticated,service_role;
+grant execute on function cga_mail_private.mail_thread_edges() to authenticated;
+
+create or replace function public.cga_mailbox_list_grouped(
+ p_view text,p_account text,p_category text,p_unassigned boolean,p_search text,
+ p_limit integer,p_offset integer,p_grouped boolean,p_thread_key text
 ) returns jsonb
-language plpgsql stable security invoker set search_path='' as $$
+language plpgsql stable security invoker set search_path='' as $cga_grouped$
 declare result jsonb; term text:=nullif(btrim(p_search),'');
 begin
  if (select auth.uid()) is null or not exists(
@@ -261,7 +280,9 @@ begin
  if p_category is not null and not exists(select 1 from public.portfolio_crm_mail_categories c where c.category_id=p_category and c.active) then raise exception 'invalid_category';end if;
  if p_limit is null or p_limit<1 or p_limit>100 or p_offset is null or p_offset<0 or p_offset>50000 then raise exception 'invalid_page';end if;
  if term is not null and length(term)>200 then raise exception 'invalid_search';end if;
- with messages as (
+ if p_grouped is null or (not p_grouped and p_thread_key is not null)
+  or (p_grouped and p_view='trash')
+  or (p_thread_key is not null and p_thread_key !~ '^(inbound|outbound):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
   select m.id as message_id,'inbound'::text as direction,m.lead_id,m.sender,
    array_to_string(m.recipients,', ') as recipient,m.recipients,m.subject,m.body,
    m.body_limited,m.attachment_count,m.read_at,null::text as status,m.received_at as created_at,
@@ -300,16 +321,89 @@ begin
    and (p_category is null or p_category=any(x.category_ids))
    and (not p_unassigned or (x.direction='inbound' and x.lead_id is null))
    and (term is null or position(lower(term) in lower(concat_ws(' ',x.sender,x.recipient,x.subject,x.body)))>0)
+ )) then raise exception 'invalid_grouping';end if;
+ with recursive messages as (
+  select m.id as message_id,'inbound'::text as direction,m.lead_id,m.sender,
+   array_to_string(m.recipients,', ') as recipient,m.recipients,m.subject,m.body,
+   m.body_limited,m.attachment_count,m.read_at,null::text as status,m.received_at as created_at,
+   s.archived_at,s.deleted_at,s.starred_at,
+   coalesce(array_agg(l.category_id order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_ids,
+   coalesce(array_agg(c.name order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_names
+  from public.portfolio_crm_inbound m
+  join public.portfolio_crm_inbound_state s on s.message_id=m.id
+  left join public.portfolio_crm_inbound_category_links l on l.inbound_id=m.id
+  left join public.portfolio_crm_mail_categories c on c.category_id=l.category_id
+  group by m.id,s.archived_at,s.deleted_at,s.starred_at
+  union all
+  select m.id as message_id,'outbound'::text as direction,m.lead_id,m.sender,
+   m.recipient as recipient,array[m.recipient]::text[] as recipients,m.subject,m.body,
+   false as body_limited,0 as attachment_count,null::timestamptz as read_at,m.status,m.created_at,
+   s.archived_at,s.deleted_at,s.starred_at,
+   coalesce(array_agg(l.category_id order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_ids,
+   coalesce(array_agg(c.name order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_names
+  from public.portfolio_crm_mail m
+  join public.portfolio_crm_outbound_state s on s.message_id=m.id
+  left join public.portfolio_crm_outbound_category_links l on l.outbound_id=m.id
+  left join public.portfolio_crm_mail_categories c on c.category_id=l.category_id
+  where s.purged_at is null
+  group by m.id,s.archived_at,s.deleted_at,s.starred_at
+ ), filtered as (
+  select * from messages x
+  where
+   ((p_view='received' and x.direction='inbound' and x.deleted_at is null and x.archived_at is null)
+    or (p_view='unread' and x.direction='inbound' and x.read_at is null and x.deleted_at is null and x.archived_at is null)
+    or (p_view='sent' and x.direction='outbound' and x.deleted_at is null and x.archived_at is null)
+    or (p_view='starred' and x.starred_at is not null and x.deleted_at is null)
+    or (p_view='archived' and x.archived_at is not null and x.deleted_at is null)
+    or (p_view='trash' and x.deleted_at is not null)
+    or (p_view='pending' and x.direction='inbound' and cardinality(x.category_ids)=0 and x.deleted_at is null and x.archived_at is null))
+   and (p_account is null or case when x.direction='inbound' then p_account=any(x.recipients) else x.sender=p_account end)
+   and (p_category is null or p_category=any(x.category_ids))
+   and (not p_unassigned or (x.direction='inbound' and x.lead_id is null))
+   and (term is null or position(lower(term) in lower(concat_ws(' ',x.sender,x.recipient,x.subject,x.body)))>0)
+ ), edges as materialized (
+  select * from cga_mail_private.mail_thread_edges() where p_grouped
+ ), reach(seed_direction,seed_id,direction,id) as (
+  select f.direction,f.message_id,f.direction,f.message_id from filtered f where p_grouped
+  union
+  select r.seed_direction,r.seed_id,e.dst_direction,e.dst_id from reach r join edges e on e.src_direction=r.direction and e.src_id=r.id
+ ), thread_keys as (
+  select seed_direction,seed_id,min(direction||':'||id::text) as thread_key from reach group by seed_direction,seed_id
+ ), ranked as (
+  select f.*,k.thread_key,count(*) over(partition by k.thread_key) as matching_count,
+   count(*) filter(where f.direction='inbound' and f.read_at is null) over(partition by k.thread_key) as matching_unread,
+   row_number() over(partition by k.thread_key order by f.created_at desc,f.message_id desc,f.direction) as thread_rank
+  from filtered f join thread_keys k on k.seed_direction=f.direction and k.seed_id=f.message_id
+ ), grouped_filtered as (
+  select * from ranked r where (p_thread_key is null and r.thread_rank=1) or r.thread_key=p_thread_key
  )
- select jsonb_build_object(
+ select case when p_grouped then jsonb_build_object(
+  'total',(select count(*) from grouped_filtered),
+  'items',coalesce((select jsonb_agg(to_jsonb(page)-'thread_rank' order by page.created_at desc,page.message_id desc,page.direction)
+    from (select * from grouped_filtered order by created_at desc,message_id desc,direction limit p_limit offset p_offset) page),'[]'::jsonb)
+ ) else jsonb_build_object(
   'total',(select count(*) from filtered),
-  'items',coalesce((
-   select jsonb_agg(to_jsonb(page) order by page.created_at desc,page.message_id desc)
-   from (select * from filtered order by created_at desc,message_id desc limit p_limit offset p_offset) page
-  ),'[]'::jsonb)
- ) into result;
+  'items',coalesce((select jsonb_agg(to_jsonb(page) order by page.created_at desc,page.message_id desc)
+    from (select * from filtered order by created_at desc,message_id desc limit p_limit offset p_offset) page),'[]'::jsonb)
+ ) end into result;
  return result;
-end$$;
+end$cga_grouped$;
+revoke all on function public.cga_mailbox_list_grouped(text,text,text,boolean,text,integer,integer,boolean,text) from public,anon,authenticated,service_role;
+grant execute on function public.cga_mailbox_list_grouped(text,text,text,boolean,text,integer,integer,boolean,text) to authenticated;
+
+create or replace function public.cga_mailbox_list(
+ p_view text default 'received',
+ p_account text default null,
+ p_category text default null,
+ p_unassigned boolean default false,
+ p_search text default null,
+ p_limit integer default 30,
+ p_offset integer default 0
+) returns jsonb
+language plpgsql stable security invoker set search_path='' as $cga_legacy_list$
+begin
+ return public.cga_mailbox_list_grouped(p_view,p_account,p_category,p_unassigned,p_search,p_limit,p_offset,false,null);
+end$cga_legacy_list$;
 
 create or replace function cga_mail_private.cga_mailbox_update_states(
  p_action text,
@@ -777,13 +871,8 @@ begin
   select 'outbound'::text,m.id,m.in_reply_to,m.created_at,m.sender,m.subject,left(m.body,500)
   from public.portfolio_crm_mail m join public.portfolio_crm_outbound_state s on s.message_id=m.id
   where s.deleted_at is null and s.purged_at is null and m.status='accepted'
- ), links as (
-  select a.direction as src_direction,a.id as src_id,b.direction as dst_direction,b.id as dst_id
-  from visible a join visible b on b.id=a.parent_id and b.direction<>a.direction
- ), edges as (
-  select src_direction,src_id,dst_direction,dst_id from links
-  union
-  select dst_direction,dst_id,src_direction,src_id from links
+ ), edges as materialized (
+  select * from cga_mail_private.mail_thread_edges()
  ), connected(direction,id) as (
   select v.direction,v.id from visible v where v.direction=p_direction and v.id=p_message_id
   union
