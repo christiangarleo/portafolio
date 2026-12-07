@@ -17,6 +17,7 @@ const calls=[],notices=[],observations=[],checks=[];
 const sb={from:()=>({select(){return this},eq(){return this},order(){return this},limit:async()=>({data:[{file_id:"fixture-file"}]}),then(resolve){resolve({data:catalog})}}),rpc:async(name,args)=>{
  calls.push({name,args});
  if(name==="cga_outbound_recipients")return {data:{recipient:"fixture@example.invalid",additional_to:[],cc:["copy@example.invalid"],bcc:["hidden@example.invalid"]}};
+ if(name==="cga_mailbox_thread")return {data:{total:1,items:[{message_id:rows[6].message_id,direction:"outbound",created_at:rows[6].created_at,sender:CRM_SENDERS[0],subject:"Respuesta vinculada",preview:"Texto <img src=x onerror=alert(1)>"}]}};
  if(name==="cga_mailbox_list"){
   const r=rows.filter(x=>{
    const v=args.p_view,live=!x.deleted_at,active=live&&!x.archived_at;
@@ -69,6 +70,9 @@ try{
  const c=card("Propuesta sintética");await click(c.querySelector(".cgaMailboxOpen"));const reader=root.querySelector(".cgaMailboxReader"),column=root.querySelector(".cgaMailboxColumn");
  check("safe message text",reader.querySelector(".crmMailBody").textContent.includes("<img")&&!reader.querySelector(".crmMailBody img"));
  check("reader focus",document.activeElement===reader.querySelector("h3"));
+ await click(btn("Ver conversación",reader));const threadPanel=reader.querySelector('[aria-label="Mensajes relacionados"]');
+ check("explicit thread reader safe text",threadPanel.textContent.includes("Respuesta vinculada")&&threadPanel.textContent.includes("<img")&&!threadPanel.querySelector("img")&&calls.some(x=>x.name==="cga_mailbox_thread"&&x.args.p_message_id===rows[0].message_id));
+ await click(btn("Ver conversación",reader));check("thread reader collapse",threadPanel.hidden);
  await click(btn("Reenviar",reader));check("forward routes new draft without copied recipients",calls.some(x=>x.name==="compose"&&x.seed?.to===""&&x.seed?.subject==="Fwd: Propuesta sintética"&&x.seed?.attempt===null));check("reader outside list",!column.contains(reader)&&reader.querySelector("h3").textContent==="Propuesta sintética");
  const desktop=root.clientWidth>=840;check("responsive detail layout",getComputedStyle(reader).display!=="none"&&(getComputedStyle(column).display!=="none")===desktop);await click(btn("Volver a mensajes",reader));check("return focus",document.activeElement===c.querySelector(".cgaMailboxOpen")&&getComputedStyle(column).display!=="none");
  observe("independent desktop reader / mobile detail",true);
