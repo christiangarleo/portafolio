@@ -38,5 +38,11 @@ export function createMailboxService({sb}){
   if(error||!Array.isArray(data)||!data.length)throw Error("No se pudo cargar el catálogo de categorías.");
   return data;
  }
- return {list,update,classify,listCategories};
+ async function thread(direction,id,limit=50){
+  if(!["inbound","outbound"].includes(direction)||typeof id!=="string"||!uuid.test(id)||!Number.isInteger(limit)||limit<1||limit>100)throw new TypeError("Conversación inválida.");
+  const {data,error}=await sb.rpc("cga_mailbox_thread",{p_direction:direction,p_message_id:id,p_limit:limit});
+  if(error||!data||!Array.isArray(data.items)||!Number.isInteger(data.total)||data.total<data.items.length||data.items.length>limit)throw Error("No se pudo consultar la conversación.");
+  return data;
+ }
+ return {list,update,classify,listCategories,thread};
 }
