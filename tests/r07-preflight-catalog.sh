@@ -79,6 +79,8 @@ select jsonb_build_object(
  'reservation_categories',(select jsonb_agg(to_jsonb(m) order by message_id) from public.portfolio_crm_mail_reservation_categories m),
  'recipient_snapshots',(select jsonb_agg(to_jsonb(m) order by message_id) from public.portfolio_crm_mail_reservation_recipients m),
  'preferences',(select jsonb_agg(to_jsonb(m) order by user_id,file_id) from public.portfolio_crm_file_preferences m),
+ 'inbound_personal_tags',(select jsonb_agg(to_jsonb(m) order by user_id,message_id) from public.portfolio_crm_inbound_personal_tags m),
+ 'outbound_personal_tags',(select jsonb_agg(to_jsonb(m) order by user_id,message_id) from public.portfolio_crm_outbound_personal_tags m),
  'purge_audit',(select jsonb_agg(to_jsonb(m) order by direction,message_id) from public.portfolio_crm_mail_purge_audit m));
 SQL
 }
