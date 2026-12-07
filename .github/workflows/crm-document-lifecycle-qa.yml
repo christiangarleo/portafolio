@@ -289,3 +289,26 @@ jobs:
       - name: R07 preliminary catalog-shaped migration rehearsal (offline)
         if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
         run: bash tests/r07-preflight-catalog.sh
+
+  rollback-legacy:
+    if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: fa55c9906a9e2f4a1ed381cbe8754b037d7060fc
+          path: r07-legacy
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact legacy application rollback compatibility (mock only)
+        env:
+          CGA_R07_LEGACY_ROOT: ${{ github.workspace }}/r07-legacy
+        run: |
+          test "$(git -C r07-legacy rev-parse HEAD)" = fa55c9906a9e2f4a1ed381cbe8754b037d7060fc
+          node --test tests/r07-legacy-rollback.test.mjs

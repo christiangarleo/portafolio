@@ -44,4 +44,31 @@ snapshot > "$tmp/after-migration"
 cmp "$tmp/before" "$tmp/after-migration"
 echo "PASS R07 preliminary preserved baseline rows"
 psql_run < tests/r07-preflight-check.sql
+# Test rollback safety with actual published scheduler claim implementation.
+# Load only the exact claim function from the existing reviewed scheduler SQL;
+# do not load dispatcher, activation SQL, cron or any outbound network path.
+python3 - <<'PY' > "$tmp/claim.sql"
+from pathlib import Path
+s=Path("supabase/crm-mail-scheduled.review.sql").read_text()
+start=s.index("create function public.cga_claim_scheduled_mail(")
+end=s.index("create function cga_mail_schedule_private.dispatch()",start)
+print("create schema if not exists cga_mail_schedule_private;")
+print("create table if not exists cga_mail_schedule_private.nonce(digest text primary key,expires_at timestamptz not null);")
+print(s[start:end])
+PY
+psql_run < "$tmp/claim.sql"
+docker cp supabase/crm-mail-i00-rollback-preflight.sql "$container":/tmp/r07-gate.sql
+psql_run -qAt < tests/r07-rollback-guard.sql > "$tmp/rollback.log"
+cat "$tmp/rollback.log"
+grep -q 'R07 rollback pause preserves synthetic V2 draft and queue' "$tmp/rollback.log"
+python3 - "$tmp/rollback.log" <<'PY'
+import json,sys
+lines=open(sys.argv[1]).read().splitlines()
+rows=[line.split("|",1) for line in lines if line.startswith(("t|{","f|{"))]
+assert len(rows)==1,rows
+flag,counts=rows[0]
+counts=json.loads(counts)
+assert flag=="f" and counts["draft_version_or_classification"]==1 and counts["active_or_uncertain_schedule"]==1 and counts["scheduler_not_paused"]==0,counts
+print("PASS R07 rollback gate blocks incompatible data with queue paused")
+PY
 echo "R07 preliminary: catalog-derived tables and legacy reservation RPC; not full production equivalence."
