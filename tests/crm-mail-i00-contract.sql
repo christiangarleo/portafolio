@@ -392,6 +392,67 @@ begin
 end$cga_personal_test$;
 select 'I00 personal tag contract passed';
 
+-- UI preferences: defaults, owner isolation, validation and explicit ACLs.
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('request.jwt.claims','{"email":"admin1@example.invalid"}',false);
+set role authenticated;
+do $cga_prefs_test$
+begin
+ if public.cga_mailbox_get_preferences()<>'{"page_size":30,"grouped":false,"shortcuts_enabled":false}'::jsonb then raise exception 'wrong preference defaults';end if;
+ if public.cga_mailbox_save_preferences(50,true,true)<>'{"page_size":50,"grouped":true,"shortcuts_enabled":true}'::jsonb then raise exception 'preference save mismatch';end if;
+ if public.cga_mailbox_get_preferences()<>'{"page_size":50,"grouped":true,"shortcuts_enabled":true}'::jsonb then raise exception 'preference persistence failed';end if;
+ begin
+  perform public.cga_mailbox_save_preferences(99,true,true);
+  raise exception 'invalid page size accepted';
+ exception when raise_exception then if sqlerrm<>'invalid_preferences' then raise;end if;end;
+ begin
+  perform public.cga_mailbox_save_preferences(30,null,false);
+  raise exception 'null preference accepted';
+ exception when raise_exception then if sqlerrm<>'invalid_preferences' then raise;end if;end;
+end$cga_prefs_test$;
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
+select set_config('request.jwt.claims','{"email":"admin2@example.invalid"}',false);
+set role authenticated;
+do $cga_prefs_test$
+begin
+ if exists(select 1 from public.portfolio_crm_mailbox_preferences) or public.cga_mailbox_get_preferences()<>'{"page_size":30,"grouped":false,"shortcuts_enabled":false}'::jsonb then raise exception 'cross-owner preferences leak';end if;
+ if public.cga_mailbox_save_preferences(20,false,false)<>'{"page_size":20,"grouped":false,"shortcuts_enabled":false}'::jsonb then raise exception 'second owner save failed';end if;
+ if (select count(*) from public.portfolio_crm_mailbox_preferences)<>1 then raise exception 'cross-owner preference visibility';end if;
+end$cga_prefs_test$;
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('request.jwt.claims','{"email":"admin1@example.invalid"}',false);
+set role authenticated;
+do $cga_prefs_test$
+begin
+ if public.cga_mailbox_get_preferences()<>'{"page_size":50,"grouped":true,"shortcuts_enabled":true}'::jsonb then raise exception 'second owner overwrote first';end if;
+ perform public.cga_mailbox_save_preferences(30,false,false);
+ if public.cga_mailbox_get_preferences()<>'{"page_size":30,"grouped":false,"shortcuts_enabled":false}'::jsonb then raise exception 'preference reset failed';end if;
+end$cga_prefs_test$;
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
+select set_config('request.jwt.claims','{"email":"not-admin@example.invalid"}',false);
+set role authenticated;
+do $cga_prefs_test$
+begin
+ if exists(select 1 from public.portfolio_crm_mailbox_preferences) then raise exception 'non-admin preference leak';end if;
+ begin
+  perform public.cga_mailbox_get_preferences();
+  raise exception 'unauthorized preference read';
+ exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;end;
+ begin
+  perform public.cga_mailbox_save_preferences(20,true,true);
+  raise exception 'unauthorized preference mutation';
+ exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;end;
+end$cga_prefs_test$;
+reset role;
+do $cga_prefs_test$
+begin
+ if has_table_privilege('anon','public.portfolio_crm_mailbox_preferences','SELECT') or has_table_privilege('authenticated','public.portfolio_crm_mailbox_preferences','DELETE') or has_function_privilege('anon','public.cga_mailbox_get_preferences()','EXECUTE') or has_function_privilege('service_role','public.cga_mailbox_save_preferences(integer,boolean,boolean)','EXECUTE') then raise exception 'excess preference permissions';end if;
+end$cga_prefs_test$;
+select 'I00 mailbox preference contract passed';
+
 rollback;
 select 'I00 explicit thread contract passed';
 
