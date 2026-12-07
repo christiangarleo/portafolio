@@ -84,6 +84,7 @@ try{
  check("refresh shortcut",fireKey(btn("Actualizar"),"r"));await pause();
  await renderMailGeneralSettings();await click(btn("Restablecer valores",settingsHost));check("reset not yet persisted",mailboxPreferences.page_size===20);
  await click(btn("Guardar preferencias",settingsHost));check("restore default configuration",mailboxPreferences.page_size===30&&!mailboxGroupMode&&!mailboxPreferences.shortcuts_enabled&&root.querySelectorAll(".cgaMailboxMessage").length===30);
+ settingsHost.hidden=true;
  await click(btn("Siguiente"));check("pagination server offset",calls.filter(x=>x.name==="cga_mailbox_list_personal").at(-1).args.p_offset===30);
  await click(btn("Anterior"));
  await click(input("Agrupar conversaciones"));check("grouped server RPC",calls.at(-1).name==="cga_mailbox_list_personal"&&calls.at(-1).args.p_grouped===true&&calls.at(-1).args.p_thread_key===null);
@@ -152,7 +153,7 @@ try{
  check("category layout",getComputedStyle(oldDialog.querySelector(".cgaMailCategoryPicker")).display==="flex");
  const oldCalls=calls.length;isAdmin=false;resetMailboxSession();oldSave.click();await pause();
  check("logout clears state",!root.childNodes.length&&!document.querySelector(".cgaMailboxCategoryDialog")&&mailboxSelected.size===0&&mailboxCategoriesCache===null&&mailboxMode==="received"&&mailboxAccount===""&&mailboxSearch===""&&mailboxCategory===""&&mailboxPage===0&&!mailboxGroupMode&&mailboxThreadKey===null&&mailboxPersonalTag===""&&mailboxPreferences===null&&calls.length===oldCalls);
- isAdmin=true;currentUser={id:"fixture-admin-next"};await loadMailbox();check("new actor clean view",root.querySelector("nav button[aria-pressed=true]").textContent==="Recibidos"&&input("Buscar en Comunicaciones").value==="");
+ isAdmin=true;currentUser={id:"fixture-admin-next"};await loadMailbox();check("new actor clean view",root.querySelector("nav button[aria-pressed=true]").textContent==="Recibidos"&&input("Buscar en Comunicaciones").value===""&&mailboxPreferences.page_size===30&&!mailboxPreferences.shortcuts_enabled);
  check("all observations satisfied",observations.every(x=>x.met));
  const capture=new URLSearchParams(location.search).get("capture");
  if(capture==="list"||capture==="reader"){
