@@ -90,7 +90,7 @@ jobs:
           import re
           html=Path('admin/index.html').read_text()
           style=re.search(r'<style>.*?</style>',html,re.S).group(0)
-          Path('qa-crm-picker.html').write_text('''<!doctype html><html class="cgaModern" data-theme="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1">'''+style+'''<link rel="stylesheet" href="/theme/theme.css"><link rel="stylesheet" href="/theme/modern.css"><link rel="stylesheet" href="/admin/mail-signatures-modal.css"><link rel="stylesheet" href="/admin/operability.css"></head><body><div id="loginPanel" hidden></div><div id="mailComposerHost" class="cgaFormControls"><form id="fixture"><textarea id="source"></textarea></form></div><script type="module">
+          Path('qa-crm-picker.html').write_text('''<!doctype html><html class="cgaModern" data-theme="dark"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">'''+style+'''<link rel="stylesheet" href="/theme/theme.css"><link rel="stylesheet" href="/theme/modern.css"><link rel="stylesheet" href="/admin/mail-signatures-modal.css"><link rel="stylesheet" href="/admin/operability.css"></head><body><div id="loginPanel" hidden></div><div id="mailComposerHost" class="cgaFormControls"><form id="fixture"><textarea id="source"></textarea></form></div><script type="module">
           import {attachMailFormat} from "/admin/mail-format-ui.js";
           document.documentElement.dataset.theme=new URLSearchParams(location.search).get("theme")||"dark";
           const row=(n,title,kind)=>({id:"00000000-0000-4000-8000-"+String(n).padStart(12,"0"),name:"fixture-"+n+".pdf",library_title:title,library_kind:kind,mime:"application/pdf",size:100,scan_status:"clean",scan_sha:"fixture-"+n,sha:"fixture-"+n,library_archived:false});
@@ -115,6 +115,7 @@ jobs:
             d.querySelector(".cgaPickerRow input[type=checkbox]").click();
             const layout=d.querySelector(".cgaPickerLayout");
             const grid=[...layout.querySelectorAll("button")].find(x=>x.textContent==="Cuadrícula"),list=[...layout.querySelectorAll("button")].find(x=>x.textContent==="Lista");
+            assert(grid&&list,"list/grid labels present: "+layout.textContent);
             grid.click();
             assert(grid.getAttribute("aria-pressed")==="true"&&d.querySelector(".cgaPickerList").dataset.presentation==="grid","grid switch");
             assert(d.querySelectorAll(".cgaPickerRow").length===2&&d.querySelector(".cgaPickerRow input[type=checkbox]").checked,"selection survives grid");
@@ -149,8 +150,8 @@ jobs:
             image.querySelector('button[aria-label="Cerrar selector"]').click();
             assert(!image.open&&format.draftState().attachments.length===2,"cancel preserves draft");
             document.body.dataset.qa="pass";
-          }catch(e){document.body.dataset.qa="fail";document.body.dataset.error=e.message;}
-          </script></body></html>''')
+          }catch(e){document.body.dataset.qa="fail";document.body.dataset.error=e.message;document.body.dataset.stack=e.stack||"";}
+          </script></body></html>''',encoding="utf-8")
           PY
           python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/cga-picker-server.log 2>&1 &
           server=$!
