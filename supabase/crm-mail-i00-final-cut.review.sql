@@ -648,10 +648,7 @@ begin
  if p_context is null or p_context not in ('general','followup','rejection') or (p_context='general' and p_lead is not null) or (p_context<>'general' and (p_lead is null or p_recipient is not null)) then return jsonb_build_object('status','invalid');end if;
  if p_additional_to is null or p_cc is null or p_bcc is null or coalesce(array_ndims(p_additional_to),1)<>1 or coalesce(array_ndims(p_cc),1)<>1 or coalesce(array_ndims(p_bcc),1)<>1 then return jsonb_build_object('status','invalid_recipients');end if;
  if cardinality(p_additional_to)+cardinality(p_cc)+cardinality(p_bcc)>9 then return jsonb_build_object('status','invalid_recipients');end if;
- if exists(select 1 from unnest(p_additional_to||p_cc||p_bcc) a where a is null or length(btrim(a))>254 or btrim(a)!~'^[^[:space:]@,;<>[:cntrl:]]+@[^[:space:]@,;<>[:cntrl:]]+[.][^[:space:]@,;<>[:cntrl:]]+
-
-commit;
-) then return jsonb_build_object('status','invalid_recipients');end if;
+ if exists(select 1 from unnest(p_additional_to||p_cc||p_bcc) a where a is null or length(btrim(a))>254 or btrim(a)!~'^[^[:space:]@,;<>[:cntrl:]]+@[^[:space:]@,;<>[:cntrl:]]+[.][^[:space:]@,;<>[:cntrl:]]+$') then return jsonb_build_object('status','invalid_recipients');end if;
  select coalesce(array_agg(lower(btrim(a)) order by lower(btrim(a)) collate "C"),'{}'::text[]) into addrs_to from unnest(p_additional_to) a;
  select coalesce(array_agg(lower(btrim(a)) order by lower(btrim(a)) collate "C"),'{}'::text[]) into addrs_cc from unnest(p_cc) a;
  select coalesce(array_agg(lower(btrim(a)) order by lower(btrim(a)) collate "C"),'{}'::text[]) into addrs_bcc from unnest(p_bcc) a;
@@ -666,10 +663,7 @@ commit;
   select lower(btrim(email)) into primary_address from public.portfolio_cv_leads where id=p_lead for share;
   if not found then return jsonb_build_object('status','unavailable');end if;
  end if;
- if primary_address is null or length(primary_address)>254 or primary_address!~'^[^[:space:]@,;<>[:cntrl:]]+@[^[:space:]@,;<>[:cntrl:]]+[.][^[:space:]@,;<>[:cntrl:]]+
-
-commit;
- or primary_address=any(extras) then return jsonb_build_object('status','invalid_recipients');end if;
+ if primary_address is null or length(primary_address)>254 or primary_address!~'^[^[:space:]@,;<>[:cntrl:]]+@[^[:space:]@,;<>[:cntrl:]]+[.][^[:space:]@,;<>[:cntrl:]]+$' or primary_address=any(extras) then return jsonb_build_object('status','invalid_recipients');end if;
  if existing then
   select * into snapshot from public.portfolio_crm_mail_reservation_recipients where message_id=p_id;
   if found then
@@ -713,7 +707,7 @@ alter table public.portfolio_crm_drafts add constraint portfolio_crm_drafts_payl
  jsonb_typeof(payload)='object' and octet_length(payload::text)<=24000
  and payload ?& array['v','sender','to','subject','source','rich','signature','reply','attempt']
  and ((payload->'v'='1'::jsonb and not (payload ? 'recipient_fields')) or
- (payload->'v'='2'::jsonb and jsonb_typeof(payload->'recipient_fields')='object'
+ (payload->'v'='2'::jsonb and payload ? 'recipient_fields' and jsonb_typeof(payload->'recipient_fields')='object'
   and (payload->'recipient_fields') ?& array['additional_to','cc','bcc']
   and (payload->'recipient_fields')-array['additional_to','cc','bcc']='{}'::jsonb
   and jsonb_typeof(payload->'recipient_fields'->'additional_to')='string'
