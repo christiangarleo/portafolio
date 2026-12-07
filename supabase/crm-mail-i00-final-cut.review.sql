@@ -966,4 +966,46 @@ end$cga_thread$;
 revoke all on function public.cga_mailbox_thread(text,uuid,integer) from public,anon,authenticated,service_role;
 grant execute on function public.cga_mailbox_thread(text,uuid,integer) to authenticated;
 
+
+-- Preferences are UI-only, never part of message, delivery or retention policy.
+create table if not exists public.portfolio_crm_mailbox_preferences(
+ user_id uuid primary key,
+ page_size integer not null default 30 check(page_size in (20,30,50)),
+ grouped boolean not null default false,
+ shortcuts_enabled boolean not null default false
+);
+alter table public.portfolio_crm_mailbox_preferences enable row level security;
+revoke all on public.portfolio_crm_mailbox_preferences from public,anon,authenticated,service_role;
+grant select,insert,update on public.portfolio_crm_mailbox_preferences to authenticated;
+do $cga_prefs_policy$
+begin
+ if not exists(select 1 from pg_policies where schemaname='public' and tablename='portfolio_crm_mailbox_preferences' and policyname='Approved owner manages mailbox preferences') then
+  create policy "Approved owner manages mailbox preferences" on public.portfolio_crm_mailbox_preferences for all to authenticated
+  using(user_id=(select auth.uid()) and exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))))
+  with check(user_id=(select auth.uid()) and exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))));
+ end if;
+end$cga_prefs_policy$;
+create or replace function public.cga_mailbox_get_preferences()
+returns jsonb language plpgsql stable security invoker set search_path='' as $cga_prefs_get$
+declare actor uuid:=(select auth.uid()); result jsonb;
+begin
+ if actor is null or not exists(select 1 from public.portfolio_cv_admins a where a.user_id=actor and lower(a.approved_email)=lower((select auth.jwt()->>'email'))) then raise exception 'forbidden';end if;
+ select jsonb_build_object('page_size',p.page_size,'grouped',p.grouped,'shortcuts_enabled',p.shortcuts_enabled) into result from public.portfolio_crm_mailbox_preferences p where p.user_id=actor;
+ return coalesce(result,jsonb_build_object('page_size',30,'grouped',false,'shortcuts_enabled',false));
+end$cga_prefs_get$;
+revoke all on function public.cga_mailbox_get_preferences() from public,anon,authenticated,service_role;
+grant execute on function public.cga_mailbox_get_preferences() to authenticated;
+create or replace function public.cga_mailbox_save_preferences(p_page_size integer,p_grouped boolean,p_shortcuts_enabled boolean)
+returns jsonb language plpgsql security invoker set search_path='' as $cga_prefs_save$
+declare actor uuid:=(select auth.uid());
+begin
+ if actor is null or not exists(select 1 from public.portfolio_cv_admins a where a.user_id=actor and lower(a.approved_email)=lower((select auth.jwt()->>'email'))) then raise exception 'forbidden';end if;
+ if p_page_size is null or p_page_size not in (20,30,50) or p_grouped is null or p_shortcuts_enabled is null then raise exception 'invalid_preferences';end if;
+ insert into public.portfolio_crm_mailbox_preferences(user_id,page_size,grouped,shortcuts_enabled) values(actor,p_page_size,p_grouped,p_shortcuts_enabled)
+ on conflict(user_id) do update set page_size=excluded.page_size,grouped=excluded.grouped,shortcuts_enabled=excluded.shortcuts_enabled;
+ return public.cga_mailbox_get_preferences();
+end$cga_prefs_save$;
+revoke all on function public.cga_mailbox_save_preferences(integer,boolean,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.cga_mailbox_save_preferences(integer,boolean,boolean) to authenticated;
+
 commit;
