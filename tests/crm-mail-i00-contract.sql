@@ -264,7 +264,7 @@ update public.portfolio_crm_inbound set outbound_id='99100000-0000-4000-8000-000
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 select set_config('request.jwt.claims','{"email":"admin1@example.invalid"}',false);
 set role authenticated;
-do $declare r jsonb;begin
+do $cga_test$declare r jsonb;begin
  r:=public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000001',50);
  if (r->>'total')::integer<>3 or jsonb_array_length(r->'items')<>3 then raise exception 'thread graph/cycle failed: %',r;end if;
  if exists(select 1 from jsonb_array_elements(r->'items') item where item->>'message_id' in ('99000000-0000-4000-8000-000000000003','99100000-0000-4000-8000-000000000003') or item ? 'bcc' or item ? 'recipient') then raise exception 'unrelated or private metadata leaked';end if;
@@ -282,21 +282,21 @@ do $declare r jsonb;begin
   perform public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000001',101);
   raise exception 'invalid thread limit accepted';
  exception when raise_exception then if sqlerrm<>'invalid_thread' then raise;end if;end;
-end$;
+end$cga_test$;
 reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
 select set_config('request.jwt.claims','{"email":"not-admin@example.invalid"}',false);
 set role authenticated;
-do $begin
+do $cga_test$begin
  begin
   perform public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000001',50);
   raise exception 'unauthorized thread query';
  exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;end;
-end$;
+end$cga_test$;
 reset role;
-do $begin
+do $cga_test$begin
  if has_function_privilege('anon','public.cga_mailbox_thread(text,uuid,integer)','EXECUTE') or has_function_privilege('service_role','public.cga_mailbox_thread(text,uuid,integer)','EXECUTE') then raise exception 'excess thread RPC permissions';end if;
-end$;
+end$cga_test$;
 rollback;
 select 'I00 explicit thread contract passed';
 
