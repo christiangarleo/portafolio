@@ -329,6 +329,8 @@ begin
   or array_position(in_ids,null::uuid) is not null or array_position(out_ids,null::uuid) is not null
   or cardinality(in_ids)<>(select count(distinct x) from unnest(in_ids) as t(x))
   or cardinality(out_ids)<>(select count(distinct x) from unnest(out_ids) as t(x)) then raise exception 'invalid_message_ids';end if;
+ -- Lock order: reserve/purge lock before any message/state row lock.
+ perform pg_advisory_xact_lock(120039871,20261127);
  if p_action in ('read','unread') then
   if cardinality(out_ids)>0 then raise exception 'read_state_is_inbound_only';end if;
   update public.portfolio_crm_inbound set read_at=case when p_action='read' then clock_timestamp() else null end where id=any(in_ids);
@@ -402,6 +404,8 @@ begin
   or cardinality(cats)<>(select count(distinct x) from unnest(cats) as t(x))
   or (cardinality(out_ids)>0 and cardinality(cats)=0) then raise exception 'invalid_categories';end if;
  if cardinality(cats)<>(select count(*) from public.portfolio_crm_mail_categories where category_id=any(cats) and active) then raise exception 'invalid_categories';end if;
+ -- Same transaction lock as reservation, purge and other administrative mutations.
+ perform pg_advisory_xact_lock(120039871,20261127);
  if cardinality(in_ids)>0 and (select count(*) from public.portfolio_crm_inbound where id=any(in_ids))<>cardinality(in_ids) then raise exception 'message_not_found_or_forbidden';end if;
  if cardinality(out_ids)>0 and (select count(*) from public.portfolio_crm_mail where id=any(out_ids))<>cardinality(out_ids) then raise exception 'message_not_found_or_forbidden';end if;
  -- Serialize edits of the same message and reject classification in trash.
