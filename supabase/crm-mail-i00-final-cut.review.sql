@@ -753,4 +753,56 @@ alter table public.portfolio_crm_drafts add constraint portfolio_crm_drafts_payl
 
 -- Purge activation deliberately separated from schema review. No cron installed by I00 candidate.
 
+
+-- Read-only conversation graph. Never infer a relationship from subject,
+-- sender, lead, recipient, or similar text. RLS applies to both directions.
+create or replace function public.cga_mailbox_thread(
+ p_direction text,p_message_id uuid,p_limit integer default 50
+) returns jsonb language plpgsql stable security invoker set search_path='' as $
+declare result jsonb;
+begin
+ if (select auth.uid()) is null or not exists(
+  select 1 from public.portfolio_cv_admins a
+  where a.user_id=(select auth.uid())
+    and lower(a.approved_email)=lower((select auth.jwt()->>'email'))
+ ) then raise exception 'forbidden';end if;
+ if p_direction is null or p_direction not in ('inbound','outbound') or p_message_id is null
+  or p_limit is null or p_limit<1 or p_limit>100 then raise exception 'invalid_thread';end if;
+ with recursive visible as materialized (
+  select 'inbound'::text as direction,m.id,m.outbound_id as parent_id,
+   m.received_at as created_at,m.sender,m.subject,left(m.body,500) as preview
+  from public.portfolio_crm_inbound m join public.portfolio_crm_inbound_state s on s.message_id=m.id
+  where s.deleted_at is null
+  union all
+  select 'outbound'::text,m.id,m.in_reply_to,m.created_at,m.sender,m.subject,left(m.body,500)
+  from public.portfolio_crm_mail m join public.portfolio_crm_outbound_state s on s.message_id=m.id
+  where s.deleted_at is null and s.purged_at is null and m.status='accepted'
+ ), links as (
+  select a.direction as src_direction,a.id as src_id,b.direction as dst_direction,b.id as dst_id
+  from visible a join visible b on b.id=a.parent_id and b.direction<>a.direction
+ ), edges as (
+  select src_direction,src_id,dst_direction,dst_id from links
+  union
+  select dst_direction,dst_id,src_direction,src_id from links
+ ), connected(direction,id) as (
+  select v.direction,v.id from visible v where v.direction=p_direction and v.id=p_message_id
+  union
+  select e.dst_direction,e.dst_id from connected c join edges e on e.src_direction=c.direction and e.src_id=c.id
+ ), related as (
+  select v.direction,v.id as message_id,v.created_at,v.sender,v.subject,v.preview
+  from connected c join visible v on v.direction=c.direction and v.id=c.id
+  where (v.direction,v.id)<>(p_direction,p_message_id)
+ )
+ select jsonb_build_object(
+  'found',exists(select 1 from connected),
+  'total',(select count(*) from related),
+  'items',coalesce((select jsonb_agg(to_jsonb(page) order by page.created_at desc,page.direction,page.message_id)
+    from (select * from related order by created_at desc,direction,message_id limit p_limit) page),'[]'::jsonb)
+ ) into result;
+ if not (result->>'found')::boolean then raise exception 'thread_not_found';end if;
+ return result-'found';
+end$;
+revoke all on function public.cga_mailbox_thread(text,uuid,integer) from public,anon,authenticated,service_role;
+grant execute on function public.cga_mailbox_thread(text,uuid,integer) to authenticated;
+
 commit;
