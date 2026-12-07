@@ -143,6 +143,16 @@ def run():
     assert_eq(f"select category_ids::text from public.portfolio_crm_mail_reservation_categories where message_id='{mid}';","{general,prospectos}")
     assert_eq("select count(*) from cron.job where jobname='cga-crm-mail-trash-purge';","0")
     print("R05: 10 verified overlapping transaction scenarios; no external delivery.",flush=True)
+    def multi(mid, primary, hidden):
+        return "select public.cga_reserve_mail_recipients('{}','{}','{}',null,'CGM20 race','Body','general',null,'hola@christianarleo.com',array['general'],'{{}}','{{}}',array['{}'])".format(mid,ACTOR,primary,hidden)
+    m1="72000000-0000-4000-8000-000000000001"
+    a,b=race("cgm20_same_intent",SERVICE+multi(m1,"r-multi1@example.invalid","r-hidden1@example.invalid"),SERVICE+multi(m1,"r-multi1@example.invalid","r-hidden1@example.invalid"))
+    assert '"status": "reserved"' in a and '"status": "pending"' in b,(a,b)
+    assert_eq("select count(*) from public.portfolio_crm_mail_reservation_recipients where message_id='{}';".format(m1),"1")
+    m2="72000000-0000-4000-8000-000000000002"
+    a,b=race("cgm20_changed_bcc",SERVICE+multi(m2,"r-multi2@example.invalid","r-hidden2@example.invalid"),SERVICE+multi(m2,"r-multi2@example.invalid","r-hidden-changed@example.invalid"))
+    assert '"status": "reserved"' in a and '"status": "conflict"' in b,(a,b)
+    print("CGM20: two overlapping recipient-reservation scenarios.",flush=True)
 
 if __name__ == "__main__":
     run()

@@ -28,7 +28,8 @@ export function decodeRecipientIntent(input){
  if(queued&&(external||input.context!=="general"||input.recipient!==""))throw Error("invalid_recipients");
  const context=external?input.context.slice(0,-9):input?.context;
  if(!["general","rejection","followup"].includes(context))throw Error("invalid");
- const primary=context==="general"?normalizeAddress(queued?input.primary_recipient:input.recipient):null;
+ const primary=context==="general"?normalizeAddress(queued?input.primary_recipient:input.recipient):external?normalizeAddress(input.expected_recipient):null;
+ if(input?.expected_recipient!==undefined&&(!external||context==="general"))throw Error("invalid_recipients");
  if(!queued&&input?.primary_recipient!==undefined)throw Error("invalid_recipients");
  const extra=normalizeExtraRecipients(input,primary);
  const multi=queued||external;
@@ -41,7 +42,7 @@ export function makeQueuedRecipientPayload(intent){
 export function providerRecipients(reservation,intent){
  const primary=normalizeAddress(reservation?.recipient);
  if(intent.primary!==null&&primary!==intent.primary)throw Error("reservation_mismatch");
- if(!intent.multi)return {to:[primary]};
+ if(!intent.multi){if(hasExtraRecipients(normalizeExtraRecipients(reservation,primary)))throw Error("reservation_mismatch");return {to:[primary]};}
  const stored=normalizeExtraRecipients(reservation,primary);
  if(!keys.every(k=>Array.isArray(reservation[k])&&JSON.stringify(stored[k])===JSON.stringify(intent.extra[k])))throw Error("reservation_mismatch");
  return {to:[primary,...stored.additional_to],...(stored.cc.length?{cc:stored.cc}:{}),...(stored.bcc.length?{bcc:stored.bcc}:{})};

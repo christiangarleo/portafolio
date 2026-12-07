@@ -45,3 +45,13 @@ test("conflict or inconsistent reservation never sends",async()=>{
  const r=await deliverMail({db:{rpc:async()=>({data})},user,input:base,reply,multiRecipientEnabled:true,fetcher:()=>{throw Error("unexpected send")}});
  assert.ok(["conflict","uncertain"].includes(r.data.status));}
 });
+
+test("lead multi-recipient intent requires the explicitly confirmed primary",async()=>{
+ const lead={...base,context:"followup_multi_v1",lead_id:id,expected_recipient:"lead@example.invalid"};
+ delete lead.recipient;
+ assert.equal(decodeRecipientIntent(lead).primary,"lead@example.invalid");
+ assert.throws(()=>decodeRecipientIntent({...lead,expected_recipient:undefined}));
+ assert.throws(()=>decodeRecipientIntent({...lead,cc:["lead@example.invalid"]}));
+ let args;const r=await deliverMail({db:{rpc:async(_n,p)=>{args=p;return {data:{status:"recipient_changed"}}}},user,input:lead,reply,multiRecipientEnabled:true,fetcher:()=>{throw Error("must not send")}});
+ assert.equal(r.data.status,"recipient_changed");assert.equal(args.p_recipient,"lead@example.invalid");
+});

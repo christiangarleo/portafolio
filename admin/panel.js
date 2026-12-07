@@ -10,7 +10,7 @@ import {scheduleCall,askSchedule} from "./mail-schedule-ui.js?v=1";
 import { sentText } from "./mail-format.js?v=4";
 import {createMailboxService} from "./mailbox-state.mjs?v=1";
 import {loadMailCategories,createMailCategoryPicker} from "./mail-category-ui.mjs?v=1";
-import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=29-cgm20";
+import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=30-cgm20";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 const mailboxService=createMailboxService({sb});
 const el=id=>document.getElementById(id);

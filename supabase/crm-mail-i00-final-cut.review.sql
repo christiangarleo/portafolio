@@ -645,7 +645,7 @@ declare prior public.portfolio_crm_mail%rowtype; snapshot public.portfolio_crm_m
 begin
  if current_user<>'service_role' then raise exception 'forbidden';end if;
  if not exists(select 1 from public.portfolio_cv_admins where user_id=p_actor) then return jsonb_build_object('status','forbidden');end if;
- if p_context is null or p_context not in ('general','followup','rejection') or (p_context='general' and p_lead is not null) or (p_context<>'general' and (p_lead is null or p_recipient is not null)) then return jsonb_build_object('status','invalid');end if;
+ if p_context is null or p_context not in ('general','followup','rejection') or (p_context='general' and p_lead is not null) or (p_context<>'general' and p_lead is null) then return jsonb_build_object('status','invalid');end if;
  if p_additional_to is null or p_cc is null or p_bcc is null or coalesce(array_ndims(p_additional_to),1)<>1 or coalesce(array_ndims(p_cc),1)<>1 or coalesce(array_ndims(p_bcc),1)<>1 then return jsonb_build_object('status','invalid_recipients');end if;
  if cardinality(p_additional_to)+cardinality(p_cc)+cardinality(p_bcc)>9 then return jsonb_build_object('status','invalid_recipients');end if;
  if exists(select 1 from unnest(p_additional_to||p_cc||p_bcc) a where a is null or length(btrim(a))>254 or btrim(a)!~'^[^[:space:]@,;<>[:cntrl:]]+@[^[:space:]@,;<>[:cntrl:]]+[.][^[:space:]@,;<>[:cntrl:]]+$') then return jsonb_build_object('status','invalid_recipients');end if;
@@ -653,6 +653,7 @@ begin
  select coalesce(array_agg(lower(btrim(a)) order by lower(btrim(a)) collate "C"),'{}'::text[]) into addrs_cc from unnest(p_cc) a;
  select coalesce(array_agg(lower(btrim(a)) order by lower(btrim(a)) collate "C"),'{}'::text[]) into addrs_bcc from unnest(p_bcc) a;
  extras:=addrs_to||addrs_cc||addrs_bcc;
+ if p_context<>'general' and cardinality(extras)>0 and p_recipient is null then return jsonb_build_object('status','invalid_recipients');end if;
  if cardinality(extras)<>(select count(distinct a) from unnest(extras) a) then return jsonb_build_object('status','invalid_recipients');end if;
  perform pg_advisory_xact_lock(120039871,20261127);
  select * into prior from public.portfolio_crm_mail where id=p_id;
@@ -664,6 +665,7 @@ begin
   if not found then return jsonb_build_object('status','unavailable');end if;
  end if;
  if primary_address is null or length(primary_address)>254 or primary_address!~'^[^[:space:]@,;<>[:cntrl:]]+@[^[:space:]@,;<>[:cntrl:]]+[.][^[:space:]@,;<>[:cntrl:]]+$' or primary_address=any(extras) then return jsonb_build_object('status','invalid_recipients');end if;
+ if p_context<>'general' and p_recipient is not null and primary_address is distinct from lower(btrim(p_recipient)) then return jsonb_build_object('status','recipient_changed');end if;
  if existing then
   select * into snapshot from public.portfolio_crm_mail_reservation_recipients where message_id=p_id;
   if found then

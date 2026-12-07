@@ -160,7 +160,9 @@ jobs:
         run: |
           docker run --rm -d --name cga-schedule-pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
           trap 'docker rm -f cga-schedule-pg >/dev/null 2>&1 || true' EXIT
-          for i in $(seq 1 30); do docker exec cga-schedule-pg pg_isready -U postgres && break; sleep 1; done
+          ready=0
+          for i in $(seq 1 60); do if docker exec cga-schedule-pg pg_isready -h 127.0.0.1 -U postgres; then ready=1; break; fi; sleep 1; done
+          test "$ready" = 1
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-mail-fixture.sql
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < supabase/crm-mail-scheduled.review.sql
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-mail-contract.sql
@@ -260,11 +262,13 @@ jobs:
           if-no-files-found: error
 
       - name: I00 mail state contract
-        if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        if: always() && github.ref_name == 'qa/crm-i00-final-cut-20261206'
         run: |
           docker run --rm -d --name cga-i00-pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
           trap 'docker rm -f cga-i00-pg >/dev/null 2>&1 || true' EXIT
-          for i in $(seq 1 30); do docker exec cga-i00-pg pg_isready -U postgres && break; sleep 1; done
+          ready=0
+          for i in $(seq 1 60); do if docker exec cga-i00-pg pg_isready -h 127.0.0.1 -U postgres; then ready=1; break; fi; sleep 1; done
+          test "$ready" = 1
           docker cp supabase/crm-mail-i00-final-cut.review.sql cga-i00-pg:/tmp/i00.sql
           docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/crm-mail-i00-fixture.sql
           docker exec cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 -f /tmp/i00.sql

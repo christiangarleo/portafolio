@@ -44,10 +44,15 @@ do $$begin
 end$$;
 reset role;
 insert into public.portfolio_cv_leads(id,email,contact_preference,decision_status) values('80000000-0000-4000-8000-000000000020','cgm20-blocked@example.invalid','empresa_contacta','avanzar');
+insert into public.portfolio_cv_leads(id,email,contact_preference,decision_status) values('80000000-0000-4000-8000-000000000025','cgm20-lead@example.invalid','contactar','avanzar');
 set role service_role;
 do $$
 declare a uuid:='00000000-0000-4000-8000-000000000001'; r jsonb;
 begin
+ r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000026',a,'old@example.invalid','80000000-0000-4000-8000-000000000025','Lead','Body','followup',null,'hola@christianarleo.com',array['general'],'{}',array['copy-lead@example.invalid'],'{}');
+ if r->>'status'<>'recipient_changed' then raise exception 'changed lead address accepted';end if;
+ r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000027',a,'cgm20-lead@example.invalid','80000000-0000-4000-8000-000000000025','Lead','Body','followup',null,'hola@christianarleo.com',array['general'],'{}',array['copy-lead@example.invalid'],'{}');
+ if r->>'status'<>'reserved' or r->>'recipient'<>'cgm20-lead@example.invalid' then raise exception 'confirmed lead reservation failed';end if;
  r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000021',a,'cgm20-new@example.invalid',null,'Blocked','Body','general',null,'hola@christianarleo.com',array['general'],'{}',array['cgm20-blocked@example.invalid'],'{}');
  if r->>'status'<>'contact_blocked' then raise exception 'blocked copied recipient allowed';end if;
 end$$;
