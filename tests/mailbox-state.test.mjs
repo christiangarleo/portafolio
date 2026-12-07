@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createMailboxService,groupMailboxItems} from "../admin/mailbox-state.mjs";
+import {createMailboxService,groupMailboxItems,normalizePersonalMailTags} from "../admin/mailbox-state.mjs";
 import {normalizeMailCategoryIds} from "../admin/mail-category-ui.mjs";
 const inId="10000000-0000-4000-8000-000000000001",outId="20000000-0000-4000-8000-000000000002";
 test("mailbox selection groups inbound and outbound ids and rejects invalid or duplicate rows",()=>{
@@ -27,4 +27,21 @@ test("mailbox service sends server filters and atomically groups state/classific
  assert.deepEqual(calls[1].args.p_inbound_ids,[inId]);assert.deepEqual(calls[1].args.p_outbound_ids,[outId]);
  assert.deepEqual(calls[2].args.p_categories,["general"]);
  await assert.rejects(()=>service.update("read",[{direction:"outbound",id:outId}]));
+});
+
+test("personal tags normalize and reject invalid, duplicate or oversized values",()=>{
+ assert.deepEqual(normalizePersonalMailTags([" Seguimiento ","Crédito"]),["Seguimiento","Crédito"]);
+ assert.deepEqual(normalizePersonalMailTags([]),[]);
+ assert.throws(()=>normalizePersonalMailTags(["Foo","foo"]));
+ assert.throws(()=>normalizePersonalMailTags(["a,b"]));
+ assert.throws(()=>normalizePersonalMailTags(["a".repeat(33)]));
+ assert.throws(()=>normalizePersonalMailTags(Array.from({length:9},(_,i)=>"tag"+i)));
+});
+test("personal tags use independent RPCs and server-side filters",async()=>{
+ const calls=[];const service=createMailboxService({sb:{rpc:async(name,args)=>{calls.push({name,args});return {data:name==="cga_mailbox_list_personal"?{items:[],total:0}:name==="cga_mailbox_personal_tag_catalog"?["Seguimiento"]:{tags:args.p_tags}};}}});
+ assert.deepEqual(await service.listPersonalTags(),["Seguimiento"]);
+ assert.deepEqual(await service.setPersonalTags({direction:"inbound",id:inId},["Seguimiento"]),["Seguimiento"]);
+ await service.list({personal:true,tag:"Seguimiento",grouped:true});
+ assert.equal(calls[1].name,"cga_mailbox_set_personal_tags");assert.equal(calls[2].name,"cga_mailbox_list_personal");assert.equal(calls[2].args.p_tag,"Seguimiento");assert.equal(calls[2].args.p_grouped,true);
+ await assert.rejects(()=>service.list({tag:"Seguimiento"}));
 });
