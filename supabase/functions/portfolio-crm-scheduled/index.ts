@@ -20,6 +20,7 @@ Deno.serve(async req=>{
  if(req.method!=="POST"||(origin&&!origins.has(origin)))return reply(403,{status:"forbidden"});
  const key=Deno.env.get("RESEND_CRM_API_KEY"),filesEnabled=Deno.env.get("PORTFOLIO_CRM_FILES_ENABLED")==="true";
  const ready=Boolean(key)&&Deno.env.get("PORTFOLIO_CRM_MAIL_ENABLED")==="true";
+ const multiRecipientEnabled=Deno.env.get("PORTFOLIO_CRM_MULTI_RECIPIENT_ENABLED")==="true";
  const nonce=req.headers.get("X-CGA-Schedule-Nonce");
  if(nonce!==null){
   if(origin||!/^[a-f0-9]{64}$/.test(nonce))return reply(403,{status:"forbidden"});
@@ -33,7 +34,7 @@ Deno.serve(async req=>{
    if(error||!user){detail="identity_unavailable";}
    else if(!await approved(user)){status="failed";detail="forbidden";}
    else{
-    const response=await deliverMail({db,user,input:job.payload,key:key!,filesEnabled,reply});
+    const response=await deliverMail({db,user,input:job.payload,key:key!,filesEnabled,reply,multiRecipientEnabled});
     const result=await response.json(),code=result.status;
     const outcome=classifyDispatchResult(code);status=outcome.status;detail=outcome.detail;
    }
@@ -48,14 +49,14 @@ Deno.serve(async req=>{
  if(!await approved(user))return reply(403,{status:"forbidden"});
  let input;try{const raw=await req.text();if(raw.length>24000)return reply(413,{status:"invalid"});input=JSON.parse(raw);}catch{return reply(400,{status:"invalid"});}
  const action=input?.action;
- if(action==="capabilities")return reply(200,{status:"ok",enabled:ready&&await enabled()});
+ if(action==="capabilities")return reply(200,{status:"ok",enabled:ready&&await enabled(),multi_recipient:ready&&multiRecipientEnabled});
  if(action==="list"||action==="lookup"){
   if(action==="lookup"&&!uuid.test(input.id||""))return reply(400,{status:"invalid"});
   let query=db.from(table).select("id,status,scheduled_at,detail,payload").eq("actor_id",user.id);
   if(action==="lookup")query=query.eq("id",input.id);
   const r=await query.order("scheduled_at",{ascending:false}).limit(action==="lookup"?1:100);
   if(r.error)return reply(503,{status:"storage_unavailable"});
-  return reply(200,{status:"ok",items:(r.data||[]).map(x=>({id:x.id,status:x.status,scheduled_at:x.scheduled_at,detail:x.detail,subject:x.payload.subject,sender:x.payload.sender,recipient:x.payload.recipient,categories:Array.isArray(x.payload.categories)?x.payload.categories:["general"]}))});
+  return reply(200,{status:"ok",items:(r.data||[]).map(x=>({id:x.id,status:x.status,scheduled_at:x.scheduled_at,detail:x.detail,subject:x.payload.subject,sender:x.payload.sender,recipient:x.payload.recipient_contract==="multi-v1"?x.payload.primary_recipient:x.payload.recipient,categories:Array.isArray(x.payload.categories)?x.payload.categories:["general"]}))});
  }
  if(!uuid.test(input?.id||""))return reply(400,{status:"invalid"});
  if(action==="cancel"||action==="reschedule"){
@@ -67,7 +68,7 @@ Deno.serve(async req=>{
  if(action!=="schedule")return reply(400,{status:"invalid"});
  if(!ready||!await enabled())return reply(200,{status:"schedule_disabled"});
  if(typeof input.scheduled_at!=="string"||!Number.isFinite(Date.parse(input.scheduled_at)))return reply(200,{status:"invalid_date"});
- return deliverMail({db,user,input,key:key!,filesEnabled,reply,enqueue:async payload=>{
+ return deliverMail({db,user,input,key:key!,filesEnabled,reply,multiRecipientEnabled,enqueue:async payload=>{
   const r=await db.rpc("cga_enqueue_scheduled_mail",{p_id:payload.id,p_actor:user.id,p_payload:payload,p_when:input.scheduled_at});
   return r.error?reply(503,{status:"storage_unavailable"}):reply(200,r.data);
  }});

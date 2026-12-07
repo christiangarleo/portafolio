@@ -569,6 +569,7 @@ begin
     and m.context='general' and m.lead_id is null and m.reply_address is null and m.in_reply_to is null
     and s.purged_at is null
     and not exists(select 1 from public.portfolio_crm_inbound i where i.outbound_id=m.id)
+    and not exists(select 1 from public.portfolio_crm_mail_reservation_recipients r where r.message_id=m.id)
   order by s.deleted_at,m.id limit p_limit for update of m,s skip locked
  loop
   begin
@@ -585,6 +586,124 @@ begin
  return jsonb_build_object('inbound_purged',inbound_purged,'outbound_purged',outbound_purged);
 end$$;
 revoke all on function cga_mail_private.purge_expired_trash(integer) from public,anon,authenticated,service_role;
+
+
+-- CGM-20 candidate. No grants to browser roles, no provider or runtime activation.
+-- The primary recipient stays in the existing canonical ledger; extras are immutable.
+create table if not exists public.portfolio_crm_mail_reservation_recipients(
+ message_id uuid primary key references public.portfolio_crm_mail(id) on delete restrict,
+ additional_to text[] not null,
+ cc text[] not null,
+ bcc text[] not null,
+ check(cardinality(additional_to)+cardinality(cc)+cardinality(bcc) between 1 and 9),
+ check(array_position(additional_to,null) is null and array_position(cc,null) is null and array_position(bcc,null) is null)
+);
+alter table public.portfolio_crm_mail_reservation_recipients enable row level security;
+revoke all on public.portfolio_crm_mail_reservation_recipients from public,anon,authenticated,service_role;
+grant select,insert on public.portfolio_crm_mail_reservation_recipients to service_role;
+
+-- Charge historical one-recipient rows as one; charge new reservations per
+-- recipient, under the same transaction lock as all legacy reservation overloads.
+create or replace function public.cga_mail_recipient_units_24h()
+returns bigint language sql volatile security invoker set search_path='' as $
+ select coalesce(sum(1+coalesce(cardinality(r.additional_to)+cardinality(r.cc)+cardinality(r.bcc),0)),0)::bigint
+ from public.portfolio_crm_mail m left join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
+ where m.created_at>clock_timestamp()-interval '24 hours'
+$;
+revoke all on function public.cga_mail_recipient_units_24h() from public,anon,authenticated,service_role;
+grant execute on function public.cga_mail_recipient_units_24h() to service_role;
+
+-- Older reservation callers must not bypass the weighted quota or retry an
+-- address that occurred only as a hidden/copy recipient in an earlier message.
+create or replace function cga_mail_private.guard_recipient_insert()
+returns trigger language plpgsql security definer set search_path='' as $
+begin
+ perform pg_advisory_xact_lock(120039871,20261127);
+ if new.created_at>clock_timestamp()-interval '24 hours' and public.cga_mail_recipient_units_24h()>=90 then
+  raise exception 'cga_recipient_limit' using errcode='P0001';
+ end if;
+ if exists(select 1 from public.portfolio_crm_mail m join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
+   where lower(btrim(new.recipient))=any(r.additional_to||r.cc||r.bcc) and m.status in ('pending','uncertain') and m.created_at>clock_timestamp()-interval '24 hours') then
+  raise exception 'cga_recipient_uncertain' using errcode='P0001';
+ end if;
+ if exists(select 1 from public.portfolio_crm_mail m join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
+   where lower(btrim(new.recipient))=any(r.additional_to||r.cc||r.bcc) and m.status='accepted' and m.sender=new.sender and m.subject=new.subject and m.body=new.body and m.created_at>clock_timestamp()-interval '10 minutes') then
+  raise exception 'cga_recipient_duplicate' using errcode='P0001';
+ end if;
+ return new;
+end$;
+revoke all on function cga_mail_private.guard_recipient_insert() from public,anon,authenticated,service_role;
+drop trigger if exists cga_mail_recipient_guard on public.portfolio_crm_mail;
+create trigger cga_mail_recipient_guard before insert on public.portfolio_crm_mail for each row execute function cga_mail_private.guard_recipient_insert();
+
+create or replace function public.cga_reserve_mail_recipients(
+ p_id uuid,p_actor uuid,p_recipient text,p_lead uuid,p_subject text,p_body text,p_context text,p_reply uuid,p_sender text,
+ p_categories text[],p_additional_to text[],p_cc text[],p_bcc text[]
+) returns jsonb language plpgsql security invoker set search_path='' as $
+declare prior public.portfolio_crm_mail%rowtype; snapshot public.portfolio_crm_mail_reservation_recipients%rowtype;
+ primary_address text; extras text[]; all_addresses text[]; addrs_to text[]; addrs_cc text[]; addrs_bcc text[]; result jsonb; existing boolean;
+begin
+ if current_user<>'service_role' then raise exception 'forbidden';end if;
+ if not exists(select 1 from public.portfolio_cv_admins where user_id=p_actor) then return jsonb_build_object('status','forbidden');end if;
+ if p_context is null or p_context not in ('general','followup','rejection') or (p_context='general' and p_lead is not null) or (p_context<>'general' and (p_lead is null or p_recipient is not null)) then return jsonb_build_object('status','invalid');end if;
+ if p_additional_to is null or p_cc is null or p_bcc is null or coalesce(array_ndims(p_additional_to),1)<>1 or coalesce(array_ndims(p_cc),1)<>1 or coalesce(array_ndims(p_bcc),1)<>1 then return jsonb_build_object('status','invalid_recipients');end if;
+ if cardinality(p_additional_to)+cardinality(p_cc)+cardinality(p_bcc)>9 then return jsonb_build_object('status','invalid_recipients');end if;
+ if exists(select 1 from unnest(p_additional_to||p_cc||p_bcc) a where a is null or length(btrim(a))>254 or btrim(a)!~'^[^[:space:]@,;<>[:cntrl:]]+@[^[:space:]@,;<>[:cntrl:]]+[.][^[:space:]@,;<>[:cntrl:]]+
+
+commit;
+) then return jsonb_build_object('status','invalid_recipients');end if;
+ select coalesce(array_agg(lower(btrim(a)) order by lower(btrim(a)) collate "C"),'{}'::text[]) into addrs_to from unnest(p_additional_to) a;
+ select coalesce(array_agg(lower(btrim(a)) order by lower(btrim(a)) collate "C"),'{}'::text[]) into addrs_cc from unnest(p_cc) a;
+ select coalesce(array_agg(lower(btrim(a)) order by lower(btrim(a)) collate "C"),'{}'::text[]) into addrs_bcc from unnest(p_bcc) a;
+ extras:=addrs_to||addrs_cc||addrs_bcc;
+ if cardinality(extras)<>(select count(distinct a) from unnest(extras) a) then return jsonb_build_object('status','invalid_recipients');end if;
+ perform pg_advisory_xact_lock(120039871,20261127);
+ select * into prior from public.portfolio_crm_mail where id=p_id;
+ existing:=found;
+ if p_context='general' then primary_address:=lower(btrim(p_recipient));
+ elsif existing then primary_address:=lower(btrim(prior.recipient));
+ else
+  select lower(btrim(email)) into primary_address from public.portfolio_cv_leads where id=p_lead for share;
+  if not found then return jsonb_build_object('status','unavailable');end if;
+ end if;
+ if primary_address is null or length(primary_address)>254 or primary_address!~'^[^[:space:]@,;<>[:cntrl:]]+@[^[:space:]@,;<>[:cntrl:]]+[.][^[:space:]@,;<>[:cntrl:]]+
+
+commit;
+ or primary_address=any(extras) then return jsonb_build_object('status','invalid_recipients');end if;
+ if existing then
+  select * into snapshot from public.portfolio_crm_mail_reservation_recipients where message_id=p_id;
+  if found then
+   if snapshot.additional_to is distinct from addrs_to or snapshot.cc is distinct from addrs_cc or snapshot.bcc is distinct from addrs_bcc then return jsonb_build_object('status','conflict');end if;
+  elsif cardinality(extras)>0 then return jsonb_build_object('status','conflict');end if;
+ else
+  -- No new associations: only the primary lead is linked by the legacy RPC.
+  if exists(select 1 from public.portfolio_cv_leads where lower(btrim(email))=any(extras) and contact_preference='empresa_contacta' and contact_override_at is null) then return jsonb_build_object('status','contact_blocked');end if;
+  if exists(select 1 from public.portfolio_cv_leads where lower(btrim(email))=any(extras) and coalesce(decision_status,'pendiente') not in ('avanzar','rechazada')) then return jsonb_build_object('status','decision_changed');end if;
+  if public.cga_mail_recipient_units_24h()+1+cardinality(extras)>90 then return jsonb_build_object('status','limit');end if;
+  all_addresses:=array[primary_address]||extras;
+  if exists(select 1 from public.portfolio_crm_mail m left join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
+   where (lower(btrim(m.recipient))=any(all_addresses) or all_addresses&&(coalesce(r.additional_to,'{}')||coalesce(r.cc,'{}')||coalesce(r.bcc,'{}')))
+   and m.status in ('pending','uncertain') and m.created_at>clock_timestamp()-interval '24 hours') then return jsonb_build_object('status','uncertain_previous');end if;
+  if exists(select 1 from public.portfolio_crm_mail m left join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
+   where (lower(btrim(m.recipient))=any(all_addresses) or all_addresses&&(coalesce(r.additional_to,'{}')||coalesce(r.cc,'{}')||coalesce(r.bcc,'{}')))
+   and m.status='accepted' and m.sender=p_sender and m.subject=p_subject and m.body=p_body and m.created_at>clock_timestamp()-interval '10 minutes') then return jsonb_build_object('status','duplicate');end if;
+ end if;
+ if p_context='general' then
+  result:=public.reserve_portfolio_crm_general_mail(p_id,p_actor,primary_address,p_subject,p_body,p_reply,p_sender,p_categories);
+ else
+  result:=public.reserve_portfolio_crm_mail(p_id,p_lead,p_actor,p_subject,p_body,p_context,p_sender,p_reply,p_categories);
+ end if;
+ if result->>'status'='reserved' then
+  if lower(btrim(result->>'recipient')) is distinct from primary_address then raise exception 'recipient_reservation_mismatch';end if;
+  if cardinality(extras)>0 then
+   insert into public.portfolio_crm_mail_reservation_recipients(message_id,additional_to,cc,bcc) values(p_id,addrs_to,addrs_cc,addrs_bcc);
+  end if;
+  return result||jsonb_build_object('additional_to',addrs_to,'cc',addrs_cc,'bcc',addrs_bcc);
+ end if;
+ return result;
+end$;
+revoke all on function public.cga_reserve_mail_recipients(uuid,uuid,text,uuid,text,text,text,uuid,text,text[],text[],text[],text[]) from public,anon,authenticated,service_role;
+grant execute on function public.cga_reserve_mail_recipients(uuid,uuid,text,uuid,text,text,text,uuid,text,text[],text[],text[],text[]) to service_role;
 
 -- Purge activation deliberately separated from schema review. No cron installed by I00 candidate.
 
