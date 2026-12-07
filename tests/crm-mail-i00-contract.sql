@@ -248,4 +248,56 @@ do $$declare r jsonb;begin
 end$$;
 reset role;
 
+
+-- Explicit graph, cycle safety, same-subject isolation, trash and permissions.
+begin;
+insert into public.portfolio_crm_inbound(id,provider_email_id,sender,recipients,subject,body) values
+ ('99000000-0000-4000-8000-000000000001','a9900000-0000-4000-8000-000000000001','thread@example.invalid',array['hola@christianarleo.com'],'Same subject','Root'),
+ ('99000000-0000-4000-8000-000000000002','a9900000-0000-4000-8000-000000000002','thread@example.invalid',array['hola@christianarleo.com'],'Same subject','Linked reply'),
+ ('99000000-0000-4000-8000-000000000003','a9900000-0000-4000-8000-000000000003','thread@example.invalid',array['hola@christianarleo.com'],'Same subject','Unrelated');
+insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status,in_reply_to) values
+ ('99100000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','thread@example.invalid','hola@christianarleo.com','Same subject','Reply','general','accepted','99000000-0000-4000-8000-000000000001'),
+ ('99100000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','thread@example.invalid','hola@christianarleo.com','Same subject','Next reply','general','accepted','99000000-0000-4000-8000-000000000002'),
+ ('99100000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','thread@example.invalid','hola@christianarleo.com','Same subject','Pending reply','general','pending','99000000-0000-4000-8000-000000000001');
+update public.portfolio_crm_inbound set outbound_id='99100000-0000-4000-8000-000000000001' where id='99000000-0000-4000-8000-000000000002';
+update public.portfolio_crm_inbound set outbound_id='99100000-0000-4000-8000-000000000002' where id='99000000-0000-4000-8000-000000000001';
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('request.jwt.claims','{"email":"admin1@example.invalid"}',false);
+set role authenticated;
+do $declare r jsonb;begin
+ r:=public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000001',50);
+ if (r->>'total')::integer<>3 or jsonb_array_length(r->'items')<>3 then raise exception 'thread graph/cycle failed: %',r;end if;
+ if exists(select 1 from jsonb_array_elements(r->'items') item where item->>'message_id' in ('99000000-0000-4000-8000-000000000003','99100000-0000-4000-8000-000000000003') or item ? 'bcc' or item ? 'recipient') then raise exception 'unrelated or private metadata leaked';end if;
+ r:=public.cga_mailbox_thread('outbound','99100000-0000-4000-8000-000000000002',1);
+ if (r->>'total')::integer<>3 or jsonb_array_length(r->'items')<>1 then raise exception 'bounded thread failed';end if;
+ if (public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000003',50)->>'total')::integer<>0 then raise exception 'subject-only matching';end if;
+ perform public.cga_mailbox_update_states('trash',array['99000000-0000-4000-8000-000000000002']::uuid[],'{}'::uuid[]);
+ r:=public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000001',50);
+ if (r->>'total')::integer<>2 or exists(select 1 from jsonb_array_elements(r->'items') item where item->>'message_id'='99000000-0000-4000-8000-000000000002') then raise exception 'trash leaked to thread';end if;
+ begin
+  perform public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000002',50);
+  raise exception 'trash anchor accepted';
+ exception when raise_exception then if sqlerrm<>'thread_not_found' then raise;end if;end;
+ begin
+  perform public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000001',101);
+  raise exception 'invalid thread limit accepted';
+ exception when raise_exception then if sqlerrm<>'invalid_thread' then raise;end if;end;
+end$;
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
+select set_config('request.jwt.claims','{"email":"not-admin@example.invalid"}',false);
+set role authenticated;
+do $begin
+ begin
+  perform public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000001',50);
+  raise exception 'unauthorized thread query';
+ exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;end;
+end$;
+reset role;
+do $begin
+ if has_function_privilege('anon','public.cga_mailbox_thread(text,uuid,integer)','EXECUTE') or has_function_privilege('service_role','public.cga_mailbox_thread(text,uuid,integer)','EXECUTE') then raise exception 'excess thread RPC permissions';end if;
+end$;
+rollback;
+select 'I00 explicit thread contract passed';
+
 select 'I00 SQL contract passed' as result;
