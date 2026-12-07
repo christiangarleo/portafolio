@@ -15,7 +15,7 @@ insert into public.portfolio_crm_files(id,user_id,name,mime,size,sha,scan_status
  ('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','other.pdf','application/pdf',100,'sha-2','clean','sha-2'),
  ('10000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','old-attachment.pdf','application/pdf',100,'sha-3','clean','sha-3');
 insert into public.portfolio_crm_inbound(id,provider_email_id,sender,recipients,subject,body) values
- ('20000000-0000-4000-8000-000000000001','provider-1','sender@example.invalid',array['hola@christianarleo.com'],'Inbound','Original body');
+ ('20000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001','sender@example.invalid',array['hola@christianarleo.com'],'Inbound','Original body');
 insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status) values
  ('30000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','recipient@example.invalid','hola@christianarleo.com','Outbound','Original body','general','accepted');
 insert into public.portfolio_crm_inbound_attachments values
@@ -72,8 +72,8 @@ do $$begin
 end$$;
 -- Seed retention cases. Only 8-day trashed, final outbound and inbound messages may purge.
 insert into public.portfolio_crm_inbound(id,provider_email_id,sender,recipients,subject,body) values
- ('20000000-0000-4000-8000-000000000010','provider-old','old@example.invalid','{}','Old trash','body'),
- ('20000000-0000-4000-8000-000000000011','provider-recent','recent@example.invalid','{}','Recent trash','body');
+ ('20000000-0000-4000-8000-000000000010','a0000000-0000-4000-8000-000000000010','old@example.invalid','{}','Old trash','body'),
+ ('20000000-0000-4000-8000-000000000011','a0000000-0000-4000-8000-000000000011','recent@example.invalid','{}','Recent trash','body');
 do $$begin if (select count(*) from public.portfolio_crm_inbound_state where message_id in ('20000000-0000-4000-8000-000000000010','20000000-0000-4000-8000-000000000011'))<>2 then raise exception 'inbound state trigger missing';end if;end$$;
 update public.portfolio_crm_inbound_state set deleted_at=case when message_id='20000000-0000-4000-8000-000000000010' then now()-interval '8 days' else now()-interval '6 days' end,deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('20000000-0000-4000-8000-000000000010','20000000-0000-4000-8000-000000000011');
 insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status) values
@@ -93,15 +93,15 @@ insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,
  ('30000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001','reply@example.invalid','hola@christianarleo.com','Protected reply','body','general','accepted',now()-interval '9 days',null,null,'20000000-0000-4000-8000-000000000011');
 update public.portfolio_crm_outbound_state set deleted_at=now()-interval '8 days',deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('30000000-0000-4000-8000-000000000020','30000000-0000-4000-8000-000000000021','30000000-0000-4000-8000-000000000022');
 insert into public.portfolio_crm_inbound(id,provider_email_id,sender,subject,body,received_at,lead_id,outbound_id,attachment_count) values
- ('20000000-0000-4000-8000-000000000020','protected-lead','protected@example.invalid','Protected lead','body',now()-interval '9 days','40000000-0000-4000-8000-000000000020',null,0),
- ('20000000-0000-4000-8000-000000000021','protected-outbound','protected@example.invalid','Protected association','body',now()-interval '9 days',null,'30000000-0000-4000-8000-000000000021',0),
- ('20000000-0000-4000-8000-000000000022','protected-attachment','protected@example.invalid','Protected attachment','body',now()-interval '9 days',null,null,1);
+ ('20000000-0000-4000-8000-000000000020','a0000000-0000-4000-8000-000000000020','protected@example.invalid','Protected lead','body',now()-interval '9 days','40000000-0000-4000-8000-000000000020',null,0),
+ ('20000000-0000-4000-8000-000000000021','a0000000-0000-4000-8000-000000000021','protected@example.invalid','Protected association','body',now()-interval '9 days',null,'30000000-0000-4000-8000-000000000021',0),
+ ('20000000-0000-4000-8000-000000000022','a0000000-0000-4000-8000-000000000022','protected@example.invalid','Protected attachment','body',now()-interval '9 days',null,null,1);
 update public.portfolio_crm_inbound_state set deleted_at=now()-interval '8 days',deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('20000000-0000-4000-8000-000000000020','20000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000022');
 select cga_mail_private.purge_expired_trash(100);
 do $$begin
  if (select count(*) from public.portfolio_crm_mail where id in ('30000000-0000-4000-8000-000000000020','30000000-0000-4000-8000-000000000021','30000000-0000-4000-8000-000000000022') and body='body')<>3 then raise exception 'protected outbound changed';end if;
  if (select count(*) from public.portfolio_crm_inbound where id in ('20000000-0000-4000-8000-000000000020','20000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000022') and body='body')<>3 then raise exception 'protected inbound changed';end if;
- if public.cga_is_retired_inbound('provider-old') then raise exception 'postgres should not call service RPC';end if;
+ if public.cga_is_retired_inbound('a0000000-0000-4000-8000-000000000010') then raise exception 'postgres should not call service RPC';end if;
 exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;
 end$$;
 do $$begin
@@ -118,13 +118,15 @@ end$$;
 -- Old and current callers never reserve a retired ID; webhook lookup is terminal.
 set role service_role;
 do $$declare r jsonb;begin
- if not public.cga_is_retired_inbound('provider-old') or public.cga_is_retired_inbound('provider-recent') then raise exception 'retired lookup mismatch';end if;
+ if not public.cga_is_retired_inbound('a0000000-0000-4000-8000-000000000010') or public.cga_is_retired_inbound('a0000000-0000-4000-8000-000000000011') then raise exception 'retired lookup mismatch';end if;
+ if not public.cga_is_retired_inbound('A0000000-0000-4000-8000-000000000010') then raise exception 'uppercase UUID replay bypass';end if;
+ begin perform public.cga_is_retired_inbound('invalid');raise exception 'invalid UUID accepted';exception when raise_exception then if sqlerrm<>'invalid_provider_id' then raise;end if;end;
  r:=public.reserve_portfolio_crm_general_mail('30000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000001','old@example.invalid','Old accepted','body',null,'hola@christianarleo.com');
  if r->>'status'<>'conflict' then raise exception 'legacy replay not blocked: %',r;end if;
  r:=public.reserve_portfolio_crm_general_mail('30000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000001','old@example.invalid','Old accepted','body',null,'hola@christianarleo.com',array['general']);
  if r->>'status'<>'conflict' then raise exception 'new replay not blocked: %',r;end if;
  begin
-  insert into public.portfolio_crm_inbound(id,provider_email_id,sender,subject,body) values('20000000-0000-4000-8000-000000000099','provider-old','old@example.invalid','Replay','body');
+  insert into public.portfolio_crm_inbound(id,provider_email_id,sender,subject,body) values('20000000-0000-4000-8000-000000000099','a0000000-0000-4000-8000-000000000010','old@example.invalid','Replay','body');
   raise exception 'provider replay resurrected inbound message';
  exception when raise_exception then if sqlerrm<>'cga_retired_inbound_id' then raise;end if;end;
 end$$;

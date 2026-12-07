@@ -111,26 +111,26 @@ def run():
     assert_eq(f"select array_agg(category_id)::text from public.portfolio_crm_outbound_category_links where outbound_id='{mid}';","{clientes}")
     # 6. Restore first, then purge: recent trash is restored and not removed.
     restored="71000000-0000-4000-8000-000000000001"
-    inbound(restored,"r05-restore")
+    inbound(restored,"a1000000-0000-4000-8000-000000000001")
     trash(restored,"inbound","6 days")
     race("r05_restore_purge",ADMIN+action(restored,"restore","inbound"),"select cga_mail_private.purge_expired_trash(100)")
     assert_eq(f"select count(*) from public.portfolio_crm_inbound_state where message_id='{restored}' and deleted_at is null;","1")
     # 7. Purge first, restore loses: no resurrected state.
     expired="71000000-0000-4000-8000-000000000002"
-    inbound(expired,"r05-expired")
+    inbound(expired,"a1000000-0000-4000-8000-000000000002")
     trash(expired,"inbound","8 days")
     race("r05_purge_restore","select cga_mail_private.purge_expired_trash(100)",ADMIN+action(expired,"restore","inbound"),"message_not_found_or_forbidden")
     assert_eq(f"select count(*) from public.portfolio_crm_inbound where id='{expired}';","0")
     # 8. Replay races with purge: trigger sees committed tombstone.
     replay="71000000-0000-4000-8000-000000000003"
-    inbound(replay,"r05-provider")
+    inbound(replay,"a1000000-0000-4000-8000-000000000003")
     trash(replay,"inbound","8 days")
-    race("r05_purge_replay","select cga_mail_private.purge_expired_trash(100)",SERVICE+"insert into public.portfolio_crm_inbound(id,provider_email_id,sender,subject,body) values('71000000-0000-4000-8000-000000000004','r05-provider','race@example.invalid','Replay','Body')","cga_retired_inbound_id")
-    assert_eq("select count(*) from public.portfolio_crm_inbound where provider_email_id='r05-provider';","0")
-    assert_eq(SERVICE+"select public.cga_is_retired_inbound('r05-provider');","t")
+    race("r05_purge_replay","select cga_mail_private.purge_expired_trash(100)",SERVICE+"insert into public.portfolio_crm_inbound(id,provider_email_id,sender,subject,body) values('71000000-0000-4000-8000-000000000004','a1000000-0000-4000-8000-000000000003','race@example.invalid','Replay','Body')","cga_retired_inbound_id")
+    assert_eq("select count(*) from public.portfolio_crm_inbound where provider_email_id='a1000000-0000-4000-8000-000000000003';","0")
+    assert_eq(SERVICE+"select public.cga_is_retired_inbound('a1000000-0000-4000-8000-000000000003');","t")
     # 9. Purge wins over classification: failure is explicit, not false success.
     gone="71000000-0000-4000-8000-000000000005"
-    inbound(gone,"r05-gone")
+    inbound(gone,"a1000000-0000-4000-8000-000000000005")
     trash(gone,"inbound","8 days")
     race("r05_purge_classify","select cga_mail_private.purge_expired_trash(100)",ADMIN+f"select public.cga_mailbox_set_categories(array['{gone}']::uuid[],'{{}}'::uuid[],array['clientes'])","message_not_found_or_forbidden")
     assert_eq(f"select count(*) from public.portfolio_crm_inbound_category_links where inbound_id='{gone}';","0")

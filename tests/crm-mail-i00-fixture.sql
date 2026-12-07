@@ -19,17 +19,17 @@ begin insert into cron.job(jobname,schedule,command) values(job_name,schedule,co
 create table public.portfolio_cv_admins(user_id uuid primary key,approved_email text not null);
 create table public.portfolio_cv_leads(id uuid primary key,email text,contact_preference text default 'contactar',contact_override_at timestamptz,decision_status text,email_sent_at timestamptz,status text);
 create table public.portfolio_crm_inbound(
- id uuid primary key,provider_email_id text unique,sender text not null,recipients text[] not null default '{}',
- subject text,body text,body_limited boolean not null default false,attachment_count integer not null default 0,lead_id uuid,outbound_id uuid,received_at timestamptz not null default now(),read_at timestamptz
+ id uuid primary key,provider_email_id uuid not null unique,sender text not null,recipients text[] not null default '{}',
+ subject text not null,body text not null,body_limited boolean not null default false,attachment_count integer not null default 0,lead_id uuid,outbound_id uuid,received_at timestamptz not null default now(),read_at timestamptz
 );
 create table public.portfolio_crm_mail(
- id uuid primary key,actor_id uuid,lead_id uuid,recipient text not null,sender text not null,subject text not null,
+ id uuid primary key,actor_id uuid not null,lead_id uuid,recipient text not null,sender text not null,subject text not null,
  body text not null,context text not null,status text not null,created_at timestamptz not null default now(),
  accepted_at timestamptz,provider_id text,reply_address text unique,in_reply_to uuid references public.portfolio_crm_inbound(id) on delete set null
 );
 alter table public.portfolio_crm_inbound add foreign key(outbound_id) references public.portfolio_crm_mail(id) on delete set null;
 create table public.portfolio_crm_files(
- id uuid primary key,user_id uuid not null,name text not null,mime text not null,size bigint not null,sha text not null,
+ id uuid primary key,user_id uuid not null,name text not null,mime text not null,size integer not null,sha text not null,
  reusable boolean not null default false,scan_status text not null default 'pending',scan_sha text,
  library_kind text,library_title text,library_archived boolean not null default false,library_expires_at timestamptz
 );

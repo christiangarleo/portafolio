@@ -512,7 +512,7 @@ begin
    raise exception 'cga_retired_mail_id' using errcode='P0001';
   end if;
  elsif tg_table_name='portfolio_crm_inbound' then
-  if exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='inbound' and (message_id=new.id or provider_fingerprint=sha256(convert_to(new.provider_email_id,'UTF8')))) then
+  if exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='inbound' and (message_id=new.id or provider_fingerprint=sha256(convert_to(new.provider_email_id::uuid::text,'UTF8')))) then
    raise exception 'cga_retired_inbound_id' using errcode='P0001';
   end if;
  end if;
@@ -530,8 +530,8 @@ create or replace function public.cga_is_retired_inbound(p_provider_id text)
 returns boolean language plpgsql stable security invoker set search_path='' as $$
 begin
  if current_user<>'service_role' then raise exception 'forbidden';end if;
- if p_provider_id is null or length(p_provider_id)>128 then raise exception 'invalid_provider_id';end if;
- return exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='inbound' and provider_fingerprint=sha256(convert_to(p_provider_id,'UTF8')));
+ if p_provider_id is null or p_provider_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then raise exception 'invalid_provider_id';end if;
+ return exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='inbound' and provider_fingerprint=sha256(convert_to(p_provider_id::uuid::text,'UTF8')));
 end$$;
 revoke all on function public.cga_is_retired_inbound(text) from public,anon,authenticated,service_role;
 grant execute on function public.cga_is_retired_inbound(text) to service_role;
@@ -555,7 +555,7 @@ begin
  loop
   begin
    insert into public.portfolio_crm_mail_purge_audit(direction,message_id,deleted_at,deleted_by,reason,provider_fingerprint)
-   values('inbound',r.id,r.deleted_at,r.deleted_by,'retention_7d',sha256(convert_to(r.provider_email_id,'UTF8'))) on conflict do nothing;
+   values('inbound',r.id,r.deleted_at,r.deleted_by,'retention_7d',sha256(convert_to(r.provider_email_id::uuid::text,'UTF8'))) on conflict do nothing;
    delete from public.portfolio_crm_inbound where id=r.id;
    inbound_purged:=inbound_purged+1;
   exception when foreign_key_violation then null;end;
