@@ -1,3 +1,4 @@
+-- Four fixed QA identifiers in catalog CHECK constraints replaced with synthetic UUIDs.
 -- R07 preliminary metadata-derived fixture. Source: live pg_catalog, 2026-12-06 PET.
 -- No production rows, credentials, storage bytes or provider calls.
 -- Auth and cron are isolated stubs; storage, other RPCs, triggers and extensions
@@ -167,9 +168,9 @@ create table public."cga_mail_handoff_053_qa"(
  "status" text default 'claimed'::text not null,
  "created_at" timestamp with time zone default now() not null
 );
-alter table public."cga_mail_handoff_053_qa" add constraint "cga_mail_handoff_053_qa_inbound_id_check" CHECK ((inbound_id = '1f2eb2f1-d5db-43bf-8d21-27af0f8be080'::uuid));
+alter table public."cga_mail_handoff_053_qa" add constraint "cga_mail_handoff_053_qa_inbound_id_check" CHECK ((inbound_id = '2f000000-0000-4000-8000-000000000001'::uuid));
 alter table public."cga_mail_handoff_053_qa" add constraint "cga_mail_handoff_053_qa_pkey" PRIMARY KEY (inbound_id);
-alter table public."cga_mail_handoff_053_qa" add constraint "cga_mail_handoff_053_qa_provider_email_id_check" CHECK ((provider_email_id = 'eac03e90-c93e-4d2f-be4f-1c92c7dd5e2d'::uuid));
+alter table public."cga_mail_handoff_053_qa" add constraint "cga_mail_handoff_053_qa_provider_email_id_check" CHECK ((provider_email_id = 'af000000-0000-4000-8000-000000000001'::uuid));
 alter table public."cga_mail_handoff_053_qa" add constraint "cga_mail_handoff_053_qa_provider_email_id_key" UNIQUE (provider_email_id);
 alter table public."cga_mail_handoff_053_qa" add constraint "cga_mail_handoff_053_qa_slot_check" CHECK ((slot = 1));
 alter table public."cga_mail_handoff_053_qa" add constraint "cga_mail_handoff_053_qa_status_check" CHECK ((status = ANY (ARRAY['claimed'::text, 'accepted'::text, 'send_uncertain'::text])));
@@ -210,7 +211,7 @@ alter table public."portfolio_crm_remote_scan_jobs" add constraint "portfolio_cr
 alter table public."portfolio_crm_remote_scan_jobs" add constraint "portfolio_crm_remote_scan_jobs_pkey" PRIMARY KEY (file_id);
 alter table public."portfolio_crm_remote_scan_jobs" add constraint "portfolio_crm_remote_scan_jobs_result_sha_check" CHECK (((result_sha IS NULL) OR (result_sha ~ '^[0-9a-f]{64}$'::text)));
 alter table public."portfolio_crm_remote_scan_jobs" add constraint "portfolio_crm_remote_scan_jobs_scanner_version_check" CHECK (((scanner_version IS NULL) OR (scanner_version = '0.1.0-pilot'::text)));
-alter table public."portfolio_crm_remote_scan_jobs" add constraint "portfolio_crm_remote_scan_jobs_source_check" CHECK ((((kind = 'mail'::text) AND (source_file_id IS NOT NULL) AND (source_file_id = file_id) AND (file_id <> ALL (ARRAY['00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000003'::uuid]))) OR ((kind = 'qa'::text) AND (source_file_id IS NULL) AND (file_id = ANY (ARRAY['00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000003'::uuid])))));
+alter table public."portfolio_crm_remote_scan_jobs" add constraint "portfolio_crm_remote_scan_jobs_source_check" CHECK ((((kind = 'mail'::text) AND (source_file_id IS NOT NULL) AND (source_file_id = file_id) AND (file_id <> ALL (ARRAY['1f000000-0000-4000-8000-000000000001'::uuid, '1f000000-0000-4000-8000-000000000002'::uuid]))) OR ((kind = 'qa'::text) AND (source_file_id IS NULL) AND (file_id = ANY (ARRAY['1f000000-0000-4000-8000-000000000001'::uuid, '1f000000-0000-4000-8000-000000000002'::uuid])))));
 alter table public."portfolio_crm_remote_scan_jobs" add constraint "portfolio_crm_remote_scan_jobs_state_check" CHECK ((state = ANY (ARRAY['leased'::text, 'retry'::text, 'match'::text, 'no_match'::text, 'incomplete'::text, 'exhausted'::text])));
 alter table public."portfolio_crm_schedule_control" add constraint "portfolio_crm_schedule_control_id_check" CHECK (id);
 alter table public."portfolio_crm_schedule_control" add constraint "portfolio_crm_schedule_control_pkey" PRIMARY KEY (id);
