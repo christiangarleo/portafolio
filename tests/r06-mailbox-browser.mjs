@@ -1,6 +1,7 @@
 import {createMailboxService} from "/admin/mailbox-state.mjs";
 import {createMailCategoryPicker} from "/admin/mail-category-ui.mjs";
 import {sentText} from "/admin/mail-format.js";
+import {prepareForwardDraft} from "/admin/mail-forward.mjs";
 import {outboundRecipientText,recipientConfirmation} from "/admin/mail-recipients-ui.mjs";
 const theme=new URLSearchParams(location.search).get("theme")||"dark";
 document.documentElement.dataset.theme=theme;
@@ -35,10 +36,10 @@ const mailLibrary={get:async()=>({name:"fixture.pdf",size:100,scan_status:"pendi
 const notice=(s)=>notices.push(s);
 const createDraftStore=()=>({load:async()=>({subject:"Borrador sintético",to:"fixture@example.invalid",sender:CRM_SENDERS[0]})});
 let scheduled={id:"scheduled-fixture",sender:CRM_SENDERS[0],recipient:"fixture@example.invalid",subject:"Envío futuro",scheduled_at:"2027-01-02T15:00:00Z",status:"scheduled",categories:["general"]};
-const scheduleCall=async(_sb,args)=>{calls.push({name:"schedule",args});if(args.action==="capabilities")return {enabled:true};if(args.action==="list")return {items:[scheduled]};if(args.action==="reschedule"){scheduled.scheduled_at=args.scheduled_at;return {status:"scheduled"}};if(args.action==="cancel"){scheduled.status="cancelled";return {status:"cancelled"}};throw Error("unexpected schedule call")};
+const scheduleCall=async(_sb,args)=>{calls.push({name:"schedule",args});if(args.action==="capabilities")return {enabled:true,schedule_actions:true};if(args.action==="list")return {items:[scheduled]};if(args.action==="reschedule"){scheduled.scheduled_at=args.scheduled_at;return {status:"scheduled"}};if(args.action==="cancel"){scheduled.status="cancelled";return {status:"cancelled"}};if(args.action==="send_now")return {status:"queued_now"};if(args.action==="recover_draft"){scheduled.status="cancelled";return {status:"recovered"}};throw Error("unexpected schedule call")};
 const askSchedule=async()=>"2027-01-03T15:00:00Z";
 window.CGADialog={confirm:async()=>true};
-const openMailboxComposer=async(_root,m)=>calls.push({name:"compose",message:m||null});
+let draftOpening=false;const openMailboxComposer=async(_root,m,seed)=>calls.push({name:"compose",message:m||null,seed:seed||null});
 /*__REAL_NODE_AND_MAILBOX__*/
 const root=el("crmMailbox");
 const pause=()=>new Promise(r=>setTimeout(r,60));
@@ -67,7 +68,8 @@ try{
  await search("");await select("Filtrar por categoría","");
  const c=card("Propuesta sintética");await click(c.querySelector(".cgaMailboxOpen"));const reader=root.querySelector(".cgaMailboxReader"),column=root.querySelector(".cgaMailboxColumn");
  check("safe message text",reader.querySelector(".crmMailBody").textContent.includes("<img")&&!reader.querySelector(".crmMailBody img"));
- check("reader focus",document.activeElement===reader.querySelector("h3"));check("reader outside list",!column.contains(reader)&&reader.querySelector("h3").textContent==="Propuesta sintética");
+ check("reader focus",document.activeElement===reader.querySelector("h3"));
+ await click(btn("Reenviar",reader));check("forward routes new draft without copied recipients",calls.some(x=>x.name==="compose"&&x.seed?.to===""&&x.seed?.subject==="Fwd: Propuesta sintética"&&x.seed?.attempt===null));check("reader outside list",!column.contains(reader)&&reader.querySelector("h3").textContent==="Propuesta sintética");
  const desktop=root.clientWidth>=840;check("responsive detail layout",getComputedStyle(reader).display!=="none"&&(getComputedStyle(column).display!=="none")===desktop);await click(btn("Volver a mensajes",reader));check("return focus",document.activeElement===c.querySelector(".cgaMailboxOpen")&&getComputedStyle(column).display!=="none");
  observe("independent desktop reader / mobile detail",true);
  observe("explicit star accessible name",!![...c.querySelectorAll("button")].find(b=>/destac/i.test(b.getAttribute("aria-label")||"")));
@@ -88,7 +90,7 @@ try{
  await view("Enviados");check("uncertain protected",(await actionFor("Envío incierto","Papelera")).disabled);check("sender-only recipient detail",root.querySelector(".cgaMailboxReader").textContent.includes("CCO: hidden@example.invalid")&&!root.querySelector(".cgaMailboxColumn").textContent.includes("hidden@example.invalid"));
  await view("Programados");check("scheduled view",root.textContent.includes("Envío futuro"));
  await click(btn("Cambiar fecha"));check("reschedule routed",calls.some(x=>x.name==="schedule"&&x.args.action==="reschedule"));
- await click(btn("Cancelar envío"));check("cancel routed",scheduled.status==="cancelled"&&!btn("Cancelar envío"));
+ await click(btn("Enviar ahora"));check("send now routed with expected timestamp",calls.some(x=>x.name==="schedule"&&x.args.action==="send_now"&&x.args.expected_at===scheduled.scheduled_at));await click(btn("Recuperar como borrador"));check("recover routed to drafts",calls.some(x=>x.name==="schedule"&&x.args.action==="recover_draft")&&mailboxMode==="drafts");scheduled.status="scheduled";await view("Programados");await click(btn("Cancelar envío"));check("cancel routed",scheduled.status==="cancelled"&&!btn("Cancelar envío"));
  await view("Borradores");check("draft view",root.textContent.includes("Borrador sintético"));
  await search("no-match");observe("draft search respected",!root.textContent.includes("Borrador sintético"));
  await search("");await select("Filtrar por cuenta corporativa",CRM_SENDERS[1]);check("draft account filter",!root.textContent.includes("Borrador sintético"));await select("Filtrar por cuenta corporativa",CRM_SENDERS[0]);await select("Filtrar por categoría","clientes");check("draft category filter",!root.textContent.includes("Borrador sintético"));await select("Filtrar por categoría","general");check("draft category match",root.textContent.includes("Borrador sintético"));await select("Filtrar por categoría","");await click(btn("Abrir borrador"));check("draft opens composer",calls.at(-1).name==="compose");

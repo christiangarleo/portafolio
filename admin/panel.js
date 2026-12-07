@@ -6,7 +6,8 @@ import { createDocumentService } from "./document-service.js?v=10-i00";
 import { mountCVLibrary } from "./cv-library-ui.js?v=11-i00";
 import { createDraftStore } from "./mail-drafts.js?v=4-cgm20";
 import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRecipientCapability,outboundRecipientText} from "./mail-recipients-ui.mjs?v=2";
-import {scheduleCall,askSchedule} from "./mail-schedule-ui.js?v=1";
+import {scheduleCall,askSchedule} from "./mail-schedule-ui.js?v=2";
+import {prepareForwardDraft} from "./mail-forward.mjs?v=1";
 import { sentText } from "./mail-format.js?v=4";
 import {createMailboxService} from "./mailbox-state.mjs?v=1";
 import {loadMailCategories,createMailCategoryPicker} from "./mail-category-ui.mjs?v=1";
@@ -469,11 +470,12 @@ async function loadMailbox(){
  }
  if(mailboxMode==="scheduled"){
   try{const result=await scheduleCall(sb,{action:"list"});if(!active())return;
+   const capabilities=await scheduleCall(sb,{action:"capabilities"}).catch(()=>({}));if(!active())return;
    const term=mailboxSearch.toLocaleLowerCase("es"),items=(result.items||[]).filter(m=>(!mailboxAccount||m.sender===mailboxAccount)&&(!mailboxCategory||(m.categories||["general"]).includes(mailboxCategory))&&(!term||[m.subject,m.sender,m.recipient].some(x=>String(x||"").toLocaleLowerCase("es").includes(term))));
    status.textContent=items.length+" correos programados e históricos (hasta 100)";
    const labels={scheduled:"Programado",dispatching:"Procesando",accepted:"Aceptado",failed:"Fallido",uncertain:"Sin confirmar",cancelled:"Cancelado"};
    for(const m of items){const card=node("article",undefined,"crmMailItem");card.append(node("strong",m.subject||"Sin asunto"),node("p","De: "+m.sender+"\n"+(m.recipient_groups?recipientConfirmation(m.recipient,m.recipient_groups):"Para: "+m.recipient),"cgaRecipientRoute"),node("small",new Date(m.scheduled_at).toLocaleString("es-PE")+" · "+(labels[m.status]||m.status)));const scheduledTags=node("div",undefined,"cgaMailboxTags");for(const id of m.categories||["general"]){const cat=mailboxCategoriesCache.find(x=>x.category_id===id);scheduledTags.append(node("span",cat?.name||id,"cgaMailboxTag"));}card.append(scheduledTags);
-    if(m.status==="scheduled"){for(const [action,label] of [["reschedule","Cambiar fecha"],["cancel","Cancelar envío"]]){const b=node("button",label);b.type="button";b.onclick=async()=>{const actor=currentUser?.id;b.disabled=true;try{let when=null;if(action==="reschedule"){when=await askSchedule(m.scheduled_at);if(!when)return;}else if(!await window.CGADialog.confirm("¿Cancelar este correo programado?"))return;if(!active()||currentUser?.id!==actor)return;const r=await scheduleCall(sb,{action,id:m.id,...(when?{scheduled_at:when}:{})});if(!active())return;if(!["scheduled","cancelled"].includes(r.status))throw Error("El correo ya no está pendiente o la operación no fue confirmada.");notice(action==="cancel"?"Programación cancelada.":"Fecha actualizada.");await loadMailbox();}catch(e){if(active())notice(e.message,true);}finally{b.disabled=false;}};card.append(b);}}
+    if(m.status==="scheduled"){const actions=[["reschedule","Cambiar fecha"],["cancel","Cancelar envío"]];if(capabilities.schedule_actions===true)actions.push(["recover_draft","Recuperar como borrador"],["send_now","Enviar ahora"]);for(const [action,label] of actions){const b=node("button",label);b.type="button";b.onclick=async()=>{const actor=currentUser?.id;b.disabled=true;try{let when=null;if(action==="reschedule"){when=await askSchedule(m.scheduled_at);if(!when)return;}else{if(action==="recover_draft"&&(draftOpening||el("mailComposerHost")?.querySelector(".crmGeneralComposer")))throw Error("Cerrá el borrador actual antes de recuperar otro.");const question=action==="send_now"?"¿Adelantar este envío? Se procesará en el próximo ciclo de la cola.\n"+(m.recipient_groups?recipientConfirmation(m.recipient,m.recipient_groups):"Para: "+m.recipient):action==="recover_draft"?"¿Cancelar la programación y recuperar el contenido como borrador? No se reemplazará otro borrador.":"¿Cancelar este correo programado?";if(!await window.CGADialog.confirm(question))return;}if(!active()||currentUser?.id!==actor)return;const r=await scheduleCall(sb,{action,id:m.id,...(when?{scheduled_at:when}:{}),...(["recover_draft","send_now"].includes(action)?{expected_at:m.scheduled_at}:{})});if(!active())return;const errors={draft_exists:"Ya existe un borrador. No se canceló el correo programado.",unsupported_draft:"No se puede recuperar este formato sin pérdida. El correo sigue programado.",invalid_files:"Un adjunto no está disponible o no está verificado. El correo sigue programado.",schedule_disabled:"Programación deshabilitada.",conflict:"Ya existe una reserva para este correo."};if(!["scheduled","cancelled","queued_now","recovered"].includes(r.status))throw Error(errors[r.status]||"El correo ya no está pendiente o la operación no fue confirmada.");if(r.status==="recovered"){notice("Borrador recuperado. Programación cancelada.");mailboxMode="drafts";await loadMailbox();if(isAdmin&&currentUser?.id===actor)await openMailboxComposer(root);}else{notice(r.status==="queued_now"?"Envío adelantado. Pendiente de procesamiento por la cola.":action==="cancel"?"Programación cancelada.":"Fecha actualizada.");await loadMailbox();}}catch(e){if(active())notice(e.message,true);}finally{b.disabled=false;}};card.append(b);}}
     list.append(card);
    }
    if(!items.length)list.append(node("p","No hay correos programados."));
@@ -512,6 +514,18 @@ async function loadMailbox(){
     if(direction==="inbound")addAction(m.read_at?"No leído":"Leído",m.read_at?"unread":"read");
     const classify=node("button","Clasificar","cgaMailboxAction");classify.type="button";classify.onclick=()=>void openClassifier([{...item,direction,id}]);actions.append(classify);
    }else{const expired=Date.now()-Date.parse(m.deleted_at)>=7*86400000;addAction(expired?"Expirado":"Restaurar","restore",expired,expired?"El plazo de restauración de siete días venció.":"");}
+   if(!m.deleted_at&&(direction==="inbound"||m.status==="accepted")){
+    const forward=node("button","Reenviar","cgaMailboxAction");forward.type="button";forward.onclick=async()=>{
+     if(!active())return;forward.disabled=true;try{
+      if(draftOpening||el("mailComposerHost")?.querySelector(".crmGeneralComposer"))throw Error("Ya hay un borrador abierto; no se reemplazará.");
+      const sender=CRM_SENDERS.includes(m.sender)?m.sender:CRM_SENDERS.find(a=>(m.recipients||[]).includes(a))||CRM_SENDERS[0];
+      const prepared=await prepareForwardDraft(m,{sender,loadInboundFiles:async id=>{const r=await sb.from("portfolio_crm_inbound_attachments").select("file_id").eq("inbound_id",id).limit(8);if(r.error)throw Error("No se pudieron consultar los adjuntos.");return r.data||[];},selectAttachment:id=>mailLibrary.selectAttachment(id)});
+      if(!active())return;
+      const msg="Se abrirá un borrador nuevo con el texto del original y sus adjuntos verificados. No se copiarán sus destinatarios ni se enviará automáticamente."+(prepared.inline?" Las imágenes inline se conservarán como adjuntos.":"");
+      if(!await window.CGADialog.confirm(msg)||!active())return;await openMailboxComposer(root,null,prepared.draft);
+     }catch(e){if(active())notice(e.message,true);}finally{forward.disabled=false;}
+    };actions.append(forward);
+   }
    if(direction==="inbound"){
     if(!m.deleted_at){const respond=node("button","Responder","cgaMailboxAction");respond.type="button";respond.onclick=()=>{if(active())void openMailboxComposer(root,{id,sender:m.sender,recipients:m.recipients,subject:m.subject});};actions.append(respond);}
     detail.append(node("small",m.lead_id?"Solicitud asociada por ruta o correo coincidente. Identidad no verificada.":"Sin solicitud asociada. Identidad no verificada."));
@@ -541,10 +555,10 @@ async function loadMailbox(){
   updateBulk();
  }catch(e){if(generation===mailboxGeneration)status.textContent=e.message||"No se pudo consultar Comunicaciones.";}
 }
-async function openMailboxComposer(root,message=null){
+async function openMailboxComposer(root,message=null,seed=null){
  root=el("mailComposerHost");
  if(!isAdmin)return;
- if(root.querySelector(".crmGeneralComposer")){const existing=root.querySelector(".crmGeneralComposer");existing.dataset.minimized="false";existing.querySelector(".cgaComposerMin").setAttribute("aria-expanded","true");existing.querySelector("input:not(:disabled),select:not(:disabled)")?.focus();return;}
+ if(root.querySelector(".crmGeneralComposer")){if(seed){notice("Ya hay un borrador abierto; no se reemplazó.",true);return;}const existing=root.querySelector(".crmGeneralComposer");existing.dataset.minimized="false";existing.querySelector(".cgaComposerMin").setAttribute("aria-expanded","true");existing.querySelector("input:not(:disabled),select:not(:disabled)")?.focus();return;}
  if(draftOpening)return;draftOpening=true;const composeActor=currentUser?.id;
  let store,saved=null,categoryOptions=[],multiReady=false;try{
   store=createDraftStore({sb,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});saved=await store.load();try{categoryOptions=mailboxCategoriesCache||await loadMailCategories(sb);mailboxCategoriesCache=categoryOptions;}catch{categoryOptions=[];}
@@ -560,6 +574,7 @@ async function openMailboxComposer(root,message=null){
     else if(scheduled&&["failed","cancelled"].includes(scheduled.status)){saved={...saved,attempt:null};await store.save(saved);}
    }
   }
+  if(seed){if(saved)throw Error("Ya existe un borrador guardado. No se reemplazó.");await store.save(seed);saved=seed;}
   multiReady=await mailRecipientCapability(sb);if(!isAdmin||currentUser?.id!==composeActor)return;
   if(saved){if(saved.reply){const r=await sb.from("portfolio_crm_inbound").select("id,sender,recipients,subject").eq("id",saved.reply).maybeSingle();if(r.error||!r.data)throw Error("No se encontró el mensaje original del borrador.");message=r.data;}else message=null;}
  }catch(error){if(isAdmin&&currentUser?.id===composeActor)notice(error.message||"No se pudo recuperar el borrador.",true);return;}finally{draftOpening=false;}
