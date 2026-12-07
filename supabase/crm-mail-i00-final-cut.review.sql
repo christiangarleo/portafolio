@@ -569,7 +569,7 @@ begin
     and m.context='general' and m.lead_id is null and m.reply_address is null and m.in_reply_to is null
     and s.purged_at is null
     and not exists(select 1 from public.portfolio_crm_inbound i where i.outbound_id=m.id)
-    and not exists(select 1 from public.portfolio_crm_mail_reservation_recipients r where r.message_id=m.id)
+    and not exists(select 1 from public.portfolio_crm_mail_reservation_recipients recipient_snapshot where recipient_snapshot.message_id=m.id)
   order by s.deleted_at,m.id limit p_limit for update of m,s skip locked
  loop
   begin
