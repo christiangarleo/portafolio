@@ -29,6 +29,8 @@ with blockers as (
  union all
  select 'personal_mail_tags',(select count(*) from public.portfolio_crm_inbound_personal_tags)+(select count(*) from public.portfolio_crm_outbound_personal_tags)
  union all
+ select 'mailbox_preferences',count(*) from public.portfolio_crm_mailbox_preferences where page_size<>30 or grouped or shortcuts_enabled
+ union all
  select 'retired_message_tombstones',count(*) from public.portfolio_crm_mail_purge_audit
  union all
  select 'scheduler_not_paused',count(*) from public.portfolio_crm_schedule_control where enabled
