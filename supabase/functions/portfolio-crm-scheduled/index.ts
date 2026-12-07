@@ -86,7 +86,12 @@ Deno.serve(async req=>{
  if(action==="cancel"||action==="reschedule"){
   if(action==="reschedule"&&(!await enabled()||!validTime(input.scheduled_at)))return reply(200,{status:"invalid_date"});
   const patch=action==="cancel"?{status:"cancelled",finished_at:new Date().toISOString(),detail:"cancelled"}:{scheduled_at:input.scheduled_at};
-  const r=await db.from(table).update(patch).eq("id",input.id).eq("actor_id",user.id).eq("status","scheduled").select("id,status").maybeSingle();
+  // Legacy clients can still use their old contract; new clients always supply
+  // the displayed timestamp, so a stale cancel/reschedule cannot win a race.
+  if(input.expected_at!==undefined&&(typeof input.expected_at!=="string"||!Number.isFinite(Date.parse(input.expected_at))))return reply(400,{status:"invalid_date"});
+  let query=db.from(table).update(patch).eq("id",input.id).eq("actor_id",user.id).eq("status","scheduled");
+  if(input.expected_at!==undefined)query=query.eq("scheduled_at",input.expected_at);
+  const r=await query.select("id,status").maybeSingle();
   return r.error?reply(503,{status:"storage_unavailable"}):reply(200,{status:r.data?.status??"not_pending"});
  }
  if(action!=="schedule")return reply(400,{status:"invalid"});

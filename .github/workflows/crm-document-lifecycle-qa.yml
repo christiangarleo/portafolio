@@ -168,6 +168,7 @@ jobs:
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-mail-contract.sql
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < supabase/crm-mail-schedule-actions.review.sql
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/schedule-actions-contract.sql
+          python3 tests/schedule-actions-concurrency.py
 
       - name: Verify category picker in isolated browser
         run: |
