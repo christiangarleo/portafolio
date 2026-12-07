@@ -7,6 +7,10 @@ export function normalizePersonalMailTags(tags){
  if(new Set(result.map(t=>t.toLowerCase())).size!==result.length)throw new TypeError("No repitas etiquetas.");
  return result;
 }
+export function validateMailboxPreferences(value){
+ if(!value||![20,30,50].includes(value.page_size)||typeof value.grouped!=="boolean"||typeof value.shortcuts_enabled!=="boolean")throw new TypeError("Preferencias de bandeja inválidas.");
+ return {page_size:value.page_size,grouped:value.grouped,shortcuts_enabled:value.shortcuts_enabled};
+}
 export function groupMailboxItems(items){
  if(!Array.isArray(items)||!items.length||items.length>100)throw new TypeError("Seleccioná entre 1 y 100 mensajes.");
  const inbound=[],outbound=[],seen=new Set();
@@ -65,5 +69,12 @@ export function createMailboxService({sb}){
   if(error||!data||!Array.isArray(data.tags))throw Error("No se pudieron guardar tus etiquetas.");
   return data.tags;
  }
- return {list,update,classify,listCategories,thread,listPersonalTags,setPersonalTags};
+ async function getPreferences(){
+  const {data,error}=await sb.rpc("cga_mailbox_get_preferences",{});if(error)throw Error("No se pudieron cargar las preferencias.");return validateMailboxPreferences(data);
+ }
+ async function savePreferences(value){
+  const p=validateMailboxPreferences(value);
+  const {data,error}=await sb.rpc("cga_mailbox_save_preferences",{p_page_size:p.page_size,p_grouped:p.grouped,p_shortcuts_enabled:p.shortcuts_enabled});if(error)throw Error("No se pudieron guardar las preferencias.");return validateMailboxPreferences(data);
+ }
+ return {list,update,classify,listCategories,thread,listPersonalTags,setPersonalTags,getPreferences,savePreferences};
 }
