@@ -1,6 +1,12 @@
 import {normalizeMailCategoryIds} from "./mail-category-ui.mjs";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const actions=new Set(["read","unread","star","unstar","archive","unarchive","trash","restore"]);
+export function normalizePersonalMailTags(tags){
+ if(!Array.isArray(tags)||tags.length>8)throw new TypeError("Usá hasta 8 etiquetas.");
+ const result=tags.map(tag=>{if(typeof tag!=="string")throw new TypeError("Etiqueta inválida.");const s=tag.trim();if([...s].length>32||! /^[\p{L}\p{N}][\p{L}\p{N} _-]*$/u.test(s))throw new TypeError("Cada etiqueta admite 1 a 32 letras, números, espacios, guiones y guiones bajos.");return s;});
+ if(new Set(result.map(t=>t.toLowerCase())).size!==result.length)throw new TypeError("No repitas etiquetas.");
+ return result;
+}
 export function groupMailboxItems(items){
  if(!Array.isArray(items)||!items.length||items.length>100)throw new TypeError("Seleccioná entre 1 y 100 mensajes.");
  const inbound=[],outbound=[],seen=new Set();
@@ -13,10 +19,12 @@ export function groupMailboxItems(items){
 }
 export function createMailboxService({sb}){
  if(!sb||typeof sb.rpc!=="function")throw new TypeError("Supabase client requerido.");
- async function list({view="received",account=null,category=null,unassigned=false,search="",limit=30,offset=0,grouped=false,threadKey=null}={}){
+ async function list({view="received",account=null,category=null,unassigned=false,search="",limit=30,offset=0,grouped=false,threadKey=null,personal=false,tag=null}={}){
   if(typeof grouped!=="boolean"||(threadKey!==null&&(!grouped||typeof threadKey!=="string"||! /^(inbound|outbound):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(threadKey))))throw new TypeError("Conversación inválida.");
   const args={p_view:view,p_account:account,p_category:category,p_unassigned:unassigned===true,p_search:search||null,p_limit:limit,p_offset:offset};
-  const {data,error}=await sb.rpc(grouped?"cga_mailbox_list_grouped":"cga_mailbox_list",grouped?{...args,p_grouped:true,p_thread_key:threadKey}:args);
+  if(typeof personal!=="boolean"||(tag!==null&&!personal))throw new TypeError("Filtro de etiqueta inválido.");
+  const selectedTag=tag===null?null:normalizePersonalMailTags([tag])[0];
+  const {data,error}=await sb.rpc(personal?"cga_mailbox_list_personal":grouped?"cga_mailbox_list_grouped":"cga_mailbox_list",personal?{...args,p_grouped:grouped,p_thread_key:threadKey,p_tag:selectedTag,p_include_tags:true}:grouped?{...args,p_grouped:true,p_thread_key:threadKey}:args);
   if(error||!data||!Array.isArray(data.items))throw Error("No se pudo consultar la bandeja de Comunicaciones.");
   return {items:data.items,total:Number(data.total)||0};
  }
@@ -46,5 +54,16 @@ export function createMailboxService({sb}){
   if(error||!data||!Array.isArray(data.items)||!Number.isInteger(data.total)||data.total<data.items.length||data.items.length>limit)throw Error("No se pudo consultar la conversación.");
   return data;
  }
- return {list,update,classify,listCategories,thread};
+ async function listPersonalTags(){
+  const {data,error}=await sb.rpc("cga_mailbox_personal_tag_catalog",{});
+  if(error||!Array.isArray(data)||data.some(t=>typeof t!=="string"))throw Error("No se pudieron consultar tus etiquetas.");
+  return data;
+ }
+ async function setPersonalTags(item,tags){
+  groupMailboxItems([item]);const normalized=normalizePersonalMailTags(tags);
+  const {data,error}=await sb.rpc("cga_mailbox_set_personal_tags",{p_direction:item.direction,p_message_id:item.id,p_tags:normalized});
+  if(error||!data||!Array.isArray(data.tags))throw Error("No se pudieron guardar tus etiquetas.");
+  return data.tags;
+ }
+ return {list,update,classify,listCategories,thread,listPersonalTags,setPersonalTags};
 }
