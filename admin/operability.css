@@ -215,3 +215,5 @@ html.cgaModern body:has(#loginPanel) #crmMailbox :is(button,input,select):focus-
 @container (max-width:839px){
  html.cgaModern body:has(#loginPanel) #crmMailbox:has(.cgaMailboxWorkspace[data-detail=true][data-message-view=true]) :is(.cgaMailboxViews,.cgaMailboxFilters){display:none}
 }
+
+.cgaSchedulePresets{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px;}.cgaSchedulePresets button{min-height:36px;white-space:normal;}
