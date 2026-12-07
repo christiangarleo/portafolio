@@ -13,8 +13,10 @@ export function groupMailboxItems(items){
 }
 export function createMailboxService({sb}){
  if(!sb||typeof sb.rpc!=="function")throw new TypeError("Supabase client requerido.");
- async function list({view="received",account=null,category=null,unassigned=false,search="",limit=30,offset=0}={}){
-  const {data,error}=await sb.rpc("cga_mailbox_list",{p_view:view,p_account:account,p_category:category,p_unassigned:unassigned===true,p_search:search||null,p_limit:limit,p_offset:offset});
+ async function list({view="received",account=null,category=null,unassigned=false,search="",limit=30,offset=0,grouped=false,threadKey=null}={}){
+  if(typeof grouped!=="boolean"||(threadKey!==null&&(!grouped||typeof threadKey!=="string"||! /^(inbound|outbound):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(threadKey))))throw new TypeError("Conversación inválida.");
+  const args={p_view:view,p_account:account,p_category:category,p_unassigned:unassigned===true,p_search:search||null,p_limit:limit,p_offset:offset};
+  const {data,error}=await sb.rpc(grouped?"cga_mailbox_list_grouped":"cga_mailbox_list",grouped?{...args,p_grouped:true,p_thread_key:threadKey}:args);
   if(error||!data||!Array.isArray(data.items))throw Error("No se pudo consultar la bandeja de Comunicaciones.");
   return {items:data.items,total:Number(data.total)||0};
  }
