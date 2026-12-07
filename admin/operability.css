@@ -204,3 +204,14 @@ html.cgaModern body:has(#loginPanel) #crmMailbox :is(button,input,select):focus-
 .cgaRecipientStatus:empty{display:none;}
 
 .cgaRecipientRoute{white-space:pre-line;overflow-wrap:anywhere;}
+
+/* CGM-20 / R06-B: preserve input space and reading space on narrow screens. */
+@media(max-width:480px){
+ html.cgaModern body:has(#loginPanel) .cgaRecipientFields .cgaRecipientField:not([hidden]){
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:4px!important;align-items:start!important;
+ }
+ html.cgaModern body:has(#loginPanel) .cgaRecipientFields .cgaRecipientField input{width:100%!important;max-width:100%!important;min-width:0!important}
+}
+@container (max-width:839px){
+ html.cgaModern body:has(#loginPanel) #crmMailbox:has(.cgaMailboxWorkspace[data-detail=true][data-message-view=true]) :is(.cgaMailboxViews,.cgaMailboxFilters){display:none}
+}
