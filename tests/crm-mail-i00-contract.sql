@@ -271,6 +271,22 @@ do $cga_test$declare r jsonb;begin
  r:=public.cga_mailbox_thread('outbound','99100000-0000-4000-8000-000000000002',1);
  if (r->>'total')::integer<>3 or jsonb_array_length(r->'items')<>1 then raise exception 'bounded thread failed';end if;
  if (public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000003',50)->>'total')::integer<>0 then raise exception 'subject-only matching';end if;
+ r:=public.cga_mailbox_list_grouped('received','hola@christianarleo.com',null,false,'Same subject',1,0,true,null);
+ if (r->>'total')::integer<>2 or jsonb_array_length(r->'items')<>1 then raise exception 'group before pagination failed: %',r;end if;
+ r:=public.cga_mailbox_list_grouped('received','hola@christianarleo.com',null,false,'Same subject',1,1,true,null);
+ if (r->>'total')::integer<>2 or jsonb_array_length(r->'items')<>1 or r->'items'->0->>'thread_key'<>'inbound:99000000-0000-4000-8000-000000000001' or (r->'items'->0->>'matching_count')::integer<>2 then raise exception 'group stable second page failed: %',r;end if;
+ r:=public.cga_mailbox_list_grouped('received',null,null,false,'Same subject',1,0,true,'inbound:99000000-0000-4000-8000-000000000001');
+ if (r->>'total')::integer<>2 or jsonb_array_length(r->'items')<>1 then raise exception 'group member pagination failed: %',r;end if;
+ r:=public.cga_mailbox_list_grouped('received',null,null,false,'Linked reply',30,0,true,null);
+ if (r->>'total')::integer<>1 or (r->'items'->0->>'matching_count')::integer<>1 then raise exception 'group combined search failed: %',r;end if;
+ r:=public.cga_mailbox_list_grouped('sent',null,null,false,'Same subject',30,0,true,null);
+ if (r->>'total')::integer<>2 then raise exception 'pending singleton vs accepted group failed: %',r;end if;
+ r:=public.cga_mailbox_list('received',null,null,false,'Same subject',30,0);
+ if (r->>'total')::integer<>3 or r->'items'->0 ? 'thread_key' then raise exception 'legacy response shape changed: %',r;end if;
+ begin
+  perform public.cga_mailbox_list_grouped('trash',null,null,false,null,30,0,true,null);
+  raise exception 'grouped trash allowed';
+ exception when raise_exception then if sqlerrm<>'invalid_grouping' then raise;end if;end;
  perform public.cga_mailbox_update_states('trash',array['99000000-0000-4000-8000-000000000002']::uuid[],'{}'::uuid[]);
  r:=public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000001',50);
  if (r->>'total')::integer<>2 or exists(select 1 from jsonb_array_elements(r->'items') item where item->>'message_id'='99000000-0000-4000-8000-000000000002') then raise exception 'trash leaked to thread';end if;
@@ -292,10 +308,16 @@ do $cga_test$begin
   perform public.cga_mailbox_thread('inbound','99000000-0000-4000-8000-000000000001',50);
   raise exception 'unauthorized thread query';
  exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;end;
+ begin
+  perform public.cga_mailbox_list_grouped('received',null,null,false,null,30,0,true,null);
+  raise exception 'unauthorized grouped query';
+ exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;end;
+ if exists(select 1 from cga_mail_private.mail_thread_edges()) then raise exception 'non-admin graph leak';end if;
 end$cga_test$;
 reset role;
 do $cga_test$begin
  if has_function_privilege('anon','public.cga_mailbox_thread(text,uuid,integer)','EXECUTE') or has_function_privilege('service_role','public.cga_mailbox_thread(text,uuid,integer)','EXECUTE') then raise exception 'excess thread RPC permissions';end if;
+ if has_function_privilege('anon','public.cga_mailbox_list_grouped(text,text,text,boolean,text,integer,integer,boolean,text)','EXECUTE') or has_function_privilege('service_role','public.cga_mailbox_list_grouped(text,text,text,boolean,text,integer,integer,boolean,text)','EXECUTE') or has_function_privilege('anon','cga_mail_private.mail_thread_edges()','EXECUTE') then raise exception 'excess grouped RPC permissions';end if;
 end$cga_test$;
 rollback;
 select 'I00 explicit thread contract passed';
