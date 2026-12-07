@@ -27,6 +27,8 @@ with blockers as (
  union all
  select 'private_file_preferences',count(*) from public.portfolio_crm_file_preferences
  union all
+ select 'personal_mail_tags',(select count(*) from public.portfolio_crm_inbound_personal_tags)+(select count(*) from public.portfolio_crm_outbound_personal_tags)
+ union all
  select 'retired_message_tombstones',count(*) from public.portfolio_crm_mail_purge_audit
  union all
  select 'scheduler_not_paused',count(*) from public.portfolio_crm_schedule_control where enabled
