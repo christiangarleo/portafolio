@@ -64,4 +64,29 @@ counts=json.loads(counts)
 assert flag=="f" and counts["draft_version_or_classification"]==1 and counts["active_or_uncertain_schedule"]==1 and counts["scheduler_not_paused"]==0,counts
 print("PASS R07 rollback gate blocks incompatible data with queue paused")
 PY
+# Reapply both candidate migrations against nonempty NEW schema. Preserve
+# every synthetic baseline row and all I00 data, including private snapshots.
+psql_run < tests/r07-reapply-seed.sql
+new_snapshot(){
+ snapshot
+ psql_run -qAt <<'SQL'
+select jsonb_build_object(
+ 'inbound_state',(select jsonb_agg(to_jsonb(m) order by message_id) from public.portfolio_crm_inbound_state m),
+ 'outbound_state',(select jsonb_agg(to_jsonb(m) order by message_id) from public.portfolio_crm_outbound_state m),
+ 'categories',(select jsonb_agg(to_jsonb(m) order by category_id) from public.portfolio_crm_mail_categories m),
+ 'inbound_categories',(select jsonb_agg(to_jsonb(m) order by inbound_id,category_id) from public.portfolio_crm_inbound_category_links m),
+ 'outbound_categories',(select jsonb_agg(to_jsonb(m) order by outbound_id,category_id) from public.portfolio_crm_outbound_category_links m),
+ 'reservation_categories',(select jsonb_agg(to_jsonb(m) order by message_id) from public.portfolio_crm_mail_reservation_categories m),
+ 'recipient_snapshots',(select jsonb_agg(to_jsonb(m) order by message_id) from public.portfolio_crm_mail_reservation_recipients m),
+ 'preferences',(select jsonb_agg(to_jsonb(m) order by user_id,file_id) from public.portfolio_crm_file_preferences m),
+ 'purge_audit',(select jsonb_agg(to_jsonb(m) order by direction,message_id) from public.portfolio_crm_mail_purge_audit m));
+SQL
+}
+new_snapshot > "$tmp/before-reapply"
+psql_run < supabase/crm-mail-i00-final-cut.review.sql
+psql_run < supabase/crm-mail-schedule-actions.review.sql
+new_snapshot > "$tmp/after-reapply"
+cmp "$tmp/before-reapply" "$tmp/after-reapply"
+echo "PASS R07 migration reapply preserves legacy and I00 data"
+psql_run < tests/r07-dependency-check.sql
 echo "R07 preliminary: catalog-derived tables and legacy reservation RPC; not full production equivalence."

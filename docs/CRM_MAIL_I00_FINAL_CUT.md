@@ -170,3 +170,7 @@ Control previo de solo lectura: `supabase/crm-mail-i00-rollback-preflight.sql`, 
 
 ### R07 — Extensión de equivalencia de dependencias
 Fixture aislado `tests/r07-preflight-dependencies.sql`: cinco triggers vigentes (archivo, referencia CV, escritura directa, alcance y puntero de solicitud), siete definiciones de función (incluye las dos RPC scheduler de catálogo), ACL de funciones y tabla privada de cleanup; no dispatcher, secretos, red ni filas reales. Se añade grafo sintético solicitud→CV→biblioteca, mail/inbound/reply/adjunto, expiración y tombstone de archivo, control de cola desactivado. Comparar snapshots antes/después y probar guardas de retención, referencia, propietario y RLS. Las extensiones reales y Storage siguen fuera del fixture: no declarar equivalencia integral. 
+
+
+### R07 — Reaplicación con datos posteriores a la migración
+El ensayo aislado incluye una segunda ejecución de ambos SQL candidatos después de sembrar datos I00 sintéticos: reserva múltiple aceptada, clasificación, estrella/archivo, preferencias de biblioteca, borrador V2 y cola multi-v1. Compara snapshots completos de las tablas anteriores y nuevas (incluyendo snapshots privados), y vuelve a verificar guardas del grafo CV. No se activa el programador, no se envía, no se ejecuta en producción. Reaplicar no equivale a rollback; es un control de recuperación de despliegue parcial. CI exacto pendiente.
