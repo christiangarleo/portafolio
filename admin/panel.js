@@ -9,7 +9,7 @@ import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRec
 import {scheduleCall,askSchedule} from "./mail-schedule-ui.js?v=2";
 import {prepareForwardDraft} from "./mail-forward.mjs?v=1";
 import { sentText } from "./mail-format.js?v=4";
-import {createMailboxService} from "./mailbox-state.mjs?v=4-personal-tags";
+import {createMailboxService} from "./mailbox-state.mjs?v=5-preferences";
 import {loadMailCategories,createMailCategoryPicker} from "./mail-category-ui.mjs?v=1";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=30-cgm20";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
@@ -67,7 +67,7 @@ let cvLibraryCount=null;
 const libraryUI=mountCVLibrary({library:documentLibrary,el,notice,refreshUses:loadDocuments,getUses:id=>documentsLoaded?documents.filter(x=>x.library_file_id===id):null,onCount:value=>{cvLibraryCount=value;el("statCV").textContent=value===null?"—":String(value);}});
 const signatureStore=createSignatureStore({richVersion:2,auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
 const signatureManager=createSignatureManager({richVersion:2,assetLibrary:mailLibrary,root:el("mailSignatureSettings"),store:signatureStore,accounts:CRM_SENDERS,confirm:message=>window.CGADialog.confirm(message,{danger:true})});
-const settingsToggle=el("mailSettingsToggle"),settingsPanel=el("mailSettingsPanel");function closeMailSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute("aria-expanded","false");}settingsToggle.onclick=()=>{if(!isAdmin)return;settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute("aria-expanded",String(!settingsPanel.hidden));};el("mailSettingsClose").onclick=()=>{closeMailSettings();settingsToggle.focus();};document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!settingsPanel.hidden&&!el("cgaSignatureDialog").open){closeMailSettings();settingsToggle.focus();}});
+const settingsToggle=el("mailSettingsToggle"),settingsPanel=el("mailSettingsPanel");function closeMailSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute("aria-expanded","false");}settingsToggle.onclick=()=>{if(!isAdmin)return;settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute("aria-expanded",String(!settingsPanel.hidden));if(!settingsPanel.hidden)void renderMailGeneralSettings();};el("mailSettingsClose").onclick=()=>{closeMailSettings();settingsToggle.focus();};document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!settingsPanel.hidden&&!document.querySelector("dialog[open]")){closeMailSettings();settingsToggle.focus();}});
 function show(screen){
   el("mailSettingsToggle").hidden=screen!=="app";
   if(screen!=="app"){activeDraftFlush=null;draftDirty=false;el("mailSettingsPanel").hidden=true;el("mailSettingsToggle").setAttribute("aria-expanded","false");el("mailComposerHost").replaceChildren();}
@@ -158,6 +158,7 @@ el("maintenanceExpired").onclick=async()=>{
 let mailboxMode="received",mailboxAccount="",mailboxPage=0,mailboxGeneration=0,mailboxSearch="",mailboxCategory="",mailboxUnassigned=false,mailboxSelected=new Map(),mailboxCategoriesCache=null;
 let mailboxGroupMode=false,mailboxThreadKey=null,mailboxReturnPage=0;
 let mailboxPersonalTag="";
+let mailboxPreferences=null,mailboxPreferenceEpoch=0,mailboxSettingsGeneration=0;
 const adminViews=["overview","leads","mail","cv","portfolio"];
 function readAdminView(){
   // An explicit CRM return opens the overview, not the last used module.
@@ -375,15 +376,49 @@ el("reloadLeads").addEventListener("click",loadLeads);
 verifyAdmin().catch(e=>notice(e.message,true));
 // Private general mailbox. No raw HTML rendering and no external resources.
 function resetMailboxSession(){
- ++mailboxGeneration;mailboxPersonalTag="";mailboxGroupMode=false;mailboxThreadKey=null;mailboxReturnPage=0;mailboxMode="received";mailboxAccount="";mailboxPage=0;mailboxSearch="";mailboxCategory="";mailboxUnassigned=false;mailboxSelected.clear();mailboxCategoriesCache=null;
+ ++mailboxGeneration;++mailboxPreferenceEpoch;++mailboxSettingsGeneration;mailboxPreferences=null;el("mailGeneralSettings")?.replaceChildren();el("crmMailbox").onkeydown=null;mailboxPersonalTag="";mailboxGroupMode=false;mailboxThreadKey=null;mailboxReturnPage=0;mailboxMode="received";mailboxAccount="";mailboxPage=0;mailboxSearch="";mailboxCategory="";mailboxUnassigned=false;mailboxSelected.clear();mailboxCategoriesCache=null;
  for(const dialog of document.querySelectorAll(".cgaMailboxCategoryDialog,.cgaMailboxPersonalTagDialog")){if(dialog.open)dialog.close();dialog.remove();}
  el("crmMailbox").replaceChildren();
+}
+async function ensureMailboxPreferences(){
+ if(!isAdmin)return false;
+ if(mailboxPreferences)return true;
+ const owner=currentUser?.id,epoch=mailboxPreferenceEpoch;
+ const saved=await mailboxService.getPreferences();
+ if(!isAdmin||currentUser?.id!==owner||epoch!==mailboxPreferenceEpoch)return false;
+ if(!mailboxPreferences){mailboxPreferences=saved;mailboxGroupMode=saved.grouped;}
+ return true;
+}
+async function renderMailGeneralSettings(){
+ const host=el("mailGeneralSettings");if(!host||!isAdmin)return;
+ const owner=currentUser?.id,epoch=mailboxPreferenceEpoch,generation=++mailboxSettingsGeneration;
+ const active=()=>isAdmin&&currentUser?.id===owner&&epoch===mailboxPreferenceEpoch&&generation===mailboxSettingsGeneration;
+ const status=node("p","Consultando preferencias…");status.setAttribute("role","status");host.replaceChildren(status);
+ try{if(!await ensureMailboxPreferences()||!active())return;}
+ catch(e){if(active()){status.textContent=e.message;const retry=node("button","Reintentar preferencias");retry.type="button";retry.onclick=()=>void renderMailGeneralSettings();host.append(retry);}return;}
+ const form=node("form"),heading=node("h3","Preferencias de bandeja"),sizeLabel=node("label","Filas por página"),size=node("select"),groupLabel=node("label"),group=node("input"),keysLabel=node("label"),keys=node("input"),help=node("p","Atajos opcionales, solo con foco en la bandeja y fuera de campos de edición: C redactar, / buscar, R actualizar. Escape conserva su función actual."),save=node("button","Guardar preferencias"),reset=node("button","Restablecer valores");
+ size.setAttribute("aria-label","Filas por página");for(const n of [20,30,50]){const option=node("option",String(n));option.value=String(n);size.append(option);}sizeLabel.append(size);
+ group.type=keys.type="checkbox";groupLabel.append(group,node("span","Abrir en modo Conversaciones"));keysLabel.append(keys,node("span","Activar atajos de teclado"));save.type="submit";reset.type="button";status.textContent="";
+ const fill=p=>{size.value=String(p.page_size);group.checked=p.grouped;keys.checked=p.shortcuts_enabled;};fill(mailboxPreferences);
+ reset.onclick=()=>{fill({page_size:30,grouped:false,shortcuts_enabled:false});status.textContent="Valores por defecto preparados. Guardá para aplicar.";};
+ form.append(heading,sizeLabel,groupLabel,keysLabel,help,save,reset,status);host.replaceChildren(form);
+ form.onsubmit=async e=>{e.preventDefault();if(!active()||save.disabled)return;save.disabled=reset.disabled=size.disabled=group.disabled=keys.disabled=true;status.textContent="Guardando…";
+  try{const previous=mailboxPreferences;const saved=await mailboxService.savePreferences({page_size:Number(size.value),grouped:group.checked,shortcuts_enabled:keys.checked});if(!active())return;
+   mailboxPreferences=saved;if(previous.grouped!==saved.grouped)mailboxGroupMode=saved.grouped;
+   mailboxPage=0;mailboxThreadKey=null;mailboxReturnPage=0;mailboxSelected.clear();fill(saved);status.textContent="Preferencias guardadas.";
+   if(!el("adminPaneMail")||!el("adminPaneMail").hidden)await loadMailbox();
+  }catch(e){if(active())status.textContent=e.message||"No se pudieron guardar las preferencias.";}
+  finally{if(active())save.disabled=reset.disabled=size.disabled=group.disabled=keys.disabled=false;}
+ };
 }
 async function loadMailbox(){
  if(!isAdmin)return;
  const generation=++mailboxGeneration,root=el("crmMailbox"),owner=currentUser?.id;
  const active=()=>isAdmin&&currentUser?.id===owner&&generation===mailboxGeneration;
  let actionBusy=false;
+ root.onkeydown=null;
+ try{if(!await ensureMailboxPreferences()||!active())return;}catch(e){if(!active())return;}
+ const pageSize=mailboxPreferences?.page_size||30,shortcuts=mailboxPreferences?.shortcuts_enabled===true;
  const nav=node("nav",undefined,"cgaMailboxViews"),controls=node("div",undefined,"cgaMailboxFilters"),bulk=node("div",undefined,"cgaMailboxBulk"),status=node("p","Consultando…"),list=node("div",undefined,"cgaMailboxList"),pagination=node("div",undefined,"cgaMailboxPagination");
  nav.setAttribute("aria-label","Vistas de Comunicaciones");status.setAttribute("role","status");bulk.hidden=true;
  let scheduleReady=false;try{scheduleReady=(await scheduleCall(sb,{action:"capabilities"})).enabled===true;}catch{}
@@ -419,6 +454,17 @@ async function loadMailbox(){
   tagFilter.onchange=()=>{mailboxPersonalTag=tagFilter.value;mailboxThreadKey=null;mailboxReturnPage=0;mailboxPage=0;mailboxSelected.clear();void loadMailbox();};controls.append(tagFilter);
  }
  controls.append(search,searchButton,unassignedLabel,compose,refresh);
+ if(shortcuts){
+  compose.setAttribute("aria-keyshortcuts","C");search.setAttribute("aria-keyshortcuts","/");refresh.setAttribute("aria-keyshortcuts","R");
+  root.onkeydown=e=>{
+   if(!active()||e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||!root.contains(document.activeElement)||document.querySelector("dialog[open]")||el("mailComposerHost")?.querySelector(".crmGeneralComposer")||el("mailSettingsPanel")?.hidden===false||draftOpening)return;
+   if(e.target?.closest?.("input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox]"))return;
+   const key=e.key.toLowerCase();
+   if(key==="/"){e.preventDefault();search.focus();}
+   else if(key==="c"){e.preventDefault();compose.click();}
+   else if(key==="r"){e.preventDefault();refresh.click();}
+  };
+ }
  if(canGroup){
   const toggle=node("button",grouped?"Conversaciones":"Mensajes");toggle.type="button";toggle.setAttribute("aria-label","Agrupar conversaciones");toggle.setAttribute("aria-pressed",String(grouped));
   toggle.onclick=()=>{mailboxGroupMode=!mailboxGroupMode;mailboxThreadKey=null;mailboxReturnPage=0;mailboxPage=0;mailboxSelected.clear();void loadMailbox().then(()=>{if(isAdmin&&currentUser?.id===owner)root.querySelector('[aria-label="Agrupar conversaciones"]')?.focus();});};controls.append(toggle);
@@ -508,9 +554,9 @@ async function loadMailbox(){
   return;
  }
  if(!["received","unread","starred","archived","sent","pending","trash"].includes(mailboxMode))mailboxMode="received";
- const offset=mailboxPage*30;
+ const offset=mailboxPage*pageSize;
  try{
-  const result=await mailboxService.list({view:mailboxMode,account:mailboxAccount||null,category:mailboxCategory||null,unassigned:mailboxUnassigned,search:mailboxSearch,limit:30,offset,grouped,threadKey,personal:hasPersonalTags,tag:mailboxPersonalTag||null});
+  const result=await mailboxService.list({view:mailboxMode,account:mailboxAccount||null,category:mailboxCategory||null,unassigned:mailboxUnassigned,search:mailboxSearch,limit:pageSize,offset,grouped,threadKey,personal:hasPersonalTags,tag:mailboxPersonalTag||null});
   if(!active())return;
   status.textContent=result.total+(grouped&&!threadKey?" conversaciones":threadKey?" mensajes de esta conversación":" mensajes");
   for(const m of result.items){
@@ -602,9 +648,9 @@ async function loadMailbox(){
    }
    list.append(card);
   }
-  if(!result.items.length&&mailboxPage>0){mailboxPage=Math.max(0,Math.ceil(result.total/30)-1);await loadMailbox();return;}
+  if(!result.items.length&&mailboxPage>0){mailboxPage=Math.max(0,Math.ceil(result.total/pageSize)-1);await loadMailbox();return;}
   if(!result.items.length)list.append(node("p",threadKey?"Esta conversación ya no tiene mensajes coincidentes. Volvé a conversaciones.":mailboxMode==="pending"?"No hay mensajes pendientes de clasificación.":"No hay mensajes en esta vista."));
-  for(const [label,delta,disabled] of [["Anterior",-1,mailboxPage===0],["Siguiente",1,offset+30>=result.total]]){const b=node("button",label);b.type="button";b.disabled=disabled;b.onclick=()=>{mailboxPage+=delta;void loadMailbox();};pagination.append(b);}
+  for(const [label,delta,disabled] of [["Anterior",-1,mailboxPage===0],["Siguiente",1,offset+pageSize>=result.total]]){const b=node("button",label);b.type="button";b.disabled=disabled;b.onclick=()=>{mailboxPage+=delta;void loadMailbox();};pagination.append(b);}
   updateBulk();
  }catch(e){if(generation===mailboxGeneration)status.textContent=e.message||"No se pudo consultar Comunicaciones.";}
 }
