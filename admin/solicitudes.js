@@ -1,5 +1,5 @@
 import {loadMailCategories,createMailCategoryPicker} from "./mail-category-ui.mjs?v=1";
-import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRecipientCapability} from "./mail-recipients-ui.mjs?v=1";
+import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRecipientCapability,outboundRecipientText} from "./mail-recipients-ui.mjs?v=2";
 export const CRM_SENDERS=Object.freeze(["hola@christianarleo.com","correo@christianarleo.com"]);
 export function crmSenderChoice(makeNode,message=null){
  const select=makeNode("select");select.required=true;
@@ -188,7 +188,7 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
    const g=++generation;list.replaceChildren(small("Consultando…"));
    try{
     const [outgoing,incoming]=await Promise.all([
-     sb.from("portfolio_crm_mail").select("subject,body,recipient,sender,status,created_at,accepted_at,context").eq("lead_id",lead.id).order("created_at",{ascending:false}).limit(50),
+     sb.from("portfolio_crm_mail").select("id,subject,body,recipient,sender,status,created_at,accepted_at,context").eq("lead_id",lead.id).order("created_at",{ascending:false}).limit(50),
      sb.from("portfolio_crm_inbound").select("id,subject,body,sender,recipients,body_limited,received_at,read_at").eq("lead_id",lead.id).order("received_at",{ascending:false}).limit(50)
     ]);
     if(g!==generation)return;list.replaceChildren();if(outgoing.error)throw outgoing.error;
@@ -201,6 +201,7 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
      item.dataset.direction=mail.direction;item.dataset.unread=String(received&&!mail.read_at);
      item.append(n("strong",mail.subject||"Sin asunto"),small(when(mail.at)+" · "+(received?"Recibido"+(!mail.read_at?" · Nuevo":""):labels[mail.status]||mail.status)),small(received?"De: "+mail.sender+" · Para: "+(mail.recipients||[]).join(", "):"De: "+mail.sender+" · Para: "+mail.recipient));
      const content=n("details");content.append(n("summary","Ver mensaje"),n("p",mail.body,"crmMailBody"));item.append(content);
+     if(!received){const route=n("p",undefined,"cgaRecipientRoute");content.append(route);content.addEventListener("toggle",()=>{if(content.open)void outboundRecipientText(sb,mail.id).then(text=>{if(g===generation&&content.isConnected&&text)route.textContent=text;}).catch(()=>{if(g===generation&&content.isConnected)route.textContent="Detalle de destinatarios adicionales no disponible.";});});}
      if(received){
       item.append(small("Remitente declarado; identidad no verificada de forma independiente."));
       if(mail.body_limited)item.append(small("Contenido parcial. Consultá el original en Resend."));

@@ -202,3 +202,5 @@ html.cgaModern body:has(#loginPanel) #crmMailbox :is(button,input,select):focus-
 .cgaRecipientFields .cgaRecipientField{min-width:0;}
 .cgaRecipientFields input{width:100%;min-width:0;box-sizing:border-box;}
 .cgaRecipientStatus:empty{display:none;}
+
+.cgaRecipientRoute{white-space:pre-line;overflow-wrap:anywhere;}

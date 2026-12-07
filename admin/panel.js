@@ -5,7 +5,7 @@ import { createSignatureManager } from "./mail-signatures-ui.js?v=13-picker";
 import { createDocumentService } from "./document-service.js?v=10-i00";
 import { mountCVLibrary } from "./cv-library-ui.js?v=11-i00";
 import { createDraftStore } from "./mail-drafts.js?v=4-cgm20";
-import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRecipientCapability} from "./mail-recipients-ui.mjs?v=1";
+import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRecipientCapability,outboundRecipientText} from "./mail-recipients-ui.mjs?v=2";
 import {scheduleCall,askSchedule} from "./mail-schedule-ui.js?v=1";
 import { sentText } from "./mail-format.js?v=4";
 import {createMailboxService} from "./mailbox-state.mjs?v=1";
@@ -472,7 +472,7 @@ async function loadMailbox(){
    const term=mailboxSearch.toLocaleLowerCase("es"),items=(result.items||[]).filter(m=>(!mailboxAccount||m.sender===mailboxAccount)&&(!mailboxCategory||(m.categories||["general"]).includes(mailboxCategory))&&(!term||[m.subject,m.sender,m.recipient].some(x=>String(x||"").toLocaleLowerCase("es").includes(term))));
    status.textContent=items.length+" correos programados e históricos (hasta 100)";
    const labels={scheduled:"Programado",dispatching:"Procesando",accepted:"Aceptado",failed:"Fallido",uncertain:"Sin confirmar",cancelled:"Cancelado"};
-   for(const m of items){const card=node("article",undefined,"crmMailItem");card.append(node("strong",m.subject||"Sin asunto"),node("p","De: "+m.sender+" · Para: "+m.recipient),node("small",new Date(m.scheduled_at).toLocaleString("es-PE")+" · "+(labels[m.status]||m.status)));const scheduledTags=node("div",undefined,"cgaMailboxTags");for(const id of m.categories||["general"]){const cat=mailboxCategoriesCache.find(x=>x.category_id===id);scheduledTags.append(node("span",cat?.name||id,"cgaMailboxTag"));}card.append(scheduledTags);
+   for(const m of items){const card=node("article",undefined,"crmMailItem");card.append(node("strong",m.subject||"Sin asunto"),node("p","De: "+m.sender+"\n"+(m.recipient_groups?recipientConfirmation(m.recipient,m.recipient_groups):"Para: "+m.recipient),"cgaRecipientRoute"),node("small",new Date(m.scheduled_at).toLocaleString("es-PE")+" · "+(labels[m.status]||m.status)));const scheduledTags=node("div",undefined,"cgaMailboxTags");for(const id of m.categories||["general"]){const cat=mailboxCategoriesCache.find(x=>x.category_id===id);scheduledTags.append(node("span",cat?.name||id,"cgaMailboxTag"));}card.append(scheduledTags);
     if(m.status==="scheduled"){for(const [action,label] of [["reschedule","Cambiar fecha"],["cancel","Cancelar envío"]]){const b=node("button",label);b.type="button";b.onclick=async()=>{const actor=currentUser?.id;b.disabled=true;try{let when=null;if(action==="reschedule"){when=await askSchedule(m.scheduled_at);if(!when)return;}else if(!await window.CGADialog.confirm("¿Cancelar este correo programado?"))return;if(!active()||currentUser?.id!==actor)return;const r=await scheduleCall(sb,{action,id:m.id,...(when?{scheduled_at:when}:{})});if(!active())return;if(!["scheduled","cancelled"].includes(r.status))throw Error("El correo ya no está pendiente o la operación no fue confirmada.");notice(action==="cancel"?"Programación cancelada.":"Fecha actualizada.");await loadMailbox();}catch(e){if(active())notice(e.message,true);}finally{b.disabled=false;}};card.append(b);}}
     list.append(card);
    }
@@ -496,7 +496,10 @@ async function loadMailbox(){
    open.type="button";open.setAttribute("aria-label","Abrir mensaje: "+(m.subject||"Sin asunto"));open.setAttribute("aria-controls",reader.id);open.setAttribute("aria-expanded","false");open.append(subject);heading.tabIndex=-1;
    main.append(open,route,date);row.append(check,main,quick);card.append(row);
    const readerRoute=route.cloneNode(true),readerDate=date.cloneNode(true);detail.append(heading,readerRoute,readerDate,actions);
-   open.onclick=()=>openReader(open,detail,heading);
+   open.onclick=()=>{
+    openReader(open,detail,heading);
+    if(direction==="outbound")void outboundRecipientText(sb,id).then(text=>{if(active()&&detail.isConnected&&text){readerRoute.classList.add("cgaRecipientRoute");readerRoute.textContent="De: "+m.sender+"\n"+text;}}).catch(()=>{if(active()&&detail.isConnected)readerRoute.title="Detalle de destinatarios adicionales no disponible.";});
+   };
    const tags=node("div",undefined,"cgaMailboxTags");for(const name of m.category_names||[])tags.append(node("span",name,"cgaMailboxTag"));if(direction==="inbound"&&!(m.category_ids||[]).length)tags.append(node("span","Sin clasificar","cgaMailboxTag cgaMailboxTagMuted"));if(tags.childNodes.length)card.append(tags);
    if(tags.childNodes.length)detail.append(tags.cloneNode(true));
    const content=node("div",undefined,"cgaMailboxContent");content.append(node("p",direction==="outbound"?sentText(m.body):m.body,"crmMailBody"));detail.append(content);

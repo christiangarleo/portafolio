@@ -7,7 +7,7 @@ permissions:
 jobs:
   integrated:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -240,6 +240,24 @@ jobs:
           PY
             done
           done
+
+      - name: Exact viewport browser screenshots and CGM20 composer
+        if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        run: |
+          python3 tests/r06-mailbox-build.py
+          python3 -m http.server 8768 --bind 127.0.0.1 >/tmp/cga-capture-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -n "$browser"
+          node tests/r06-capture.mjs "$browser" qa-r06-captures
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        with:
+          name: r06-b-synthetic-captures
+          path: qa-r06-captures/
+          retention-days: 3
+          if-no-files-found: error
 
       - name: I00 mail state contract
         if: github.ref_name == 'qa/crm-i00-final-cut-20261206'

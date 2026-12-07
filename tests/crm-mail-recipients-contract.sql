@@ -29,6 +29,53 @@ begin
  exception when raise_exception then if sqlerrm<>'cga_recipient_uncertain' then raise;end if;end;
 end$$;
 reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"email":"admin1@example.invalid"}',true);
+set role authenticated;
+do $$begin
+ if public.cga_outbound_recipients('80000000-0000-4000-8000-000000000001')->'bcc' is distinct from '["cgm20-hidden@example.invalid"]'::jsonb then raise exception 'owner cannot read BCC';end if;
+end$$;
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"email":"admin2@example.invalid"}',true);
+set role authenticated;
+do $$begin
+ if public.cga_outbound_recipients('80000000-0000-4000-8000-000000000001') is not null then raise exception 'BCC disclosed to another admin';end if;
+end$$;
+reset role;
+insert into public.portfolio_cv_leads(id,email,contact_preference,decision_status) values('80000000-0000-4000-8000-000000000020','cgm20-blocked@example.invalid','empresa_contacta','avanzar');
+set role service_role;
+do $$
+declare a uuid:='00000000-0000-4000-8000-000000000001'; r jsonb;
+begin
+ r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000021',a,'cgm20-new@example.invalid',null,'Blocked','Body','general',null,'hola@christianarleo.com',array['general'],'{}',array['cgm20-blocked@example.invalid'],'{}');
+ if r->>'status'<>'contact_blocked' then raise exception 'blocked copied recipient allowed';end if;
+end$$;
+reset role;
+do $$
+declare a uuid:='00000000-0000-4000-8000-000000000001'; units bigint; i integer;
+begin
+ units:=public.cga_mail_recipient_units_24h();
+ if units>88 then raise exception 'fixture quota already exceeded';end if;
+ for i in 1..(88-units)::integer loop
+  insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status)
+  values(('81000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,a,'quota-'||i||'@example.invalid','hola@christianarleo.com','Quota','Body','general','failed');
+ end loop;
+end$$;
+set role service_role;
+do $$
+declare a uuid:='00000000-0000-4000-8000-000000000001'; r jsonb;
+begin
+ r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000022',a,'cgm20-quota@example.invalid',null,'Quota','Body','general',null,'hola@christianarleo.com',array['general'],array['one@example.invalid'],array['two@example.invalid'],'{}');
+ if r->>'status'<>'limit' or public.cga_mail_recipient_units_24h()<>88 then raise exception 'weighted quota overflow';end if;
+ r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000023',a,'cgm20-quota@example.invalid',null,'Quota','Body','general',null,'hola@christianarleo.com',array['general'],'{}',array['one@example.invalid'],'{}');
+ if r->>'status'<>'reserved' or public.cga_mail_recipient_units_24h()<>90 then raise exception 'weighted quota boundary failed';end if;
+ begin
+  perform public.reserve_portfolio_crm_general_mail('80000000-0000-4000-8000-000000000024',a,'legacy-quota@example.invalid','Legacy','Body',null,'hola@christianarleo.com',array['general']);
+  raise exception 'legacy quota bypass';
+ exception when raise_exception then if sqlerrm<>'cga_recipient_limit' then raise;end if;end;
+end$$;
+reset role;
 do $$
 declare v jsonb:='{"v":1,"sender":"","to":"","subject":"","source":"","rich":false,"signature":"","reply":null,"attempt":null}'::jsonb;
 begin
@@ -41,6 +88,10 @@ begin
  begin
   update public.portfolio_crm_drafts set payload=v||'{"v":2,"recipient_fields":{"additional_to":"","cc":[],"bcc":""}}'::jsonb;
   raise exception 'malformed V2 draft';
+ exception when check_violation then null;end;
+ begin
+  update public.portfolio_crm_drafts set payload=v||'{"v":2}'::jsonb;
+  raise exception 'missing V2 fields';
  exception when check_violation then null;end;
 end$$;
 rollback;

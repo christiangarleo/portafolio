@@ -12,3 +12,9 @@ links="\n".join(re.findall(r'<link rel="stylesheet"[^>]*>',html))
 links=links.replace('href="./','href="/admin/')
 Path("qa-r06-mailbox.html").write_text('<!doctype html><html class="cgaModern" lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+inline+links+'</head><body><div id="loginPanel" hidden></div><main style="padding:12px;min-width:0"><section class="panel cgaMailboxSection"><div id="crmMailbox" class="cgaFormControls"></div></section></main><script type="module" src="/qa-r06-mailbox.mjs"></script></body></html>')
 Path("qa-r06-host.html").write_text("""<!doctype html><html><body style="margin:0"><script>const q=new URLSearchParams(location.search),f=document.createElement("iframe");f.style.cssText="border:0;display:block;width:"+q.get("width")+"px;height:900px";f.src="/qa-r06-mailbox.html?"+q;document.body.append(f);</script></body></html>""")
+
+# Build actual composer with synthetic adapters; no live service or login.
+composer=p[p.index("async function openMailboxComposer"):].strip()
+composer_script=Path("tests/cgm20-composer-browser.mjs").read_text().replace("/*__REAL_COMPOSER__*/",node+"\n"+composer)
+Path("qa-cgm20-composer.mjs").write_text(composer_script)
+Path("qa-cgm20-composer.html").write_text('<!doctype html><html class="cgaModern" lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+inline+links+'</head><body><div id="loginPanel" hidden></div><div id="mailComposerHost" class="cgaFormControls"></div><script type="module" src="/qa-cgm20-composer.mjs"></script></body></html>')

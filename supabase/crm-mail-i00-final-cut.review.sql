@@ -700,6 +700,30 @@ revoke all on function public.cga_reserve_mail_recipients(uuid,uuid,text,uuid,te
 grant execute on function public.cga_reserve_mail_recipients(uuid,uuid,text,uuid,text,text,text,uuid,text,text[],text[],text[],text[]) to service_role;
 
 
+-- Owner-only recipient detail. The general mailbox list never exposes BCC.
+create or replace function cga_mail_private.read_outbound_recipients(p_message_id uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare result jsonb;
+begin
+ if auth.uid() is null or not exists(select 1 from public.portfolio_cv_admins a where a.user_id=auth.uid() and lower(a.approved_email)=lower(auth.jwt()->>'email')) then
+  return null;
+ end if;
+ select jsonb_build_object('recipient',m.recipient,'additional_to',coalesce(r.additional_to,'{}'::text[]),'cc',coalesce(r.cc,'{}'::text[]),'bcc',coalesce(r.bcc,'{}'::text[])) into result
+ from public.portfolio_crm_mail m
+ left join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
+ left join public.portfolio_crm_outbound_state s on s.message_id=m.id
+ where m.id=p_message_id and m.actor_id=auth.uid() and s.purged_at is null;
+ return result;
+end$$;
+revoke all on function cga_mail_private.read_outbound_recipients(uuid) from public,anon,authenticated,service_role;
+grant execute on function cga_mail_private.read_outbound_recipients(uuid) to authenticated;
+create or replace function public.cga_outbound_recipients(p_message_id uuid)
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select cga_mail_private.read_outbound_recipients(p_message_id)
+$$;
+revoke all on function public.cga_outbound_recipients(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.cga_outbound_recipients(uuid) to authenticated;
+
 -- V2 drafts are deliberately unreadable by old client validators, preventing
 -- a rollback/cached client from silently dropping extra recipients.
 alter table public.portfolio_crm_drafts drop constraint portfolio_crm_drafts_payload_check;

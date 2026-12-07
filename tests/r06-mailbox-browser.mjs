@@ -1,6 +1,7 @@
 import {createMailboxService} from "/admin/mailbox-state.mjs";
 import {createMailCategoryPicker} from "/admin/mail-category-ui.mjs";
 import {sentText} from "/admin/mail-format.js";
+import {outboundRecipientText,recipientConfirmation} from "/admin/mail-recipients-ui.mjs";
 const theme=new URLSearchParams(location.search).get("theme")||"dark";
 document.documentElement.dataset.theme=theme;
 document.documentElement.style.colorScheme=theme;
@@ -14,6 +15,7 @@ const rows=[mk(1,{subject:"Propuesta sintética"}),mk(2,{subject:"Consulta sin c
 const calls=[],notices=[],observations=[],checks=[];
 const sb={from:()=>({select(){return this},eq(){return this},order(){return this},limit:async()=>({data:[{file_id:"fixture-file"}]}),then(resolve){resolve({data:catalog})}}),rpc:async(name,args)=>{
  calls.push({name,args});
+ if(name==="cga_outbound_recipients")return {data:{recipient:"fixture@example.invalid",additional_to:[],cc:["copy@example.invalid"],bcc:["hidden@example.invalid"]}};
  if(name==="cga_mailbox_list"){
   const r=rows.filter(x=>{
    const v=args.p_view,live=!x.deleted_at,active=live&&!x.archived_at;
@@ -83,7 +85,7 @@ try{
  await view("Recibidos");await click(await actionFor("Propuesta sintética","Papelera"));await view("Papelera");
  check("trash view",!!card("Propuesta sintética"));check("expired restore blocked",(await actionFor("Papelera vencida","Expirado")).disabled);
  await click(await actionFor("Propuesta sintética","Restaurar"));check("restore removes trash",!card("Propuesta sintética"));
- await view("Enviados");check("uncertain protected",(await actionFor("Envío incierto","Papelera")).disabled);
+ await view("Enviados");check("uncertain protected",(await actionFor("Envío incierto","Papelera")).disabled);check("sender-only recipient detail",root.querySelector(".cgaMailboxReader").textContent.includes("CCO: hidden@example.invalid")&&!root.querySelector(".cgaMailboxColumn").textContent.includes("hidden@example.invalid"));
  await view("Programados");check("scheduled view",root.textContent.includes("Envío futuro"));
  await click(btn("Cambiar fecha"));check("reschedule routed",calls.some(x=>x.name==="schedule"&&x.args.action==="reschedule"));
  await click(btn("Cancelar envío"));check("cancel routed",scheduled.status==="cancelled"&&!btn("Cancelar envío"));
@@ -109,6 +111,12 @@ try{
  check("logout clears state",!root.childNodes.length&&!document.querySelector(".cgaMailboxCategoryDialog")&&mailboxSelected.size===0&&mailboxCategoriesCache===null&&mailboxMode==="received"&&mailboxAccount===""&&mailboxSearch===""&&mailboxCategory===""&&mailboxPage===0&&calls.length===oldCalls);
  isAdmin=true;currentUser={id:"fixture-admin-next"};await loadMailbox();check("new actor clean view",root.querySelector("nav button[aria-pressed=true]").textContent==="Recibidos"&&input("Buscar en Comunicaciones").value==="");
  check("all observations satisfied",observations.every(x=>x.met));
+ const capture=new URLSearchParams(location.search).get("capture");
+ if(capture==="list"||capture==="reader"){
+  await view("Recibidos");await search("");
+  if(capture==="reader"){const target=card("Propuesta sintética");check("capture fixture exists",Boolean(target));await click(target.querySelector(".cgaMailboxOpen"));check("capture reader visible",root.querySelector(".cgaMailboxReader").textContent.includes("Propuesta sintética"));}
+  else check("capture list visible",root.querySelectorAll(".cgaMailboxMessage").length>0);
+ }
  document.body.dataset.qa="pass";
 }catch(e){document.body.dataset.qa="fail";document.body.dataset.error=e.message;}
 finally{

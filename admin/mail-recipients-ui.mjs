@@ -47,3 +47,11 @@ export function createRecipientControls({makeNode,initial={},enabled=false,prima
  sync();
  return {element,values,draftFields,hasInput,setEnabled(v){allowed=v===true;sync();},setDisabled(v){locked=v===true;sync();}};
 }
+
+export async function outboundRecipientText(sb,id){
+ const {data,error}=await sb.rpc("cga_outbound_recipients",{p_message_id:id});
+ if(error)throw Error("No se pudo consultar el detalle de destinatarios.");
+ if(!data)return null;
+ if(typeof data.recipient!=="string"||!groups.every(k=>Array.isArray(data[k])&&data[k].every(x=>typeof x==="string")))throw Error("Detalle inválido.");
+ return recipientConfirmation(data.recipient,data);
+}
