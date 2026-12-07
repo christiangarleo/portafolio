@@ -81,6 +81,7 @@ select jsonb_build_object(
  'preferences',(select jsonb_agg(to_jsonb(m) order by user_id,file_id) from public.portfolio_crm_file_preferences m),
  'inbound_personal_tags',(select jsonb_agg(to_jsonb(m) order by user_id,message_id) from public.portfolio_crm_inbound_personal_tags m),
  'outbound_personal_tags',(select jsonb_agg(to_jsonb(m) order by user_id,message_id) from public.portfolio_crm_outbound_personal_tags m),
+ 'mailbox_preferences',(select jsonb_agg(to_jsonb(m) order by user_id) from public.portfolio_crm_mailbox_preferences m),
  'purge_audit',(select jsonb_agg(to_jsonb(m) order by direction,message_id) from public.portfolio_crm_mail_purge_audit m));
 SQL
 }
