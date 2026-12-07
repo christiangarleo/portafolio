@@ -7,7 +7,7 @@ permissions:
 jobs:
   integrated:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -208,6 +208,37 @@ jobs:
             done
           done
           echo "PASS category picker dark/light at 320/390/768/1180/1440 px"
+
+      - name: R06 mailbox browser audit (synthetic, source-exact)
+        if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        run: |
+          python3 tests/r06-mailbox-build.py
+          python3 -m http.server 8768 --bind 127.0.0.1 >/tmp/cga-r06-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -n "$browser"
+          for mode in dark light; do
+            for width in 320 390 768 1180 1440; do
+              profile=$(mktemp -d)
+              "$browser" --user-data-dir="$profile" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --window-size=1600,1000 --virtual-time-budget=10000 --dump-dom "http://127.0.0.1:8768/qa-r06-host.html?theme=$mode&width=$width" >/tmp/cga-r06.html 2>/tmp/cga-r06.log
+              rm -rf "$profile"
+              python3 - <<'PY'
+          from html.parser import HTMLParser
+          import json
+          class Report(HTMLParser):
+              report=None
+              def handle_starttag(self,tag,attrs):
+                  if tag=="body" and "data-report" in dict(attrs):
+                      self.report=json.loads(dict(attrs)["data-report"])
+          p=Report();p.feed(open("/tmp/cga-r06.html").read())
+          assert p.report is not None,"R06 report missing"
+          print("R06_REPORT "+json.dumps(p.report,ensure_ascii=False),flush=True)
+          assert p.report["status"]=="pass",p.report
+          assert any(o["name"]=="actual requested viewport" and o["met"] for o in p.report["observations"]),p.report
+          PY
+            done
+          done
 
       - name: I00 mail state contract
         if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
