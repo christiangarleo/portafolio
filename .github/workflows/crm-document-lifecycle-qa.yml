@@ -286,3 +286,6 @@ jobs:
           docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/crm-mail-i00-contract.sql
           python3 tests/crm-mail-i00-concurrency.py
           docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/crm-mail-recipients-contract.sql
+      - name: R07 preliminary catalog-shaped migration rehearsal (offline)
+        if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        run: bash tests/r07-preflight-catalog.sh
