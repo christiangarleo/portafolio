@@ -12,12 +12,16 @@ let isAdmin=true,currentUser={id:"fixture-admin"};
 let mailboxMode="received",mailboxAccount="",mailboxPage=0,mailboxGeneration=0,mailboxSearch="",mailboxCategory="",mailboxUnassigned=false,mailboxSelected=new Map(),mailboxCategoriesCache=null;
 let mailboxGroupMode=false,mailboxThreadKey=null,mailboxReturnPage=0;
 let mailboxPersonalTag="";
+let mailboxPreferences=null,mailboxPreferenceEpoch=0,mailboxSettingsGeneration=0;
+const fixturePreferences=new Map();
 const catalog=["clientes","prospectos","proyectos","preventa","general","proveedores","alianzas","administrativo","personal","publicidad","alertas"].map((id,i)=>({category_id:id,name:id[0].toUpperCase()+id.slice(1),sort_order:i}));
 const mk=(n,patch={})=>({message_id:"10000000-0000-4000-8000-"+String(n).padStart(12,"0"),direction:"inbound",sender:"fixture@example.invalid",recipients:[CRM_SENDERS[0]],subject:"Fixture "+n,body:"Contenido sintético <img src=x onerror=alert(1)>",created_at:"2026-12-01T09:00:00Z",category_ids:["general"],category_names:["General"],attachment_count:0,...patch});
 const rows=[mk(1,{subject:"Propuesta sintética"}),mk(2,{subject:"Consulta sin clasificar",category_ids:[],category_names:[]}),mk(3,{subject:"Archivado",archived_at:"2026-12-01T00:00:00Z"}),mk(4,{subject:"Papelera reciente",deleted_at:new Date(Date.now()-86400000).toISOString()}),mk(5,{subject:"Papelera vencida",deleted_at:new Date(Date.now()-8*86400000).toISOString()}),mk(6,{direction:"outbound",subject:"Envío incierto",sender:CRM_SENDERS[0],recipient:"fixture@example.invalid",status:"uncertain"}),mk(7,{direction:"outbound",subject:"Envío aceptado",sender:CRM_SENDERS[0],recipient:"fixture@example.invalid",status:"accepted"}),mk(8,{subject:"Contacto "+ "a".repeat(100),sender:"a".repeat(120)+"@example.invalid",attachment_count:1}),...Array.from({length:31},(_,i)=>mk(i+20,{subject:"Paginación "+i,recipients:[CRM_SENDERS[1]],lead_id:"fixture"}))];
 const calls=[],notices=[],observations=[],checks=[];
 const sb={from:()=>({select(){return this},eq(){return this},order(){return this},limit:async()=>({data:[{file_id:"fixture-file"}]}),then(resolve){resolve({data:catalog})}}),rpc:async(name,args)=>{
  calls.push({name,args});
+ if(name==="cga_mailbox_get_preferences")return {data:fixturePreferences.get(currentUser.id)||{page_size:30,grouped:false,shortcuts_enabled:false}};
+ if(name==="cga_mailbox_save_preferences"){const data={page_size:args.p_page_size,grouped:args.p_grouped,shortcuts_enabled:args.p_shortcuts_enabled};fixturePreferences.set(currentUser.id,data);return {data};}
  if(name==="cga_outbound_recipients")return {data:{recipient:"fixture@example.invalid",additional_to:[],cc:["copy@example.invalid"],bcc:["hidden@example.invalid"]}};
  if(name==="cga_mailbox_thread")return {data:{total:1,items:[{message_id:rows[6].message_id,direction:"outbound",created_at:rows[6].created_at,sender:CRM_SENDERS[0],subject:"Respuesta vinculada",preview:"Texto <img src=x onerror=alert(1)>"}]}};
  if(name==="cga_mailbox_personal_tag_catalog")return {data:[...new Set(rows.flatMap(x=>x.personal_tags||[]))]};
@@ -67,6 +71,19 @@ try{
  await loadMailbox();
  check("nine views",root.querySelectorAll("nav button").length===9);
  check("initial 30 rows",root.querySelectorAll(".cgaMailboxMessage").length===30);
+ const settingsHost=el("mailGeneralSettings");
+ const fireKey=(target,key,extra={})=>{target.focus();const e=new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true,...extra});target.dispatchEvent(e);return e.defaultPrevented;};
+ check("shortcuts initially off",!fireKey(btn("Actualizar"),"/"));
+ await renderMailGeneralSettings();const size=settingsHost.querySelector("select"),prefsChecks=settingsHost.querySelectorAll('input[type="checkbox"]');size.value="20";prefsChecks[0].checked=true;prefsChecks[1].checked=true;
+ await click(btn("Guardar preferencias",settingsHost));check("saved preferences change page size and grouped default",mailboxPreferences.page_size===20&&mailboxGroupMode&&root.querySelectorAll(".cgaMailboxMessage").length===20&&calls.at(-1).args.p_limit===20);
+ await click(btn("Siguiente"));check("configured server offset",calls.at(-1).args.p_offset===20);
+ check("search shortcut focused",fireKey(btn("Actualizar"),"/")&&document.activeElement===input("Buscar en Comunicaciones"));
+ check("typing not intercepted",!fireKey(input("Buscar en Comunicaciones"),"c"));
+ check("modifier not intercepted",!fireKey(btn("Actualizar"),"c",{ctrlKey:true}));
+ check("compose shortcut routes only to draft",fireKey(btn("Actualizar"),"c")&&calls.at(-1).name==="compose");
+ check("refresh shortcut",fireKey(btn("Actualizar"),"r"));await pause();
+ await renderMailGeneralSettings();await click(btn("Restablecer valores",settingsHost));check("reset not yet persisted",mailboxPreferences.page_size===20);
+ await click(btn("Guardar preferencias",settingsHost));check("restore default configuration",mailboxPreferences.page_size===30&&!mailboxGroupMode&&!mailboxPreferences.shortcuts_enabled&&root.querySelectorAll(".cgaMailboxMessage").length===30);
  await click(btn("Siguiente"));check("pagination server offset",calls.filter(x=>x.name==="cga_mailbox_list_personal").at(-1).args.p_offset===30);
  await click(btn("Anterior"));
  await click(input("Agrupar conversaciones"));check("grouped server RPC",calls.at(-1).name==="cga_mailbox_list_personal"&&calls.at(-1).args.p_grouped===true&&calls.at(-1).args.p_thread_key===null);
@@ -134,7 +151,7 @@ try{
  await search("");await click(await actionFor("Propuesta sintética","Clasificar"));const oldDialog=document.querySelector("dialog[open]"),oldSave=btn("Guardar clasificación",oldDialog);
  check("category layout",getComputedStyle(oldDialog.querySelector(".cgaMailCategoryPicker")).display==="flex");
  const oldCalls=calls.length;isAdmin=false;resetMailboxSession();oldSave.click();await pause();
- check("logout clears state",!root.childNodes.length&&!document.querySelector(".cgaMailboxCategoryDialog")&&mailboxSelected.size===0&&mailboxCategoriesCache===null&&mailboxMode==="received"&&mailboxAccount===""&&mailboxSearch===""&&mailboxCategory===""&&mailboxPage===0&&!mailboxGroupMode&&mailboxThreadKey===null&&mailboxPersonalTag===""&&calls.length===oldCalls);
+ check("logout clears state",!root.childNodes.length&&!document.querySelector(".cgaMailboxCategoryDialog")&&mailboxSelected.size===0&&mailboxCategoriesCache===null&&mailboxMode==="received"&&mailboxAccount===""&&mailboxSearch===""&&mailboxCategory===""&&mailboxPage===0&&!mailboxGroupMode&&mailboxThreadKey===null&&mailboxPersonalTag===""&&mailboxPreferences===null&&calls.length===oldCalls);
  isAdmin=true;currentUser={id:"fixture-admin-next"};await loadMailbox();check("new actor clean view",root.querySelector("nav button[aria-pressed=true]").textContent==="Recibidos"&&input("Buscar en Comunicaciones").value==="");
  check("all observations satisfied",observations.every(x=>x.met));
  const capture=new URLSearchParams(location.search).get("capture");
