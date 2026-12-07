@@ -282,46 +282,7 @@ begin
  if term is not null and length(term)>200 then raise exception 'invalid_search';end if;
  if p_grouped is null or (not p_grouped and p_thread_key is not null)
   or (p_grouped and p_view='trash')
-  or (p_thread_key is not null and p_thread_key !~ '^(inbound|outbound):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-  select m.id as message_id,'inbound'::text as direction,m.lead_id,m.sender,
-   array_to_string(m.recipients,', ') as recipient,m.recipients,m.subject,m.body,
-   m.body_limited,m.attachment_count,m.read_at,null::text as status,m.received_at as created_at,
-   s.archived_at,s.deleted_at,s.starred_at,
-   coalesce(array_agg(l.category_id order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_ids,
-   coalesce(array_agg(c.name order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_names
-  from public.portfolio_crm_inbound m
-  join public.portfolio_crm_inbound_state s on s.message_id=m.id
-  left join public.portfolio_crm_inbound_category_links l on l.inbound_id=m.id
-  left join public.portfolio_crm_mail_categories c on c.category_id=l.category_id
-  group by m.id,s.archived_at,s.deleted_at,s.starred_at
-  union all
-  select m.id as message_id,'outbound'::text as direction,m.lead_id,m.sender,
-   m.recipient as recipient,array[m.recipient]::text[] as recipients,m.subject,m.body,
-   false as body_limited,0 as attachment_count,null::timestamptz as read_at,m.status,m.created_at,
-   s.archived_at,s.deleted_at,s.starred_at,
-   coalesce(array_agg(l.category_id order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_ids,
-   coalesce(array_agg(c.name order by c.sort_order) filter(where l.category_id is not null),array[]::text[]) as category_names
-  from public.portfolio_crm_mail m
-  join public.portfolio_crm_outbound_state s on s.message_id=m.id
-  left join public.portfolio_crm_outbound_category_links l on l.outbound_id=m.id
-  left join public.portfolio_crm_mail_categories c on c.category_id=l.category_id
-  where s.purged_at is null
-  group by m.id,s.archived_at,s.deleted_at,s.starred_at
- ), filtered as (
-  select * from messages x
-  where
-   ((p_view='received' and x.direction='inbound' and x.deleted_at is null and x.archived_at is null)
-    or (p_view='unread' and x.direction='inbound' and x.read_at is null and x.deleted_at is null and x.archived_at is null)
-    or (p_view='sent' and x.direction='outbound' and x.deleted_at is null and x.archived_at is null)
-    or (p_view='starred' and x.starred_at is not null and x.deleted_at is null)
-    or (p_view='archived' and x.archived_at is not null and x.deleted_at is null)
-    or (p_view='trash' and x.deleted_at is not null)
-    or (p_view='pending' and x.direction='inbound' and cardinality(x.category_ids)=0 and x.deleted_at is null and x.archived_at is null))
-   and (p_account is null or case when x.direction='inbound' then p_account=any(x.recipients) else x.sender=p_account end)
-   and (p_category is null or p_category=any(x.category_ids))
-   and (not p_unassigned or (x.direction='inbound' and x.lead_id is null))
-   and (term is null or position(lower(term) in lower(concat_ws(' ',x.sender,x.recipient,x.subject,x.body)))>0)
- )) then raise exception 'invalid_grouping';end if;
+  or (p_thread_key is not null and p_thread_key !~ '^(inbound|outbound):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') then raise exception 'invalid_grouping';end if;
  with recursive messages as (
   select m.id as message_id,'inbound'::text as direction,m.lead_id,m.sender,
    array_to_string(m.recipients,', ') as recipient,m.recipients,m.subject,m.body,
