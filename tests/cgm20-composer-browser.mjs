@@ -1,4 +1,6 @@
 import {attachMailFormat} from "/admin/mail-format-ui.js";
+import {askSchedule as actualAskSchedule,parseScheduleTime} from "/admin/mail-schedule-ui.js";
+import {prepareForwardDraft} from "/admin/mail-forward.mjs";
 import {crmSenderChoice,CRM_SENDERS} from "/admin/solicitudes.js";
 import {createMailCategoryPicker} from "/admin/mail-category-ui.mjs";
 import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRecipientCapability} from "/admin/mail-recipients-ui.mjs";
@@ -50,6 +52,19 @@ try{
   await openMailboxComposer(root);await pause(100);
   const restored=root.querySelector("form");restored.querySelector('button[type="submit"]').click();await pause(150);
   check("disabled backend cannot drop BCC",calls.length===2&&root.textContent.includes("no está habilitado")&&!removed);
+  // Real composer receives a forward seed, but must never replace the current draft.
+  const prepared=await prepareForwardDraft({message_id:"00000000-0000-4000-8000-000000000001",direction:"inbound",sender:"original@example.invalid",subject:"Original",body:"Literal <img src=x>",created_at:"2026-12-06T10:00:00Z",attachment_count:0},{sender:CRM_SENDERS[0]});
+  await openMailboxComposer(root,null,prepared.draft);
+  check("forward cannot overwrite open composer",root.querySelector("form")===restored&&saved.recipient_fields.bcc===fields.bcc);
+  restored.querySelector(".cgaComposerDiscard").click();await until(()=>!root.querySelector("form"));
+  enabled=true;await openMailboxComposer(root,null,prepared.draft);await until(()=>root.querySelector("form"));
+  check("forward opens actual composer and saves new draft",saved?.subject==="Fwd: Original"&&saved?.to===""&&saved?.attempt===null&&root.querySelector(".cgaMailVisual")?.textContent.includes("Literal <img src=x>")&&!root.querySelector(".cgaMailVisual img"));
+  const pending=actualAskSchedule();const dialog=document.querySelector(".cgaScheduleDialog[open]");
+  check("real schedule dialog",Boolean(dialog));const zone=dialog.querySelector('select[aria-label="Zona horaria"]');zone.value="America/Lima";zone.dispatchEvent(new Event("change"));
+  [...dialog.querySelectorAll("button")].find(x=>x.textContent==="Mañana, 09:00").click();
+  const value=dialog.querySelector('input[type="datetime-local"]').value;check("preset in selected timezone",value.endsWith("T09:00"));
+  const expected=parseScheduleTime(value,Date.now(),"America/Lima");[...dialog.querySelectorAll("button")].find(x=>x.textContent==="Confirmar fecha").click();
+  check("timezone dialog returns UTC",await pending===expected);
  }
  document.body.dataset.qa="pass";
 }catch(e){document.body.dataset.qa="fail";document.body.dataset.error=e.message;}

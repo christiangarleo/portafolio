@@ -64,6 +64,10 @@ Deno.serve(async req=>{
   if(typeof input.expected_at!=="string"||!Number.isFinite(Date.parse(input.expected_at)))return reply(400,{status:"invalid_date"});
   if(action==="send_now"){
    if(!ready||!await enabled())return reply(200,{status:"schedule_disabled"});
+   const pending=await db.from(table).select("payload,status").eq("id",input.id).eq("actor_id",user.id).maybeSingle();
+   if(pending.error)return reply(503,{status:"storage_unavailable"});
+   if(!pending.data||pending.data.status!=="scheduled")return reply(200,{status:"not_pending"});
+   if(pending.data.payload.recipient_contract==="multi-v1"&&!multiRecipientEnabled)return reply(200,{status:"multi_recipient_disabled"});
    const r=await db.rpc("cga_schedule_make_due",{p_id:input.id,p_actor:user.id,p_expected_at:input.expected_at});
    return r.error?reply(503,{status:"storage_unavailable"}):reply(200,r.data);
   }
