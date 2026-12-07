@@ -238,6 +238,113 @@ grant execute on function public.reserve_portfolio_crm_general_mail(uuid,uuid,te
 grant execute on function public.reserve_portfolio_crm_mail(uuid,uuid,uuid,text,text,text,text,uuid,text[]) to service_role;
 
 -- Authenticated mailbox query and reversible state/category operations.
+create or replace function public.cga_valid_file_tags(p_tags text[])
+returns boolean language sql immutable parallel safe set search_path='pg_catalog' as $$
+ select p_tags is not null
+  and cardinality(p_tags)<=8
+  and array_position(p_tags,null) is null
+  and not exists(
+   select 1 from unnest(p_tags) as t(tag)
+   where btrim(tag)='' or length(btrim(tag))>32 or tag<>btrim(tag) or tag !~ '^[[:alnum:]][[:alnum:] _-]*$'
+  )
+  and (select count(*)=count(distinct lower(tag)) from unnest(p_tags) as t(tag))
+$$;
+revoke all on function public.cga_valid_file_tags(text[]) from public,anon;
+grant execute on function public.cga_valid_file_tags(text[]) to authenticated,service_role;
+
+create table if not exists public.portfolio_crm_inbound_personal_tags(
+ user_id uuid not null,
+ message_id uuid not null references public.portfolio_crm_inbound_state(message_id) on delete cascade,
+ tags text[] not null check(public.cga_valid_file_tags(tags) and cardinality(tags)>0),
+ updated_at timestamptz not null default clock_timestamp(),
+ primary key(user_id,message_id)
+);
+alter table public.portfolio_crm_inbound_personal_tags enable row level security;
+revoke all on public.portfolio_crm_inbound_personal_tags from public,anon,authenticated,service_role;
+grant select on public.portfolio_crm_inbound_personal_tags to authenticated;
+create index if not exists cga_inbound_personal_tags_message on public.portfolio_crm_inbound_personal_tags(message_id);
+do $cga_tags_policy$
+begin
+ if not exists(select 1 from pg_policies where schemaname='public' and tablename='portfolio_crm_inbound_personal_tags' and policyname='Owner approved admin reads personal mail tags') then
+  create policy "Owner approved admin reads personal mail tags" on public.portfolio_crm_inbound_personal_tags for select to authenticated
+  using(user_id=(select auth.uid()) and exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email')))
+    and exists(select 1 from public.portfolio_crm_inbound_state s where s.message_id=portfolio_crm_inbound_personal_tags.message_id));
+ end if;
+end$cga_tags_policy$;
+
+create table if not exists public.portfolio_crm_outbound_personal_tags(
+ user_id uuid not null,
+ message_id uuid not null references public.portfolio_crm_outbound_state(message_id) on delete cascade,
+ tags text[] not null check(public.cga_valid_file_tags(tags) and cardinality(tags)>0),
+ updated_at timestamptz not null default clock_timestamp(),
+ primary key(user_id,message_id)
+);
+alter table public.portfolio_crm_outbound_personal_tags enable row level security;
+revoke all on public.portfolio_crm_outbound_personal_tags from public,anon,authenticated,service_role;
+grant select on public.portfolio_crm_outbound_personal_tags to authenticated;
+create index if not exists cga_outbound_personal_tags_message on public.portfolio_crm_outbound_personal_tags(message_id);
+do $cga_tags_policy$
+begin
+ if not exists(select 1 from pg_policies where schemaname='public' and tablename='portfolio_crm_outbound_personal_tags' and policyname='Owner approved admin reads personal mail tags') then
+  create policy "Owner approved admin reads personal mail tags" on public.portfolio_crm_outbound_personal_tags for select to authenticated
+  using(user_id=(select auth.uid()) and exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email')))
+    and exists(select 1 from public.portfolio_crm_outbound_state s where s.message_id=portfolio_crm_outbound_personal_tags.message_id and s.purged_at is null));
+ end if;
+end$cga_tags_policy$;
+
+-- Owner-only personal metadata. Serialize against existing state/purge operations.
+create or replace function cga_mail_private.set_personal_mail_tags(p_direction text,p_message_id uuid,p_tags text[])
+returns jsonb language plpgsql security definer set search_path='' as $cga_tags_write$
+declare actor uuid:=(select auth.uid());
+begin
+ if actor is null or not exists(select 1 from public.portfolio_cv_admins a where a.user_id=actor and lower(a.approved_email)=lower((select auth.jwt()->>'email'))) then raise exception 'forbidden';end if;
+ if p_direction is null or p_direction not in ('inbound','outbound') or p_message_id is null or not public.cga_valid_file_tags(p_tags) then raise exception 'invalid_personal_tags';end if;
+ perform pg_advisory_xact_lock(120039871,20261127);
+ if p_direction='inbound' then
+  if not exists(select 1 from public.portfolio_crm_inbound_state s where s.message_id=p_message_id and s.deleted_at is null) then raise exception 'message_not_available';end if;
+  if cardinality(p_tags)=0 then
+   delete from public.portfolio_crm_inbound_personal_tags where user_id=actor and message_id=p_message_id;
+  else
+   insert into public.portfolio_crm_inbound_personal_tags(user_id,message_id,tags) values(actor,p_message_id,p_tags)
+   on conflict(user_id,message_id) do update set tags=excluded.tags,updated_at=clock_timestamp();
+  end if;
+ else
+  if not exists(select 1 from public.portfolio_crm_outbound_state s where s.message_id=p_message_id and s.deleted_at is null and s.purged_at is null) then raise exception 'message_not_available';end if;
+  if cardinality(p_tags)=0 then
+   delete from public.portfolio_crm_outbound_personal_tags where user_id=actor and message_id=p_message_id;
+  else
+   insert into public.portfolio_crm_outbound_personal_tags(user_id,message_id,tags) values(actor,p_message_id,p_tags)
+   on conflict(user_id,message_id) do update set tags=excluded.tags,updated_at=clock_timestamp();
+  end if;
+ end if;
+ return jsonb_build_object('tags',to_jsonb(p_tags));
+end$cga_tags_write$;
+revoke all on function cga_mail_private.set_personal_mail_tags(text,uuid,text[]) from public,anon,authenticated,service_role;
+grant execute on function cga_mail_private.set_personal_mail_tags(text,uuid,text[]) to authenticated;
+create or replace function public.cga_mailbox_set_personal_tags(p_direction text,p_message_id uuid,p_tags text[])
+returns jsonb language sql security invoker set search_path='' as $cga_tags_api$
+ select cga_mail_private.set_personal_mail_tags(p_direction,p_message_id,p_tags)
+$cga_tags_api$;
+revoke all on function public.cga_mailbox_set_personal_tags(text,uuid,text[]) from public,anon,authenticated,service_role;
+grant execute on function public.cga_mailbox_set_personal_tags(text,uuid,text[]) to authenticated;
+
+create or replace function public.cga_mailbox_personal_tag_catalog()
+returns jsonb language plpgsql stable security invoker set search_path='' as $cga_tag_catalog$
+declare result jsonb;
+begin
+ if (select auth.uid()) is null or not exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))) then raise exception 'forbidden';end if;
+ select coalesce(jsonb_agg(t.name order by lower(t.name)),'[]'::jsonb) into result from (
+  select min(tag) as name from (
+   select unnest(tags) as tag from public.portfolio_crm_inbound_personal_tags
+   union all
+   select unnest(tags) from public.portfolio_crm_outbound_personal_tags
+  ) all_tags group by lower(tag)
+ ) t;
+ return result;
+end$cga_tag_catalog$;
+revoke all on function public.cga_mailbox_personal_tag_catalog() from public,anon,authenticated,service_role;
+grant execute on function public.cga_mailbox_personal_tag_catalog() to authenticated;
+
 -- Shared typed reply graph; no subject/contact inference, no content or CCO.
 create or replace function cga_mail_private.mail_thread_edges()
 returns table(src_direction text,src_id uuid,dst_direction text,dst_id uuid)
@@ -262,9 +369,9 @@ $cga_edges$;
 revoke all on function cga_mail_private.mail_thread_edges() from public,anon,authenticated,service_role;
 grant execute on function cga_mail_private.mail_thread_edges() to authenticated;
 
-create or replace function public.cga_mailbox_list_grouped(
+create or replace function public.cga_mailbox_list_personal(
  p_view text,p_account text,p_category text,p_unassigned boolean,p_search text,
- p_limit integer,p_offset integer,p_grouped boolean,p_thread_key text
+ p_limit integer,p_offset integer,p_grouped boolean,p_thread_key text,p_tag text,p_include_tags boolean
 ) returns jsonb
 language plpgsql stable security invoker set search_path='' as $cga_grouped$
 declare result jsonb; term text:=nullif(btrim(p_search),'');
@@ -280,6 +387,7 @@ begin
  if p_category is not null and not exists(select 1 from public.portfolio_crm_mail_categories c where c.category_id=p_category and c.active) then raise exception 'invalid_category';end if;
  if p_limit is null or p_limit<1 or p_limit>100 or p_offset is null or p_offset<0 or p_offset>50000 then raise exception 'invalid_page';end if;
  if term is not null and length(term)>200 then raise exception 'invalid_search';end if;
+ if p_include_tags is null or (p_tag is not null and (not p_include_tags or not public.cga_valid_file_tags(array[p_tag]))) then raise exception 'invalid_personal_tags';end if;
  if p_grouped is null or (not p_grouped and p_thread_key is not null)
   or (p_grouped and p_view='trash')
   or (p_thread_key is not null and p_thread_key !~ '^(inbound|outbound):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') then raise exception 'invalid_grouping';end if;
@@ -308,8 +416,13 @@ begin
   left join public.portfolio_crm_mail_categories c on c.category_id=l.category_id
   where s.purged_at is null
   group by m.id,s.archived_at,s.deleted_at,s.starred_at
+ ), annotated as (
+  select m.*,case when p_include_tags then coalesce(case when m.direction='inbound' then i.tags else o.tags end,array[]::text[]) else array[]::text[] end as personal_tags
+  from messages m
+  left join public.portfolio_crm_inbound_personal_tags i on p_include_tags and m.direction='inbound' and i.message_id=m.message_id and i.user_id=(select auth.uid())
+  left join public.portfolio_crm_outbound_personal_tags o on p_include_tags and m.direction='outbound' and o.message_id=m.message_id and o.user_id=(select auth.uid())
  ), filtered as (
-  select * from messages x
+  select * from annotated x
   where
    ((p_view='received' and x.direction='inbound' and x.deleted_at is null and x.archived_at is null)
     or (p_view='unread' and x.direction='inbound' and x.read_at is null and x.deleted_at is null and x.archived_at is null)
@@ -320,6 +433,7 @@ begin
     or (p_view='pending' and x.direction='inbound' and cardinality(x.category_ids)=0 and x.deleted_at is null and x.archived_at is null))
    and (p_account is null or case when x.direction='inbound' then p_account=any(x.recipients) else x.sender=p_account end)
    and (p_category is null or p_category=any(x.category_ids))
+   and (p_tag is null or exists(select 1 from unnest(x.personal_tags) t(tag) where lower(t.tag)=lower(p_tag)))
    and (not p_unassigned or (x.direction='inbound' and x.lead_id is null))
    and (term is null or position(lower(term) in lower(concat_ws(' ',x.sender,x.recipient,x.subject,x.body)))>0)
  ), edges as materialized (
@@ -340,17 +454,26 @@ begin
  )
  select case when p_grouped then jsonb_build_object(
   'total',(select count(*) from grouped_filtered),
-  'items',coalesce((select jsonb_agg(to_jsonb(page)-'thread_rank' order by page.created_at desc,page.message_id desc,page.direction)
+  'items',coalesce((select jsonb_agg(to_jsonb(page)-'thread_rank'-(case when p_include_tags then '__unused' else 'personal_tags' end) order by page.created_at desc,page.message_id desc,page.direction)
     from (select * from grouped_filtered order by created_at desc,message_id desc,direction limit p_limit offset p_offset) page),'[]'::jsonb)
  ) else jsonb_build_object(
   'total',(select count(*) from filtered),
-  'items',coalesce((select jsonb_agg(to_jsonb(page) order by page.created_at desc,page.message_id desc)
+  'items',coalesce((select jsonb_agg(to_jsonb(page)-(case when p_include_tags then '__unused' else 'personal_tags' end) order by page.created_at desc,page.message_id desc)
     from (select * from filtered order by created_at desc,message_id desc limit p_limit offset p_offset) page),'[]'::jsonb)
  ) end into result;
  return result;
 end$cga_grouped$;
+revoke all on function public.cga_mailbox_list_personal(text,text,text,boolean,text,integer,integer,boolean,text,text,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.cga_mailbox_list_personal(text,text,text,boolean,text,integer,integer,boolean,text,text,boolean) to authenticated;
+create or replace function public.cga_mailbox_list_grouped(
+ p_view text,p_account text,p_category text,p_unassigned boolean,p_search text,
+ p_limit integer,p_offset integer,p_grouped boolean,p_thread_key text
+) returns jsonb language sql stable security invoker set search_path='' as $cga_grouped_wrapper$
+ select public.cga_mailbox_list_personal(p_view,p_account,p_category,p_unassigned,p_search,p_limit,p_offset,p_grouped,p_thread_key,null,false)
+$cga_grouped_wrapper$;
 revoke all on function public.cga_mailbox_list_grouped(text,text,text,boolean,text,integer,integer,boolean,text) from public,anon,authenticated,service_role;
 grant execute on function public.cga_mailbox_list_grouped(text,text,text,boolean,text,integer,integer,boolean,text) to authenticated;
+
 
 create or replace function public.cga_mailbox_list(
  p_view text default 'received',
@@ -498,19 +621,6 @@ grant execute on function public.cga_mailbox_list(text,text,text,boolean,text,in
 grant execute on function public.cga_mailbox_update_states(text,uuid[],uuid[]) to authenticated;
 grant execute on function public.cga_mailbox_set_categories(uuid[],uuid[],text[]) to authenticated;
 
-create or replace function public.cga_valid_file_tags(p_tags text[])
-returns boolean language sql immutable parallel safe set search_path='pg_catalog' as $$
- select p_tags is not null
-  and cardinality(p_tags)<=8
-  and array_position(p_tags,null) is null
-  and not exists(
-   select 1 from unnest(p_tags) as t(tag)
-   where btrim(tag)='' or length(btrim(tag))>32 or tag<>btrim(tag) or tag !~ '^[[:alnum:]][[:alnum:] _-]*$'
-  )
-  and (select count(*)=count(distinct lower(tag)) from unnest(p_tags) as t(tag))
-$$;
-revoke all on function public.cga_valid_file_tags(text[]) from public,anon;
-grant execute on function public.cga_valid_file_tags(text[]) to authenticated,service_role;
 
 create table if not exists public.portfolio_crm_file_preferences(
  user_id uuid not null,
@@ -635,6 +745,7 @@ begin
    update public.portfolio_crm_mail set subject='[Mensaje eliminado]',body='[Contenido eliminado]' where id=r.id;
    update public.portfolio_crm_outbound_state set purged_at=clock_timestamp(),starred_at=null where message_id=r.id;
    delete from public.portfolio_crm_outbound_category_links where outbound_id=r.id;
+   delete from public.portfolio_crm_outbound_personal_tags where message_id=r.id;
    outbound_purged:=outbound_purged+1;
   exception when foreign_key_violation then null;end;
  end loop;
