@@ -1,7 +1,7 @@
 from pathlib import Path
 import re
 p=Path("admin/panel.js").read_text()
-start=p.index("async function loadMailbox(){")
+start=p.index("function resetMailboxSession(){")
 end=p.index("async function openMailboxComposer",start)
 node=re.search(r"function node\(tag,text,className\)\{[^\n]+\}",p).group(0)
 script=Path("tests/r06-mailbox-browser.mjs").read_text().replace("/*__REAL_NODE_AND_MAILBOX__*/",node+"\n"+p[start:end])
@@ -10,5 +10,5 @@ html=Path("admin/index.html").read_text()
 inline="\n".join(re.findall(r"<style\b[^>]*>.*?</style>",html,re.S))
 links="\n".join(re.findall(r'<link rel="stylesheet"[^>]*>',html))
 links=links.replace('href="./','href="/admin/')
-Path("qa-r06-mailbox.html").write_text('<!doctype html><html class="cgaModern" lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+inline+links+'</head><body><div id="loginPanel" hidden></div><main style="padding:12px;min-width:0"><section class="panel"><div id="crmMailbox" class="cgaFormControls"></div></section></main><script type="module" src="/qa-r06-mailbox.mjs"></script></body></html>')
+Path("qa-r06-mailbox.html").write_text('<!doctype html><html class="cgaModern" lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+inline+links+'</head><body><div id="loginPanel" hidden></div><main style="padding:12px;min-width:0"><section class="panel cgaMailboxSection"><div id="crmMailbox" class="cgaFormControls"></div></section></main><script type="module" src="/qa-r06-mailbox.mjs"></script></body></html>')
 Path("qa-r06-host.html").write_text("""<!doctype html><html><body style="margin:0"><script>const q=new URLSearchParams(location.search),f=document.createElement("iframe");f.style.cssText="border:0;display:block;width:"+q.get("width")+"px;height:900px";f.src="/qa-r06-mailbox.html?"+q;document.body.append(f);</script></body></html>""")

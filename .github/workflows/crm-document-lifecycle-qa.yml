@@ -235,6 +235,7 @@ jobs:
           assert p.report is not None,"R06 report missing"
           print("R06_REPORT "+json.dumps(p.report,ensure_ascii=False),flush=True)
           assert p.report["status"]=="pass",p.report
+          assert all(o["met"] for o in p.report["observations"]),p.report
           assert any(o["name"]=="actual requested viewport" and o["met"] for o in p.report["observations"]),p.report
           PY
             done
