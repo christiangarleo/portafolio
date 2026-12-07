@@ -758,7 +758,7 @@ alter table public.portfolio_crm_drafts add constraint portfolio_crm_drafts_payl
 -- sender, lead, recipient, or similar text. RLS applies to both directions.
 create or replace function public.cga_mailbox_thread(
  p_direction text,p_message_id uuid,p_limit integer default 50
-) returns jsonb language plpgsql stable security invoker set search_path='' as $
+) returns jsonb language plpgsql stable security invoker set search_path='' as $cga_thread$
 declare result jsonb;
 begin
  if (select auth.uid()) is null or not exists(
@@ -801,7 +801,7 @@ begin
  ) into result;
  if not (result->>'found')::boolean then raise exception 'thread_not_found';end if;
  return result-'found';
-end$;
+end$cga_thread$;
 revoke all on function public.cga_mailbox_thread(text,uuid,integer) from public,anon,authenticated,service_role;
 grant execute on function public.cga_mailbox_thread(text,uuid,integer) to authenticated;
 
