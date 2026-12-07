@@ -18,3 +18,5 @@ values('94000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000
 
 insert into public.portfolio_crm_inbound_personal_tags(user_id,message_id,tags) values('00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',array['Sintetico']);
 insert into public.portfolio_crm_outbound_personal_tags(user_id,message_id,tags) values('00000000-0000-4000-8000-000000000001','94000000-0000-4000-8000-000000000001',array['Sintetico']);
+
+insert into public.portfolio_crm_mailbox_preferences(user_id,page_size,grouped,shortcuts_enabled) values('00000000-0000-4000-8000-000000000001',50,true,true);
