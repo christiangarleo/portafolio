@@ -605,18 +605,18 @@ grant select,insert on public.portfolio_crm_mail_reservation_recipients to servi
 -- Charge historical one-recipient rows as one; charge new reservations per
 -- recipient, under the same transaction lock as all legacy reservation overloads.
 create or replace function public.cga_mail_recipient_units_24h()
-returns bigint language sql volatile security invoker set search_path='' as $
+returns bigint language sql volatile security invoker set search_path='' as $$
  select coalesce(sum(1+coalesce(cardinality(r.additional_to)+cardinality(r.cc)+cardinality(r.bcc),0)),0)::bigint
  from public.portfolio_crm_mail m left join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
  where m.created_at>clock_timestamp()-interval '24 hours'
-$;
+$$;
 revoke all on function public.cga_mail_recipient_units_24h() from public,anon,authenticated,service_role;
 grant execute on function public.cga_mail_recipient_units_24h() to service_role;
 
 -- Older reservation callers must not bypass the weighted quota or retry an
 -- address that occurred only as a hidden/copy recipient in an earlier message.
 create or replace function cga_mail_private.guard_recipient_insert()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $$
 begin
  perform pg_advisory_xact_lock(120039871,20261127);
  if new.created_at>clock_timestamp()-interval '24 hours' and public.cga_mail_recipient_units_24h()>=90 then
@@ -631,7 +631,7 @@ begin
   raise exception 'cga_recipient_duplicate' using errcode='P0001';
  end if;
  return new;
-end$;
+end$$;
 revoke all on function cga_mail_private.guard_recipient_insert() from public,anon,authenticated,service_role;
 drop trigger if exists cga_mail_recipient_guard on public.portfolio_crm_mail;
 create trigger cga_mail_recipient_guard before insert on public.portfolio_crm_mail for each row execute function cga_mail_private.guard_recipient_insert();
@@ -639,7 +639,7 @@ create trigger cga_mail_recipient_guard before insert on public.portfolio_crm_ma
 create or replace function public.cga_reserve_mail_recipients(
  p_id uuid,p_actor uuid,p_recipient text,p_lead uuid,p_subject text,p_body text,p_context text,p_reply uuid,p_sender text,
  p_categories text[],p_additional_to text[],p_cc text[],p_bcc text[]
-) returns jsonb language plpgsql security invoker set search_path='' as $
+) returns jsonb language plpgsql security invoker set search_path='' as $$
 declare prior public.portfolio_crm_mail%rowtype; snapshot public.portfolio_crm_mail_reservation_recipients%rowtype;
  primary_address text; extras text[]; all_addresses text[]; addrs_to text[]; addrs_cc text[]; addrs_bcc text[]; result jsonb; existing boolean;
 begin
@@ -701,9 +701,35 @@ commit;
   return result||jsonb_build_object('additional_to',addrs_to,'cc',addrs_cc,'bcc',addrs_bcc);
  end if;
  return result;
-end$;
+end$$;
 revoke all on function public.cga_reserve_mail_recipients(uuid,uuid,text,uuid,text,text,text,uuid,text,text[],text[],text[],text[]) from public,anon,authenticated,service_role;
 grant execute on function public.cga_reserve_mail_recipients(uuid,uuid,text,uuid,text,text,text,uuid,text,text[],text[],text[],text[]) to service_role;
+
+
+-- V2 drafts are deliberately unreadable by old client validators, preventing
+-- a rollback/cached client from silently dropping extra recipients.
+alter table public.portfolio_crm_drafts drop constraint portfolio_crm_drafts_payload_check;
+alter table public.portfolio_crm_drafts add constraint portfolio_crm_drafts_payload_check check (
+ jsonb_typeof(payload)='object' and octet_length(payload::text)<=24000
+ and payload ?& array['v','sender','to','subject','source','rich','signature','reply','attempt']
+ and ((payload->'v'='1'::jsonb and not (payload ? 'recipient_fields')) or
+ (payload->'v'='2'::jsonb and jsonb_typeof(payload->'recipient_fields')='object'
+  and (payload->'recipient_fields') ?& array['additional_to','cc','bcc']
+  and (payload->'recipient_fields')-array['additional_to','cc','bcc']='{}'::jsonb
+  and jsonb_typeof(payload->'recipient_fields'->'additional_to')='string'
+  and jsonb_typeof(payload->'recipient_fields'->'cc')='string'
+  and jsonb_typeof(payload->'recipient_fields'->'bcc')='string'
+  and length((payload->'recipient_fields'->>'additional_to')||(payload->'recipient_fields'->>'cc')||(payload->'recipient_fields'->>'bcc'))<=2540
+  and length(btrim((payload->'recipient_fields'->>'additional_to')||(payload->'recipient_fields'->>'cc')||(payload->'recipient_fields'->>'bcc')))>0))
+ and jsonb_typeof(payload->'sender')='string' and payload->>'sender'=any(array['','hola@christianarleo.com','correo@christianarleo.com'])
+ and jsonb_typeof(payload->'to')='string' and length(payload->>'to')<=254
+ and jsonb_typeof(payload->'subject')='string' and length(payload->>'subject')<=180
+ and jsonb_typeof(payload->'source')='string' and length(payload->>'source')<=5000
+ and jsonb_typeof(payload->'rich')='boolean'
+ and jsonb_typeof(payload->'signature')='string' and length(payload->>'signature')<=64
+ and (payload->'reply'='null'::jsonb or (jsonb_typeof(payload->'reply')='string' and payload->>'reply'~*'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'))
+ and (payload->'attempt'='null'::jsonb or (jsonb_typeof(payload->'attempt')='string' and payload->>'attempt'~*'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'))
+);
 
 -- Purge activation deliberately separated from schema review. No cron installed by I00 candidate.
 

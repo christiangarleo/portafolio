@@ -192,3 +192,13 @@ html.cgaModern body:has(#loginPanel) #crmMailbox :is(button,input,select):focus-
  html.cgaModern body:has(#loginPanel) .cgaMailboxWorkspace[data-message-view=true] .cgaMailboxColumn{display:block;min-width:0}
  html.cgaModern body:has(#loginPanel) .cgaMailboxWorkspace[data-message-view=true] .cgaMailboxReader{display:block;border-inline-start:1px solid var(--cga-border);padding:16px 0 24px 24px}
 }
+
+/* CGM-20: recipient fields share the existing flat composer rhythm. */
+.cgaRecipientFields[hidden],.cgaRecipientFields [hidden]{display:none!important;}
+.cgaRecipientFields{min-width:0;display:grid;gap:.35rem;}
+.cgaRecipientActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.35rem;}
+.cgaRecipientActions .cgaRecipientToggle{border:0!important;background:transparent!important;box-shadow:none!important;min-height:34px;padding:.3rem .55rem;color:inherit;cursor:pointer;}
+.cgaRecipientActions .cgaRecipientToggle:focus-visible{outline:2px solid currentColor;outline-offset:2px;}
+.cgaRecipientFields .cgaRecipientField{min-width:0;}
+.cgaRecipientFields input{width:100%;min-width:0;box-sizing:border-box;}
+.cgaRecipientStatus:empty{display:none;}

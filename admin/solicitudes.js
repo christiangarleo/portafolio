@@ -1,4 +1,5 @@
 import {loadMailCategories,createMailCategoryPicker} from "./mail-category-ui.mjs?v=1";
+import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRecipientCapability} from "./mail-recipients-ui.mjs?v=1";
 export const CRM_SENDERS=Object.freeze(["hola@christianarleo.com","correo@christianarleo.com"]);
 export function crmSenderChoice(makeNode,message=null){
  const select=makeNode("select");select.required=true;
@@ -125,6 +126,8 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
    send.disabled=!canSend();
   }).catch(()=>{categoryLoadError=true;categoryHost.textContent="No se pudo cargar la clasificación. El envío queda bloqueado.";send.disabled=true;});
   let attemptId=null,attemptPayload=null;
+  const recipientControls=createRecipientControls({makeNode:n,primary:()=>lead.email});
+  void mailRecipientCapability(sb).then(enabled=>{if(box.isConnected)recipientControls.setEnabled(enabled);});
   const canSend=()=>CRM_SENDERS.includes(sender.value)&&allowed(lead)&&/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(String(lead.email||""))&&!sending.has(lead.id)&&Boolean(categoryPicker?.valid())&&!categoryLoadError;
   send.disabled=true;sender.addEventListener("change",()=>{send.disabled=!canSend();});
   function showHistory(){
@@ -137,11 +140,12 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
    await categoryLoad;if(categoryLoadError||!categoryPicker?.valid()){status.textContent="Seleccioná entre una y tres categorías válidas.";return;}
    const s=subject.value.trim(),b=body.value.trim(),from=sender.value,categories=categoryPicker.value();
    if(!s||!b){notice("Completá el asunto y el mensaje.",true);return;}
-   sending.add(lead.id);send.disabled=true;sender.disabled=true;categoryPicker.setDisabled(true);
+   let extras;try{extras=recipientControls.values();}catch(error){status.textContent=error.message;return;}const multi=hasRecipientExtras(extras);
+   sending.add(lead.id);send.disabled=true;sender.disabled=true;categoryPicker.setDisabled(true);recipientControls.setDisabled(true);
    try{
-    if(!await window.CGADialog.confirm("¿Enviar este mensaje a "+lead.email+" desde "+from+"?"))return;
+    if(!await window.CGADialog.confirm("¿Enviar este mensaje desde "+from+"?\n"+recipientConfirmation(lead.email,extras)))return;
     send.setAttribute("aria-busy","true");status.textContent="Enviando correo…";
-    const payload={lead_id:lead.id,subject:s,body:b,context,sender:from,in_reply_to:message?.id||null,categories};
+    const payload={lead_id:lead.id,subject:s,body:b,context:multi?context+"_multi_v1":context,...(multi?extras:{}),sender:from,in_reply_to:message?.id||null,categories};
     const signature=JSON.stringify(payload);
     if(attemptPayload!==signature){attemptId=crypto.randomUUID();attemptPayload=signature;}
     const {data,error}=await sb.functions.invoke("portfolio-crm-mail",{body:{id:attemptId,...payload}});
@@ -154,18 +158,18 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
       try{await load();}catch{render();}
       return;
     }
-    const messages={invalid_category:"Seleccioná entre una y tres categorías válidas.",invalid_sender:"Seleccioná una cuenta autorizada.",sender_mismatch:"La cuenta no coincide con la recepción original.",invalid_reply:"El mensaje original no corresponde a esta solicitud o destinatario.",conflict:"El intento no coincide con el envío registrado.",failed:"El proveedor rechazó el envío.",uncertain:"Resultado incierto. Revisá el historial antes de reenviar.",pending:"Envío pendiente de confirmar.",limit:"Alcanzaste el límite de 90 intentos de CRM por 24 h.",duplicate:"Ya se aceptó un mensaje idéntico recientemente.",uncertain_previous:"Hay un envío anterior sin resolver. No se enviará otro todavía.",contact_blocked:"La empresa no autorizó el contacto.",decision_changed:"La decisión cambió. Actualizá la solicitud.",sender_not_configured:"El remitente aún no está habilitado."};
-    if(["failed","limit","duplicate","contact_blocked","decision_changed","invalid_sender","sender_mismatch","invalid_reply","sender_not_configured","invalid_category"].includes(data?.status)){attemptId=null;attemptPayload=null;}
+    const messages={invalid_recipients:"Revisá los destinatarios.",multi_recipient_disabled:"CC/CCO no está habilitado; no se omitió ningún destinatario.",invalid_category:"Seleccioná entre una y tres categorías válidas.",invalid_sender:"Seleccioná una cuenta autorizada.",sender_mismatch:"La cuenta no coincide con la recepción original.",invalid_reply:"El mensaje original no corresponde a esta solicitud o destinatario.",conflict:"El intento no coincide con el envío registrado.",failed:"El proveedor rechazó el envío.",uncertain:"Resultado incierto. Revisá el historial antes de reenviar.",pending:"Envío pendiente de confirmar.",limit:"Alcanzaste el límite de 90 unidades de destinatario de CRM por 24 h.",duplicate:"Ya se aceptó un mensaje idéntico recientemente.",uncertain_previous:"Hay un envío anterior sin resolver. No se enviará otro todavía.",contact_blocked:"La empresa no autorizó el contacto.",decision_changed:"La decisión cambió. Actualizá la solicitud.",sender_not_configured:"El remitente aún no está habilitado."};
+    if(["invalid_recipients","multi_recipient_disabled","failed","limit","duplicate","contact_blocked","decision_changed","invalid_sender","sender_mismatch","invalid_reply","sender_not_configured","invalid_category"].includes(data?.status)){attemptId=null;attemptPayload=null;}
     const code=Number.isInteger(data?.provider_http)?data.provider_http:null;
     const reason=code===401||code===403?"Revisá la autorización de la clave y el dominio en Resend.":code===422||code===400?"Revisá los datos del correo en los logs de Resend.":code===429?"Límite del proveedor; consultá la cuota antes de reintentar.":"";
     status.textContent=(messages[data?.status]||"No se pudo completar el envío.")+(code?" (HTTP "+code+"). "+reason:"");
     notice(status.textContent,true);showHistory();
    }catch{
     status.textContent="No se confirmó el resultado. Consultá el historial antes de reenviar.";notice(status.textContent,true);showHistory();
-   }finally{sending.delete(lead.id);sender.disabled=locked;categoryPicker?.setDisabled(false);send.disabled=!canSend();send.removeAttribute("aria-busy");
+   }finally{sending.delete(lead.id);sender.disabled=locked;recipientControls.setDisabled(Boolean(attemptId));categoryPicker?.setDisabled(false);send.disabled=!canSend();send.removeAttribute("aria-busy");
     if(!send.isConnected&&selectedLeadId===lead.id){const current=leads.find(x=>x.id===lead.id);root.querySelectorAll(".crmDirectMail button").forEach(b=>{if(b.dataset.mailLead===lead.id)b.disabled=!current||!allowed(current)||!canSend();});}}
   });
-  box.append(labeled("De",sender),categoryHost,send,status);return box;
+  box.append(labeled("De",sender),recipientControls.element,categoryHost,send,status);return box;
  }
  function mailRecord(lead){
   const box=n("section",undefined,"crmStep crmMailRecord");

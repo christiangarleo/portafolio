@@ -29,5 +29,19 @@ begin
  exception when raise_exception then if sqlerrm<>'cga_recipient_uncertain' then raise;end if;end;
 end$$;
 reset role;
+do $$
+declare v jsonb:='{"v":1,"sender":"","to":"","subject":"","source":"","rich":false,"signature":"","reply":null,"attempt":null}'::jsonb;
+begin
+ insert into public.portfolio_crm_drafts values('80000000-0000-4000-8000-000000000010',v);
+ update public.portfolio_crm_drafts set payload=v||'{"v":2,"recipient_fields":{"additional_to":"","cc":"copy@example.invalid","bcc":"partial"}}'::jsonb;
+ begin
+  update public.portfolio_crm_drafts set payload=v||'{"recipient_fields":{"additional_to":"","cc":"copy@example.invalid","bcc":""}}'::jsonb;
+  raise exception 'legacy draft smuggling';
+ exception when check_violation then null;end;
+ begin
+  update public.portfolio_crm_drafts set payload=v||'{"v":2,"recipient_fields":{"additional_to":"","cc":[],"bcc":""}}'::jsonb;
+  raise exception 'malformed V2 draft';
+ exception when check_violation then null;end;
+end$$;
 rollback;
 select 'CGM20 SQL recipient contract passed';

@@ -33,6 +33,8 @@ create table public.portfolio_crm_files(
  reusable boolean not null default false,scan_status text not null default 'pending',scan_sha text,
  library_kind text,library_title text,library_archived boolean not null default false,library_expires_at timestamptz
 );
+create table public.portfolio_crm_drafts(user_id uuid primary key,payload jsonb not null,
+ constraint portfolio_crm_drafts_payload_check check(jsonb_typeof(payload)='object' and payload->'v'='1'::jsonb));
 create table public.portfolio_crm_inbound_attachments(
  inbound_id uuid not null references public.portfolio_crm_inbound(id) on delete cascade,
  file_id uuid not null references public.portfolio_crm_files(id) on delete cascade,

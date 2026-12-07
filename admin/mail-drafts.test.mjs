@@ -18,4 +18,10 @@ await check("draft unchanged state skips duplicate writes",async()=>{const a=ope
 await check("draft session change prevents writes",async()=>{const a=open();await a.load();actor=null;await assert.rejects(a.save(payload),/Sesión/);await assert.rejects(a.remove(),/Sesión/);actor=id;});
 await check("draft attempt preserved through recovery",async()=>{const a=open();await a.load();await a.save({...payload,attempt:id});const b=open();assert.equal((await b.load()).attempt,id);await b.remove();assert.equal(row,null);});
 await check("draft validates attachment references",()=>{const d={...payload,attachments:[id]};assert.deepEqual(validateDraft(d,accounts),d);assert.throws(()=>validateDraft({...d,attachments:[id,id]},accounts));assert.throws(()=>validateDraft({...d,attachments:["wrong"]},accounts));});
+await check("V2 draft preserves To/CC/CCO, legacy cannot drop fields",async()=>{
+ const d={...payload,v:2,recipient_fields:{additional_to:"more@example.invalid",cc:"copy@example.invalid",bcc:"hid"}};
+ assert.deepEqual(validateDraft(d,accounts),d);
+ for(const delta of [{v:1},{recipient_fields:{...d.recipient_fields,extra:"x"}},{recipient_fields:{...d.recipient_fields,cc:[]}}, {recipient_fields:{additional_to:"",cc:"",bcc:""}},{recipient_fields:{...d.recipient_fields,bcc:"a".repeat(2541)}}])assert.throws(()=>validateDraft({...d,...delta},accounts));
+ const a=open();await a.load();await a.save(d);const b=open();assert.deepEqual(await b.load(),d);await b.remove();
+});
 console.log(JSON.stringify({passes:n,failures:0,scope:"mock data adapter, no live RLS or DB writes"}));
