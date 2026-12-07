@@ -121,7 +121,7 @@ jobs:
             const boxes=[...d.querySelectorAll(".cgaPickerRow")].map(x=>x.getBoundingClientRect());
             assert(boxes.every(x=>x.left>=d.getBoundingClientRect().left&&x.right<=d.getBoundingClientRect().right+1),"grid within dialog");
             d.querySelector(".cgaPickerTagEdit").click();
-            const field=d.querySelector(".cgaPickerTagInput");field.value="Marketing, marketing";
+            const field=d.querySelector(".cgaPickerTagInput");assert(field.getBoundingClientRect().width>=150,"tag input readable width");field.value="Marketing, marketing";
             [...d.querySelectorAll(".cgaPickerTagEditor button")].find(x=>x.textContent==="Guardar etiquetas").click();await wait(50);
             assert(!prefs.size&&d.textContent.includes("No repitas etiquetas"),"invalid tags rejected");
             field.value="Marketing, Propuestas";[...d.querySelectorAll(".cgaPickerTagEditor button")].find(x=>x.textContent==="Guardar etiquetas").click();await wait(50);

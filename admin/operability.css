@@ -70,7 +70,7 @@ html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerList{display:g
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerList>button{border-bottom:1px solid var(--cga-border)!important;border-radius:0!important;width:100%;overflow-wrap:anywhere}
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow{display:flex;gap:14px;align-items:center;margin:0;padding:12px 4px;border-bottom:1px solid var(--cga-border);cursor:pointer;font-weight:400}
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow:has(input:checked){background:var(--cga-hover)}
-html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow input{width:18px!important;height:18px!important;min-height:18px!important;min-width:18px!important;transform:none!important;appearance:auto!important;flex:none}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow input[type=checkbox]{width:18px!important;height:18px!important;min-height:18px!important;min-width:18px!important;transform:none!important;appearance:auto!important;flex:none}
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow span{min-width:0;overflow-wrap:anywhere}html.cgaModern body:has(#loginPanel) .cgaResourcePicker small{display:block;color:var(--cga-muted);font-size:12px;overflow-wrap:anywhere}
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerFooter{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;bottom:0;padding:10px 0;background:var(--cga-surface)}
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:18px}

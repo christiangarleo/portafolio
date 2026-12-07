@@ -222,7 +222,7 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
     }
     line.append(actions);
     if(editing===item.id&&assetLibrary.setTags){
-     const editor=el("div");editor.className="cgaPickerTagEditor";const field=el("input");field.type="text";field.className="cgaPickerTagInput";field.setAttribute("aria-label","Etiquetas del documento");field.placeholder="Ej.: Marketing, Propuestas";field.value=(pref.tags||[]).join(", ");field.maxLength=263;const hint=el("small","Hasta 8 etiquetas separadas por comas.");
+     const editor=el("div");editor.className="cgaPickerTagEditor";const field=el("input");field.type="text";field.className="cgaPickerTagInput";field.setAttribute("aria-label","Etiquetas del documento");field.placeholder="Ej.: Marketing, Propuestas";field.value=(pref.tags||[]).join(", ");field.maxLength=270;const hint=el("small","Hasta 8 etiquetas separadas por comas.");
      const save=el("button","Guardar etiquetas"),cancel=el("button","Cancelar edición");save.type=cancel.type="button";
      const focusEdit=()=>[...list.querySelectorAll(".cgaPickerTagEdit")].find(x=>x.dataset.fileId===item.id)?.focus();
      cancel.onclick=()=>{if(tagSaving)return;editing=null;render();focusEdit();};
