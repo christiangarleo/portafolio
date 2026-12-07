@@ -15,3 +15,6 @@ insert into public.portfolio_crm_file_preferences(user_id,file_id,favorite,tags,
 update public.portfolio_crm_drafts set payload=payload||'{"v":2,"recipient_fields":{"additional_to":"","cc":"copy@example.invalid","bcc":"hidden@example.invalid"},"categories":["clientes"]}'::jsonb;
 insert into public.portfolio_crm_scheduled_mail(id,actor_id,payload,scheduled_at)
 values('94000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','{"id":"94000000-0000-4000-8000-000000000002","context":"general","recipient":"","recipient_contract":"multi-v1","primary_recipient":"queue@example.invalid","additional_to":[],"cc":[],"bcc":["hidden-queue@example.invalid"],"sender":"hola@christianarleo.com","subject":"Synthetic queue","body":"Original queue","categories":["clientes"]}'::jsonb,clock_timestamp()+interval '2 hours');
+
+insert into public.portfolio_crm_inbound_personal_tags(user_id,message_id,tags) values('00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',array['Sintetico']);
+insert into public.portfolio_crm_outbound_personal_tags(user_id,message_id,tags) values('00000000-0000-4000-8000-000000000001','94000000-0000-4000-8000-000000000001',array['Sintetico']);
