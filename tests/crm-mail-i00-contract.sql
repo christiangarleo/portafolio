@@ -97,7 +97,14 @@ insert into public.portfolio_crm_inbound(id,provider_email_id,sender,subject,bod
  ('20000000-0000-4000-8000-000000000021','a0000000-0000-4000-8000-000000000021','protected@example.invalid','Protected association','body',now()-interval '9 days',null,'30000000-0000-4000-8000-000000000021',0),
  ('20000000-0000-4000-8000-000000000022','a0000000-0000-4000-8000-000000000022','protected@example.invalid','Protected attachment','body',now()-interval '9 days',null,null,1);
 update public.portfolio_crm_inbound_state set deleted_at=now()-interval '8 days',deleted_by='00000000-0000-4000-8000-000000000001' where message_id in ('20000000-0000-4000-8000-000000000020','20000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000022');
+insert into public.portfolio_crm_inbound_personal_tags(user_id,message_id,tags) values('00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000010',array['Retirar']),('00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000011',array['Conservar']);
+insert into public.portfolio_crm_outbound_personal_tags(user_id,message_id,tags) values('00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000010',array['Retirar']);
 select cga_mail_private.purge_expired_trash(100);
+do $cga_purge_tags$
+begin
+ if exists(select 1 from public.portfolio_crm_inbound_personal_tags where message_id='20000000-0000-4000-8000-000000000010') or exists(select 1 from public.portfolio_crm_outbound_personal_tags where message_id='30000000-0000-4000-8000-000000000010') then raise exception 'purged mail retained private tags';end if;
+ if not exists(select 1 from public.portfolio_crm_inbound_personal_tags where message_id='20000000-0000-4000-8000-000000000011') then raise exception 'recent trash tags removed early';end if;
+end$cga_purge_tags$;
 do $$begin
  if (select count(*) from public.portfolio_crm_mail where id in ('30000000-0000-4000-8000-000000000020','30000000-0000-4000-8000-000000000021','30000000-0000-4000-8000-000000000022') and body='body')<>3 then raise exception 'protected outbound changed';end if;
  if (select count(*) from public.portfolio_crm_inbound where id in ('20000000-0000-4000-8000-000000000020','20000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000022') and body='body')<>3 then raise exception 'protected inbound changed';end if;
@@ -319,6 +326,72 @@ do $cga_test$begin
  if has_function_privilege('anon','public.cga_mailbox_thread(text,uuid,integer)','EXECUTE') or has_function_privilege('service_role','public.cga_mailbox_thread(text,uuid,integer)','EXECUTE') then raise exception 'excess thread RPC permissions';end if;
  if has_function_privilege('anon','public.cga_mailbox_list_grouped(text,text,text,boolean,text,integer,integer,boolean,text)','EXECUTE') or has_function_privilege('service_role','public.cga_mailbox_list_grouped(text,text,text,boolean,text,integer,integer,boolean,text)','EXECUTE') or has_function_privilege('anon','cga_mail_private.mail_thread_edges()','EXECUTE') then raise exception 'excess grouped RPC permissions';end if;
 end$cga_test$;
+-- Private labels: two approved actors, one unauthorized actor, same message.
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('request.jwt.claims','{"email":"admin1@example.invalid"}',false);
+set role authenticated;
+select public.cga_mailbox_set_personal_tags('inbound','99000000-0000-4000-8000-000000000001',array['Seguimiento','Prioridad']);
+select public.cga_mailbox_set_personal_tags('outbound','99100000-0000-4000-8000-000000000001',array['Seguimiento']);
+do $cga_personal_test$
+declare r jsonb;
+begin
+ if not (public.cga_mailbox_personal_tag_catalog() @> '["Prioridad","Seguimiento"]'::jsonb) then raise exception 'personal catalog mismatch';end if;
+ r:=public.cga_mailbox_list_personal('received','hola@christianarleo.com',null,false,'Same subject',1,0,true,null,'seguimiento',true);
+ if (r->>'total')::integer<>1 or r->'items'->0->'personal_tags'<> '["Seguimiento","Prioridad"]'::jsonb then raise exception 'personal filter/group mismatch: %',r;end if;
+ r:=public.cga_mailbox_list_grouped('received',null,null,false,'Same subject',30,0,true,null);
+ if r->'items'->0 ? 'personal_tags' then raise exception 'legacy shape changed';end if;
+ if has_table_privilege('authenticated','public.portfolio_crm_inbound_personal_tags','INSERT') or has_table_privilege('authenticated','public.portfolio_crm_outbound_personal_tags','UPDATE') then raise exception 'direct personal tag write allowed';end if;
+ begin
+  perform public.cga_mailbox_set_personal_tags('inbound','99000000-0000-4000-8000-000000000001',array['A','a']);
+  raise exception 'duplicate tag allowed';
+ exception when raise_exception then if sqlerrm<>'invalid_personal_tags' then raise;end if;end;
+ begin
+  perform public.cga_mailbox_set_personal_tags('inbound','99000000-0000-4000-8000-000000000002',array['Hidden']);
+  raise exception 'trash tag mutation allowed';
+ exception when raise_exception then if sqlerrm<>'message_not_available' then raise;end if;end;
+end$cga_personal_test$;
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
+select set_config('request.jwt.claims','{"email":"admin2@example.invalid"}',false);
+set role authenticated;
+do $cga_personal_test$
+begin
+ if public.cga_mailbox_personal_tag_catalog()<>'[]'::jsonb or exists(select 1 from public.portfolio_crm_inbound_personal_tags) or exists(select 1 from public.portfolio_crm_outbound_personal_tags) then raise exception 'cross-owner tag leak';end if;
+ if (public.cga_mailbox_list_personal('received',null,null,false,'Same subject',30,0,false,null,'Seguimiento',true)->>'total')::integer<>0 then raise exception 'cross-owner filter leak';end if;
+end$cga_personal_test$;
+select public.cga_mailbox_set_personal_tags('inbound','99000000-0000-4000-8000-000000000001',array['Otro']);
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('request.jwt.claims','{"email":"admin1@example.invalid"}',false);
+set role authenticated;
+do $cga_personal_test$
+begin
+ if (select tags from public.portfolio_crm_inbound_personal_tags where message_id='99000000-0000-4000-8000-000000000001')<>array['Seguimiento','Prioridad'] then raise exception 'owner tags overwritten';end if;
+ perform public.cga_mailbox_update_states('trash',array['99000000-0000-4000-8000-000000000001']::uuid[],'{}'::uuid[]);
+ perform public.cga_mailbox_update_states('restore',array['99000000-0000-4000-8000-000000000001']::uuid[],'{}'::uuid[]);
+ if (select tags from public.portfolio_crm_inbound_personal_tags where message_id='99000000-0000-4000-8000-000000000001')<>array['Seguimiento','Prioridad'] then raise exception 'restore lost tags';end if;
+ perform public.cga_mailbox_set_personal_tags('inbound','99000000-0000-4000-8000-000000000001','{}');
+ if exists(select 1 from public.portfolio_crm_inbound_personal_tags where message_id='99000000-0000-4000-8000-000000000001') then raise exception 'empty tags not removed';end if;
+end$cga_personal_test$;
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',false);
+select set_config('request.jwt.claims','{"email":"not-admin@example.invalid"}',false);
+set role authenticated;
+do $cga_personal_test$
+begin
+ if exists(select 1 from public.portfolio_crm_inbound_personal_tags) then raise exception 'unauthorized tag leak';end if;
+ begin
+  perform public.cga_mailbox_set_personal_tags('inbound','99000000-0000-4000-8000-000000000001',array['No']);
+  raise exception 'unauthorized tag mutation';
+ exception when raise_exception then if sqlerrm<>'forbidden' then raise;end if;end;
+end$cga_personal_test$;
+reset role;
+do $cga_personal_test$
+begin
+ if has_function_privilege('anon','public.cga_mailbox_set_personal_tags(text,uuid,text[])','EXECUTE') or has_function_privilege('service_role','public.cga_mailbox_set_personal_tags(text,uuid,text[])','EXECUTE') or has_table_privilege('anon','public.portfolio_crm_inbound_personal_tags','SELECT') then raise exception 'excess personal tag permissions';end if;
+end$cga_personal_test$;
+select 'I00 personal tag contract passed';
+
 rollback;
 select 'I00 explicit thread contract passed';
 
