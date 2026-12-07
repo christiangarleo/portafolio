@@ -10,6 +10,7 @@ test "$ready" = 1
 psql_run(){ docker exec -i "$container" psql -X -U postgres -v ON_ERROR_STOP=1 "$@"; }
 test "$(psql_run -qAt -c 'show server_version_num')" = 170012
 psql_run < tests/r07-preflight-catalog.sql
+psql_run < tests/r07-preflight-dependencies.sql
 psql_run < tests/r07-preflight-seed.sql
 snapshot(){
  psql_run -qAt <<'SQL'
@@ -21,7 +22,10 @@ select jsonb_build_object(
  'drafts',(select jsonb_agg(to_jsonb(m) order by user_id) from public.portfolio_crm_drafts m),
  'scheduled',(select jsonb_agg(to_jsonb(m) order by id) from public.portfolio_crm_scheduled_mail m),
  'leads',(select jsonb_agg(to_jsonb(m) order by id) from public.portfolio_cv_leads m),
- 'documents',(select jsonb_agg(to_jsonb(m) order by id) from public.portfolio_cv_documents m));
+ 'documents',(select jsonb_agg(to_jsonb(m) order by id) from public.portfolio_cv_documents m),
+ 'file_cleanup',(select jsonb_agg(to_jsonb(m) order by file_id) from cga_document_private.file_cleanup m),
+ 'schedule_control',(select jsonb_agg(to_jsonb(m) order by id) from public.portfolio_crm_schedule_control m),
+ 'nonces',(select jsonb_agg(to_jsonb(m) order by digest) from cga_mail_schedule_private.nonce m));
 SQL
 }
 snapshot > "$tmp/before"
@@ -44,19 +48,8 @@ snapshot > "$tmp/after-migration"
 cmp "$tmp/before" "$tmp/after-migration"
 echo "PASS R07 preliminary preserved baseline rows"
 psql_run < tests/r07-preflight-check.sql
-# Test rollback safety with actual published scheduler claim implementation.
-# Load only the exact claim function from the existing reviewed scheduler SQL;
-# do not load dispatcher, activation SQL, cron or any outbound network path.
-python3 - <<'PY' > "$tmp/claim.sql"
-from pathlib import Path
-s=Path("supabase/crm-mail-scheduled.review.sql").read_text()
-start=s.index("create function public.cga_claim_scheduled_mail(")
-end=s.index("create function cga_mail_schedule_private.dispatch()",start)
-print("create schema if not exists cga_mail_schedule_private;")
-print("create table if not exists cga_mail_schedule_private.nonce(digest text primary key,expires_at timestamptz not null);")
-print(s[start:end])
-PY
-psql_run < "$tmp/claim.sql"
+# Catalog-derived scheduler RPCs already loaded; dispatcher is deliberately absent.
+psql_run < tests/r07-dependency-check.sql
 docker cp supabase/crm-mail-i00-rollback-preflight.sql "$container":/tmp/r07-gate.sql
 psql_run -qAt < tests/r07-rollback-guard.sql > "$tmp/rollback.log"
 cat "$tmp/rollback.log"
