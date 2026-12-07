@@ -27,7 +27,7 @@ jobs:
           node --check admin/share-ui.js
           node --check admin/document-service.js
           node --check admin/mail-format-ui.js
-          node --test tests/resource-picker.test.mjs tests/document-preferences.test.mjs tests/mailbox-state.test.mjs tests/mail-retirement.test.mjs tests/mail-recipients.test.mjs tests/mail-recipients-ui.test.mjs
+          node --test tests/resource-picker.test.mjs tests/document-preferences.test.mjs tests/mailbox-state.test.mjs tests/mail-retirement.test.mjs tests/mail-recipients.test.mjs tests/mail-recipients-ui.test.mjs tests/schedule-recovery.test.mjs
           node admin/mail-drafts.test.mjs
           if [ -f tests/scheduled-mail.test.mjs ]; then node --test tests/scheduled-mail.test.mjs tests/mail-schedule-ui.test.mjs; fi
           node --check supabase/functions/portfolio-crm-mail/delivery.mjs
@@ -166,6 +166,8 @@ jobs:
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-mail-fixture.sql
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < supabase/crm-mail-scheduled.review.sql
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-mail-contract.sql
+          docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < supabase/crm-mail-schedule-actions.review.sql
+          docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/schedule-actions-contract.sql
 
       - name: Verify category picker in isolated browser
         run: |

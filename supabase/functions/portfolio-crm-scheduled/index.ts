@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.57.0";
 import {deliverMail} from "../portfolio-crm-mail/delivery.mjs";
 import {classifyDispatchResult} from "./dispatch-result.mjs";
+import {recoverScheduledDraft} from "./recover-draft.mjs";
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const origins=new Set(["https://christianarleo.com","https://www.christianarleo.com"]);
 const table="portfolio_crm_scheduled_mail",uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -49,7 +50,7 @@ Deno.serve(async req=>{
  if(!await approved(user))return reply(403,{status:"forbidden"});
  let input;try{const raw=await req.text();if(raw.length>24000)return reply(413,{status:"invalid"});input=JSON.parse(raw);}catch{return reply(400,{status:"invalid"});}
  const action=input?.action;
- if(action==="capabilities")return reply(200,{status:"ok",enabled:ready&&await enabled(),multi_recipient:ready&&multiRecipientEnabled});
+ if(action==="capabilities")return reply(200,{status:"ok",enabled:ready&&await enabled(),multi_recipient:ready&&multiRecipientEnabled,schedule_actions:true});
  if(action==="list"||action==="lookup"){
   if(action==="lookup"&&!uuid.test(input.id||""))return reply(400,{status:"invalid"});
   let query=db.from(table).select("id,status,scheduled_at,detail,payload").eq("actor_id",user.id);
@@ -59,6 +60,25 @@ Deno.serve(async req=>{
   return reply(200,{status:"ok",items:(r.data||[]).map(x=>({id:x.id,status:x.status,scheduled_at:x.scheduled_at,detail:x.detail,subject:x.payload.subject,sender:x.payload.sender,recipient:x.payload.recipient_contract==="multi-v1"?x.payload.primary_recipient:x.payload.recipient,...(x.payload.recipient_contract==="multi-v1"?{recipient_groups:{additional_to:x.payload.additional_to,cc:x.payload.cc,bcc:x.payload.bcc}}:{}),categories:Array.isArray(x.payload.categories)?x.payload.categories:["general"]}))});
  }
  if(!uuid.test(input?.id||""))return reply(400,{status:"invalid"});
+ if(action==="send_now"||action==="recover_draft"){
+  if(typeof input.expected_at!=="string"||!Number.isFinite(Date.parse(input.expected_at)))return reply(400,{status:"invalid_date"});
+  if(action==="send_now"){
+   if(!ready||!await enabled())return reply(200,{status:"schedule_disabled"});
+   const r=await db.rpc("cga_schedule_make_due",{p_id:input.id,p_actor:user.id,p_expected_at:input.expected_at});
+   return r.error?reply(503,{status:"storage_unavailable"}):reply(200,r.data);
+  }
+  const job=await db.from(table).select("payload,status,scheduled_at").eq("id",input.id).eq("actor_id",user.id).maybeSingle();
+  if(job.error)return reply(503,{status:"storage_unavailable"});
+  if(!job.data||job.data.status!=="scheduled")return reply(200,{status:"not_pending"});
+  let recovered;
+  try{recovered=recoverScheduledDraft(job.data.payload);}catch{return reply(200,{status:"unsupported_draft"});}
+  for(const f of recovered.manifest){
+   const r=await db.from("portfolio_crm_files").select("id,name,mime,size,sha,scan_status,scan_sha,library_archived,library_expires_at").eq("user_id",user.id).eq("id",f.id).maybeSingle();
+   const m=r.data;if(r.error||!m||m.name!==f.name||m.mime!==f.mime||m.size!==f.size||m.sha!==f.sha||m.scan_sha!==f.sha||m.scan_status!=="clean"||m.library_archived||m.library_expires_at!=null)return reply(200,{status:"invalid_files"});
+  }
+  const r=await db.rpc("cga_schedule_recover_draft",{p_id:input.id,p_actor:user.id,p_expected_at:input.expected_at,p_payload:job.data.payload,p_draft:recovered.draft,p_revision:crypto.randomUUID()});
+  return r.error?reply(503,{status:"storage_unavailable"}):reply(200,r.data);
+ }
  if(action==="cancel"||action==="reschedule"){
   if(action==="reschedule"&&(!await enabled()||!validTime(input.scheduled_at)))return reply(200,{status:"invalid_date"});
   const patch=action==="cancel"?{status:"cancelled",finished_at:new Date().toISOString(),detail:"cancelled"}:{scheduled_at:input.scheduled_at};
