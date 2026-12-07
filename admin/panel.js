@@ -9,7 +9,7 @@ import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRec
 import {scheduleCall,askSchedule} from "./mail-schedule-ui.js?v=2";
 import {prepareForwardDraft} from "./mail-forward.mjs?v=1";
 import { sentText } from "./mail-format.js?v=4";
-import {createMailboxService} from "./mailbox-state.mjs?v=1";
+import {createMailboxService} from "./mailbox-state.mjs?v=2-thread";
 import {loadMailCategories,createMailCategoryPicker} from "./mail-category-ui.mjs?v=1";
 import { createLeadCRM, CRM_SENDERS, crmSenderChoice } from "./solicitudes.js?v=30-cgm20";
 const sb = createClient("https://gprhevdotoykofrxbufv.supabase.co", "sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
@@ -506,6 +506,27 @@ async function loadMailbox(){
    if(tags.childNodes.length)detail.append(tags.cloneNode(true));
    const content=node("div",undefined,"cgaMailboxContent");content.append(node("p",direction==="outbound"?sentText(m.body):m.body,"crmMailBody"));detail.append(content);
    const addAction=(label,action,disabled=false,reason="")=>{const b=node("button",label,"cgaMailboxAction");b.type="button";b.title=reason||label;b.setAttribute("aria-label",label);b.disabled=disabled;b.onclick=()=>void runAction(action,[{direction,id}]);actions.append(b);};
+   if(!m.deleted_at&&(direction==="inbound"||m.status==="accepted")){
+    const threadButton=node("button","Ver conversación","cgaMailboxAction"),threadPanel=node("section",undefined,"cgaMailboxContent");
+    threadButton.type="button";threadButton.setAttribute("aria-expanded","false");threadPanel.hidden=true;threadPanel.setAttribute("aria-label","Mensajes relacionados");detail.append(threadPanel);
+    threadButton.onclick=async()=>{
+     if(!active()||!detail.isConnected)return;
+     if(!threadPanel.hidden){threadPanel.hidden=true;threadButton.setAttribute("aria-expanded","false");return;}
+     threadPanel.hidden=false;threadButton.setAttribute("aria-expanded","true");threadButton.disabled=true;
+     const feedback=node("p","Consultando conversación…");feedback.setAttribute("role","status");threadPanel.replaceChildren(feedback);
+     try{
+      const thread=await mailboxService.thread(direction,id);
+      if(!active()||!detail.isConnected)return;
+      feedback.textContent=thread.total?thread.total+" mensajes relacionados"+(thread.total>thread.items.length?" (mostrando los "+thread.items.length+" más recientes)":""):"No hay otros mensajes vinculados.";
+      for(const related of thread.items){
+       const entry=node("article",undefined,"cgaMailboxDetail");
+       entry.append(node("strong",related.subject||"Sin asunto"),node("small",(related.direction==="inbound"?"Recibido":"Enviado")+" · "+new Date(related.created_at).toLocaleString("es-PE")),node("p","De: "+related.sender),node("p",related.preview||"","crmMailBody"));
+       threadPanel.append(entry);
+      }
+     }catch(e){if(active()&&detail.isConnected)feedback.textContent=e.message||"Conversación no disponible.";}
+     finally{threadButton.disabled=false;}
+    };actions.append(threadButton);
+   }
    if(!m.deleted_at){
     const star=node("button",m.starred_at?"★":"☆","cgaMailboxAction cgaMailboxStar");star.type="button";star.setAttribute("aria-label",m.starred_at?"Quitar destacado":"Destacar mensaje");star.setAttribute("aria-pressed",String(Boolean(m.starred_at)));star.title=star.getAttribute("aria-label");star.onclick=()=>void runAction(m.starred_at?"unstar":"star",[{direction,id}]);quick.append(star);
     addAction(m.archived_at?"Desarchivar":"Archivar",m.archived_at?"unarchive":"archive");
