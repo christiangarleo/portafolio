@@ -22,7 +22,7 @@ Completar el alcance autorizado I00-A…E en una sola línea coherente, sin dupl
 - Bandeja actual: Recibidos, No leídos, Sin solicitud, Enviados, Programados y acceso al compositor/Borradores; aún no hay estados persistentes de destacado, archivado, papelera ni categorías.
 - Las tablas de correo no tienen campos de estado de archivo/papelera/destacado; categorías de correo no existen.
 - Selector actual: filtros/orden, deduplicación visual por hash y enlaces públicos reutilizables; aún no hay favoritos/recientes/tags persistentes ni preview PDF.
-- Compositor actual: formato V1/V2, firmas, adjuntos/inline, borradores y envío programado. No se agrega CC/CCO en este corte porque no figura en UX-01–22 aprobado ni en el contrato actual del remitente.
+- Compositor en línea base: formato V1/V2, firmas, adjuntos/inline, borradores y envío programado. CC/CCO todavía no implementados; el PLAN MASTER aprobado los exige en I00-C. Véase reconciliación de alcance al final del ledger.
 - PR #40/#41/#42, #30, #27 y #16 permanecen abiertos/aislados y fuera del alcance. No rebasear, fusionar ni modificar esas ramas.
 
 ## 3. Brief de diseño y decisiones vinculantes
@@ -43,6 +43,7 @@ Completar el alcance autorizado I00-A…E en una sola línea coherente, sin dupl
 
 ### I00-C — Compositor
 - Conservar el editor actual, V1/V2, firmas, adjuntos, imágenes inline, borrador y enlaces Share; no reconstruir un segundo motor.
+- CGM-20 (P1): incorporar CC/CCO desplegables y destinatarios múltiples conforme al alcance aprobado, sin expandir cuotas, sin revelar CCO y sin omitir validaciones del servidor. A_EJECUTAR; contrato y gates definidos en la reconciliación de alcance.
 - Incorporar clasificación privada obligatoria para nuevos correos. Categoría inicial «General», modificable antes del envío; el servidor valida el catálogo y la reserva idempotente incluye la clasificación.
 - La clasificación es metadata interna; nunca se incorpora al cuerpo o destinatarios.
 - Los envíos desde Solicitudes y desde Comunicaciones usan el mismo catálogo.
@@ -71,7 +72,7 @@ Completar el alcance autorizado I00-A…E en una sola línea coherente, sin dupl
 - I02 Centro de Control Share, analíticas y papelera documental.
 - I03 barra de progreso/experiencia pública.
 - Cambios de cuotas, dominios, DNS, proveedores, plan o servicios de terceros.
-- Importación de historiales externos, creación de entidades comerciales, asociación automática de personas, CC/CCO, envío real de prueba y borrado de archivos físicos.
+- Importación de historiales externos, creación de entidades comerciales, asociación automática de personas, envío real de prueba y borrado de archivos físicos. CC/CCO no es una exclusión vigente: permanece pendiente en I00-C.
 - No cambiar el contrato del Worker de Share ni los límites de suscripción/cuotas.
 
 ## 5. Plan de ejecución (TDD, rama aislada)
@@ -126,7 +127,7 @@ Completar el alcance autorizado I00-A…E en una sola línea coherente, sin dupl
 - `Ruling:` categorías de correo son tags internos independientes de entidades CRM; «Papelera» y «Pendientes» son vistas/estados de sistema, no etiquetas de negocio. Motivo: las fuentes canónicas de clientes/proyectos/proveedores aún no existen; no se inventan asociaciones. Costo si es incorrecto: habría que migrar la navegación, no los mensajes ni sus cuerpos.
 - `Ruling:` estado de bandeja en tablas 1:1 separadas y no en columnas editables de las tablas de contenido. Motivo: la documentación vigente de Supabase recomienda una tabla dedicada frente a privilegios por columna para la mayoría de casos; así no se amplía UPDATE sobre mensajes ni se toca el permiso existente de read_at. Costo si es incorrecto: consultas con join y mantenimiento de triggers/backfill; se cubre con tests y FK/cascade.
 - `Ruling:` purga tras 7 días solo elimina filas de mensajes con estado final y registra tombstone mínimo; preserva archivos/objetos, Share y reservas. Motivo: retención aprobada UX-21 y seguridad de archivos/idempotencia. Costo si es incorrecto: retención mayor a la esperada de objetos huérfanos; se revisa en I01.
-- `Ruling:` no incluir CC/CCO en I00; no está en UX-01–22 aprobado ni en contrato actual. Motivo: no expandir el contrato de envío sin requerimiento. Costo si es incorrecto: faltaría esa función hasta un incremento autorizado.
+- `Ruling histórico, SUPERADO por reconciliación de alcance:` no incluir CC/CCO en I00; no está en UX-01–22 aprobado ni en contrato actual. Motivo original: no expandir el contrato de envío sin requerimiento. Costo si es incorrecto: faltaría esa función hasta un incremento autorizado. Esta exclusión queda sin efecto para I00-C por evidencia explícita del PLAN MASTER aprobado; no se afirma implementación.
 - `Status:` tareas 1–6 A_EJECUTAR.
 
 - 2026-12-06 — Hardening del candidato PR55: tombstones mínimos y guard de INSERT para impedir reuso de UUID saliente y replay entrante por hash del ID proveedor; lock compartido con reservas; purga excluye referencias de conversación y conserva filas bloqueadas por FK, y no instala cron. RPC de mutación invoker pública delega en funciones privadas SECURITY DEFINER con comprobación de admin UID/email, search_path vacío y grants explícitos; tablas de estado/clasificación quedan solo lectura para authenticated. Revisión pendiente: contrato real del webhook para replay (no se activa cron), impacto sobre historial de Solicitudes y retención de referencias, concurrencia real, revisión independiente y activación separada. No se despliega.
@@ -142,3 +143,20 @@ R05 commit 5a12eadd QA 47721493596 SUCCESS, diez carreras verificadas en logs. R
 
 ## R06-B — Remediación visual/funcional
 R06 base c1763540: QA 47722357410 SUCCESS, 24 recorridos y 10 viewports; tres observaciones de UX incumplidas en todos los viewports. R06-B: lector separado en escritorio (container >=840 px), móvil lista/detalle con foco y retorno, mensaje como texto seguro y adjuntos verificados, estrella accesible, acciones en lector, filtros efectivos en borradores, selección máxima 100 y limpieza, reinicio por salida/cambio de actor y guard de generaciones, clase CSS de categorías corregida, estilo sin tarjetas adicionales y tokens existentes. Se amplía fixture source-exact y convierte observaciones en gate obligatorio. No cambios backend ni publicación. Pendiente resultado CI y revisión visual de capturas/aceptación autenticada; R07/R08 NO-GO.
+
+## R06-B — Reconciliación de alcance CGM-20 (2026-12-06 PET)
+
+**Decisión:** CGM-20 (CC/CCO y destinatarios múltiples, P1 del backlog) permanece en I00-C; I00-C es P0 como componente. No se difiere a I01–I03 ni se declara completado. El titular autorizó reconciliar («Hazlo») tras la recuperación de la aprobación existente. La exclusión histórica se conserva arriba como antecedente, no como decisión vigente.
+
+**Autoridad:** [HANDOFF MASTER existente](https://docs.google.com/document/d/1POnXY3Snt5bgGuw15JzmQ6RSrso1Z5MQYw7vCKZo2qo/edit), CGM-20 y 28/11/2026 (diseño funcional aprobado, subfase 04 adjuntos/inline/CC/CCO); PLAN MASTER aprobado 05/12/2026, sección 04 I00-C «Incorporar CC y CCO desplegables»; continuidad 06/12 «Sigamos la recomendación» al bloque I00 que incluye CC/CCO. No se halló autorización de diferimiento en LOG_DECISIONES/CHANGELOG revisados por términos relevantes. No se modifican ADN ni estos registros generales.
+
+**Evidencia del gap en el candidato de código d2a2835f2ea833141dc1f473bda27ea735f9782d:** delivery.mjs valida un recipient string, reserva por RPC y entrega to:[reserve.data.recipient], sin cc/bcc; el programador reutiliza deliverMail y guarda payload sin cc/bcc; solicitudes.js fija destinatario de la solicitud y construye payload sin listas; mail-drafts.js valida y persiste payload; SQL review mantiene overloads de reserva y bandeja outbound con un destinatario. No basta añadir dos inputs.
+
+**A_EJECUTAR (mismo PR55, rama aislada, antes del cierre I00 y del ensayo definitivo R07):**
+1. Definir contrato aditivo de destinatarios, con compatibilidad legacy de recipient, listas normalizadas/deduplicadas, límites conservadores y validación de consentimiento, destinatario vinculado a solicitud y bloqueo de contacto. No ampliar la autoridad de acceso ni cuotas; comprobar contrato efectivo del proveedor antes de habilitar.
+2. UI: Para, CC y CCO desplegables, etiquetas accesibles, preview/confirmación explícita de todos los destinatarios; preservación al guardar/recuperar borrador, responder y programar. No arrastrar CCO a responder/reply-all ni divulgarlo en UI de terceros; no alterar paleta, editor ni flujo de adjuntos. Reutilizar lógica en Solicitudes y Comunicaciones según contrato.
+3. Backend: reserva transaccional con snapshot inmutable de todos los destinatarios, idempotencia sensible al cambio de intención, cuota por destinatario, permisos mínimos, compatibilidad de overloads e historial legacy; política de retención de metadata CCO explícita. Programador preserva exactamente el mismo payload y condiciones de cancelación/reprogramación. Proveedor simulado hasta gate autorizado; no envío real.
+4. QA RED/GREEN: listas inválidas, duplicados entre campos, límites, intentos concurrentes, cambios de destinatarios con mismo UUID, retry/uncertain, roles, solicitudes, borrador, cola, payload to/cc/bcc al mock y ausencia de CCO en cabeceras/datos visibles a otros, restauración de legacy y rollback. Capturas reales de fixtures sintéticos de compositor/bandeja en 320/390/768/1180/1440 claro/oscuro; inspección humana/visual separada de PASS automatizado. Verificar P0/P1 restantes contra PLAN MASTER; organización documental integral I01 no equivale a vistas/filtros/organización básica I00-B.
+5. Cierre: CI exacto del nuevo candidato, trazabilidad y HANDOFF MASTER, luego R07 migración/rollback aislados y R08 independiente. No certificar aprobación visual ni sesión autenticada por mocks.
+
+**QA histórico verificado:** run 47722722945, job 146313865674, SUCCESS en SHA d2a2835f2ea833141dc1f473bda27ea735f9782d, 10 configuraciones, siete observaciones satisfechas cada una. No artefactos visuales de ese run. La modificación presente es documental, no implementa CGM-20 ni cambia el código evaluado. R06-B funcional histórico verificado; aceptación integral abierta. **NO-GO** para producción, no merge, no deploy, no DDL productivo ni activación de purga.
