@@ -111,6 +111,32 @@ try{
    check(mode+" subsequent typing resets foreground",!!inserted&&inserted.c===undefined&&inserted.h==="#ffff00"&&inserted.m===3&&runs.every(x=>x.ch!=="\u200b"));
    const serialized=fmt.source();source.value=serialized;source.dispatchEvent(new Event("input"));
    check(mode+" color roundtrip canonical",fmt.source()===serialized&&!fmt.source().includes("data-cga-reset"));
+
+   // Image organization shares the file preference service across editor modes.
+   const ids=[assetId,"88000000-0000-4000-8000-000000000002","88000000-0000-4000-8000-000000000003","88000000-0000-4000-8000-000000000004","88000000-0000-4000-8000-000000000005"];
+   const imageRows=ids.map((id,i)=>({id,name:"fixture-image-"+i+".png",library_title:["Firma sintética","Campaña sintética","Cuarentena sintética","Archivada sintética","Vencida sintética"][i],mime:"image/png",size:400,scan_status:i===2?"pending":"clean",sha:"sha-"+i,scan_sha:i===2?null:"sha-"+i,library_archived:i===3,library_expires_at:i===4?"2020-01-01T00:00:00Z":null}));
+   const imagePrefs=new Map([[ids[0],{favorite:true,tags:["Firma"],last_used_at:null}],[ids[1],{favorite:false,tags:["Campaña"],last_used_at:new Date().toISOString()}]]);
+   const previewCalls=[],writes=[];let failPrefs=false;
+   const library={list:async()=>imageRows,get:async id=>imageRows.find(r=>r.id===id),preview:async id=>{previewCalls.push(id);if(id===ids[2])throw Error("quarantine preview called");return imageURL;},listFilePreferences:async()=>{if(failPrefs)throw Error("fixture preferences unavailable");return new Map(imagePrefs);},setTags:async(id,tags)=>{const next={...(imagePrefs.get(id)||{}),tags};imagePrefs.set(id,next);writes.push({id,tags});return next;},setFavorite:async(id,favorite)=>{const next={...(imagePrefs.get(id)||{}),favorite};imagePrefs.set(id,next);return next;},markRecent:async id=>{const next={...(imagePrefs.get(id)||{}),last_used_at:new Date().toISOString()};imagePrefs.set(id,next);return next;}};
+   const galleryHost=document.createElement("section"),gallerySource=document.createElement("textarea");gallerySource.value="Texto sintético";galleryHost.append(gallerySource);document.body.append(galleryHost);const galleryFormat=attachMailFormat(gallerySource,{richVersion:2,signatureEditor,assetLibrary:library});galleryHost.append(galleryFormat.element);
+   const openGallery=async()=>{labelButton(galleryHost,"Insertar imagen").click();const d=galleryHost.querySelector('dialog[aria-label="Insertar imagen"]');await until(()=>d.open&&d.querySelector(".cgaPickerGallery").dataset.state==="ready");return d;};
+   const g=await openGallery(),cards=()=>[...g.querySelectorAll(".cgaPickerImage")],card=id=>cards().find(x=>x.dataset.fileId===id),tab=t=>[...g.querySelectorAll(".cgaPickerTabs button")].find(x=>x.textContent===t),layout=t=>[...g.querySelectorAll(".cgaPickerLayout button")].find(x=>x.textContent===t),tagFilter=g.querySelector('select[aria-label="Filtrar imágenes por etiqueta"]');
+   check(mode+" gallery excludes archived and expired",cards().length===3&&!card(ids[3])&&!card(ids[4]));
+   await until(()=>card(ids[0]).querySelector("img")?.naturalWidth===520);
+   check(mode+" gallery clean thumbnail and quarantine",!previewCalls.includes(ids[2])&&card(ids[2]).querySelector('button[aria-label="Insertar fixture-image-2.png"]').disabled&&!card(ids[2]).querySelector("img"));
+   tab("Favoritos").click();check(mode+" gallery favorites",cards().length===1&&!!card(ids[0]));
+   tab("Recientes").click();check(mode+" gallery recents",cards().length===1&&!!card(ids[1]));
+   tab("Todas las imágenes").click();tagFilter.value="Firma";tagFilter.dispatchEvent(new Event("change"));check(mode+" gallery private tag filter",cards().length===1&&!!card(ids[0]));
+   layout("Lista").click();check(mode+" gallery list preserves filter",g.querySelector(".cgaPickerGallery").dataset.presentation==="list"&&cards().length===1);
+   card(ids[0]).querySelector(".cgaPickerTagEdit").click();const field2=g.querySelector(".cgaPickerTagInput");field2.value="Marca, marca";[...g.querySelectorAll(".cgaPickerTagEditor button")].find(x=>x.textContent==="Guardar etiquetas").click();check(mode+" gallery rejects duplicate tags",writes.length===0&&g.textContent.includes("No repitas etiquetas"));
+   field2.value="Firma, Marca";[...g.querySelectorAll(".cgaPickerTagEditor button")].find(x=>x.textContent==="Guardar etiquetas").click();await until(()=>writes.length===1&&!g.querySelector(".cgaPickerTagEditor"));check(mode+" gallery tags saved",imagePrefs.get(ids[0]).tags.join(",")==="Firma,Marca");
+   tagFilter.value="Marca";tagFilter.dispatchEvent(new Event("change"));layout("Cuadrícula").click();check(mode+" gallery grid preserves tag",cards().length===1&&!!card(ids[0]));
+   tagFilter.value="";tagFilter.dispatchEvent(new Event("change"));card(ids[1]).querySelector(".cgaPickerStar").click();await until(()=>imagePrefs.get(ids[1]).favorite&&card(ids[1])?.querySelector(".cgaPickerStar")?.getAttribute("aria-pressed")==="true");
+   labelButton(g,"Cerrar selector").click();await openGallery();check(mode+" gallery preferences reload",card(ids[0]).textContent.includes("Marca")&&card(ids[1]).querySelector(".cgaPickerStar").getAttribute("aria-pressed")==="true");
+   labelButton(g,"Cerrar selector").click();failPrefs=true;await openGallery();check(mode+" gallery read failure preserves basic insert",!g.querySelector(".cgaPickerTagEdit")&&!g.querySelector(".cgaPickerStar")&&!card(ids[1]).querySelector('button[aria-label="Insertar fixture-image-1.png"]').disabled);
+   card(ids[1]).querySelector('button[aria-label="Insertar fixture-image-1.png"]').click();await until(()=>!g.open&&galleryFormat.editor.querySelector('img[data-cga-asset="'+ids[1]+'"]'));
+   check(mode+" gallery insertion preserves draft",parseRichV2(galleryFormat.source()).b.some(b=>b.k==="asset"&&b.x===ids[1])&&galleryFormat.editor.textContent.includes("Texto sintético"));
+   galleryHost.remove();
    host.remove();
   }
 
