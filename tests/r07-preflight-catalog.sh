@@ -7,7 +7,8 @@ trap 'docker rm -f "$container" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 ready=0
 for i in $(seq 1 60); do if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres; then ready=1; break; fi; sleep 1; done
 test "$ready" = 1
-psql_run(){ docker exec -i "$container" psql -X -U postgres -v ON_ERROR_STOP=1 "$@"; }
+db=postgres
+psql_run(){ docker exec -i "$container" psql -X -U postgres -d "$db" -v ON_ERROR_STOP=1 "$@"; }
 test "$(psql_run -qAt -c 'show server_version_num')" = 170012
 psql_run < tests/r07-preflight-catalog.sql
 psql_run < tests/r07-preflight-dependencies.sql
@@ -29,6 +30,9 @@ select jsonb_build_object(
 SQL
 }
 snapshot > "$tmp/before"
+# Custom-format backup of the synthetic baseline only. Isolated container has no network.
+docker exec "$container" pg_dump -U postgres -d "$db" --format=custom > "$tmp/baseline.dump"
+test -s "$tmp/baseline.dump"
 # Inject a failure inside the existing transaction before COMMIT.
 python3 - <<'PY' > "$tmp/fault.sql"
 from pathlib import Path
@@ -139,4 +143,69 @@ cmp "$tmp/catalog-before-reapply" "$tmp/catalog-after-reapply"
 echo "PASS R07 reapply preserves effective catalog, ACL, RLS, functions and triggers"
 echo "PASS R07 migration reapply preserves legacy and I00 data"
 psql_run < tests/r07-dependency-check.sql
-echo "R07 preliminary: catalog-derived tables and legacy reservation RPC; not full production equivalence."
+
+# R07 recovery drill: restore both backup points to fresh databases, not the source.
+# Cluster-wide roles are the same synthetic fixture roles; this is not PITR or hosted Supabase restore.
+docker exec "$container" pg_dump -U postgres -d "$db" --format=custom > "$tmp/candidate.dump"
+test -s "$tmp/candidate.dump"
+sha256sum "$tmp/baseline.dump" "$tmp/candidate.dump" | sed "s|$tmp/||g"
+restore_fixture(){
+ local name="$1" dump="$2"
+ case "$name" in r07_baseline_restore|r07_candidate_restore) ;; *) return 1;; esac
+ docker exec "$container" createdb -U postgres --template=template0 "$name"
+ docker exec -i "$container" pg_restore -U postgres -d "$name" --exit-on-error --single-transaction < "$dump"
+ db="$name"
+ test "$(psql_run -qAt -c 'show server_version_num')" = 170012
+}
+restore_fixture r07_baseline_restore "$tmp/baseline.dump"
+snapshot > "$tmp/baseline-restored"
+cmp "$tmp/before" "$tmp/baseline-restored"
+test "$(psql_run -qAt -c "select to_regclass('public.portfolio_crm_inbound_state') is null")" = t
+psql_run < supabase/crm-mail-i00-final-cut.review.sql
+psql_run < supabase/crm-mail-schedule-actions.review.sql
+snapshot > "$tmp/baseline-restored-migrated"
+cmp "$tmp/before" "$tmp/baseline-restored-migrated"
+psql_run < tests/r07-preflight-check.sql
+psql_run < tests/r07-dependency-check.sql
+echo "PASS R07 baseline backup restored in new DB and candidate migrations preserve original rows"
+
+restore_fixture r07_candidate_restore "$tmp/candidate.dump"
+new_snapshot > "$tmp/candidate-restored"
+cmp "$tmp/after-reapply" "$tmp/candidate-restored"
+catalog_snapshot > "$tmp/catalog-restored"
+# The same canonical catalog comparison as reapply, with no ignored semantic fields.
+cmp "$tmp/catalog-after-reapply" "$tmp/catalog-restored" || {
+ python3 - "$tmp/catalog-after-reapply" "$tmp/catalog-restored" <<'PYRESTORE'
+import json,sys
+from collections import Counter
+a,b=[json.load(open(p)) for p in sys.argv[1:]]
+for section in sorted(set(a)|set(b)):
+    x=Counter(json.dumps(v,sort_keys=True,ensure_ascii=False) for v in (a.get(section) or []))
+    y=Counter(json.dumps(v,sort_keys=True,ensure_ascii=False) for v in (b.get(section) or []))
+    if x!=y:
+        print("R07_RESTORE_CATALOG_DIFF",section,"removed",list((x-y).elements()),"added",list((y-x).elements()),flush=True)
+PYRESTORE
+ exit 1
+}
+psql_run < tests/r07-dependency-check.sql
+psql_run -qAt < tests/r07-rollback-guard.sql > "$tmp/restore-rollback.log"
+cmp "$tmp/rollback.log" "$tmp/restore-rollback.log" || {
+ # Existing I00 state can add blockers after reapply seed; require the same three pause states
+ # and exact preservation of V2/queue gates, rather than comparing unrelated fixture counts.
+ python3 - "$tmp/restore-rollback.log" <<'PYRESTORE'
+import json,sys
+s=open(sys.argv[1]).read()
+assert "R07 rollback pause preserves synthetic V2 draft and queue" in s,s
+rows=[l.split("|",1) for l in s.splitlines() if l.startswith(("t|{","f|{"))]
+assert len(rows)==3,rows
+for (flag,raw),pause in zip(rows,[0,1,1]):
+    counts=json.loads(raw)
+    assert flag=="f" and counts["draft_version_or_classification"]>=1 and counts["active_or_uncertain_schedule"]>=1 and counts["scheduler_not_paused"]==pause,counts
+PYRESTORE
+}
+echo "PASS R07 candidate backup restored in new DB; data, catalog and rollback guards preserved"
+db=postgres
+new_snapshot > "$tmp/source-after-restores"
+cmp "$tmp/after-reapply" "$tmp/source-after-restores"
+echo "PASS R07 source database unchanged by both recovery drills"
+echo "R07 preliminary: catalog-derived tables and synthetic logical backup/restore; not hosted production equivalence."
