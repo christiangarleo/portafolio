@@ -72,11 +72,11 @@ python3 - "$tmp/rollback.log" <<'PY'
 import json,sys
 lines=open(sys.argv[1]).read().splitlines()
 rows=[line.split("|",1) for line in lines if line.startswith(("t|{","f|{"))]
-assert len(rows)==1,rows
-flag,counts=rows[0]
-counts=json.loads(counts)
-assert flag=="f" and counts["draft_version_or_classification"]==1 and counts["active_or_uncertain_schedule"]==1 and counts["scheduler_not_paused"]==0,counts
-print("PASS R07 rollback gate blocks incompatible data with queue paused")
+assert len(rows)==3,rows
+for (flag,raw),expected_pause_blocker in zip(rows,[0,1,1]):
+    counts=json.loads(raw)
+    assert flag=="f" and counts["draft_version_or_classification"]==1 and counts["active_or_uncertain_schedule"]==1 and counts["scheduler_not_paused"]==expected_pause_blocker,counts
+print("PASS R07 rollback gate blocks incompatible data with queue paused; enabled or absent scheduler controls fail closed")
 PY
 # Reapply both candidate migrations against nonempty NEW schema. Preserve
 # every synthetic baseline row and all I00 data, including private snapshots.
