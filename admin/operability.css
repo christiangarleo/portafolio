@@ -251,3 +251,48 @@ html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery[data-p
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery[data-presentation=list] .cgaPickerTagEditor{grid-column:1/-1}
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerImageInfo{min-width:0;overflow-wrap:anywhere}
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerImage .cgaPickerTagEditor{width:100%;box-sizing:border-box}
+
+
+/* I00-A visual audit: reduce nested surfaces, preserve the canonical palette and actions. */
+html.cgaModern body:has(#loginPanel) #leadCRM :is(.crmInboxList,.crmInboxDetail,.crmInboxDetail .crmCard){
+ background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+}
+html.cgaModern body:has(#loginPanel) #leadCRM .crmInboxList{padding:0}
+html.cgaModern body:has(#loginPanel) #leadCRM .crmInboxDetail .crmCard{padding-inline:0}
+html.cgaModern body:has(#loginPanel) #leadCRM .crmQueueItem{
+ border:0!important;border-bottom:1px solid var(--cga-border)!important;border-inline-start:3px solid transparent!important;border-radius:0!important;box-shadow:none!important;margin:0;
+}
+html.cgaModern body:has(#loginPanel) #leadCRM .crmQueueItem[aria-pressed=true]{
+ background:var(--cga-hover)!important;border-inline-start-color:var(--cga-focus)!important;
+}
+html.cgaModern body:has(#loginPanel) #leadCRM .crmFilters button{
+ background:transparent!important;border:0!important;border-radius:6px!important;box-shadow:none!important;min-height:40px;padding:8px 12px;
+}
+html.cgaModern body:has(#loginPanel) #leadCRM .crmFilters button[aria-pressed=true]{background:var(--cga-hover)!important;box-shadow:inset 0 -2px var(--cga-focus)!important;font-weight:650}
+html.cgaModern body:has(#loginPanel) #leadCRM .crmAdvancedFilters{background:transparent!important;border:0!important;border-block:1px solid var(--cga-border)!important;border-radius:0!important;padding:10px 0}
+html.cgaModern body:has(#loginPanel) #leadCRM .crmMailState{background:transparent;border:0;border-inline-start:2px solid var(--cga-border);border-radius:0;box-shadow:none;padding:9px 10px}
+html.cgaModern body:has(#loginPanel) #leadCRM .crmMailState[data-state=sent]{border-inline-start-color:var(--cga-focus)}
+html.cgaModern body:has(#loginPanel) #cgaSignatureDialog .cgaSignatureContent>div:not(.cgaMailFormat)>button,
+html.cgaModern body:has(#loginPanel) #cgaSignatureDialog .cgaSignatureFooter>button:not(:last-child),
+html.cgaModern body:has(#loginPanel) :is(.cgaPickerHeader,.cgaSignatureHeader,#status) >button[aria-label^="Cerrar"]{
+ background:transparent!important;border:0!important;box-shadow:none!important;color:var(--cga-text)!important;border-radius:7px!important;
+}
+html.cgaModern body:has(#loginPanel) :is(.cgaPickerHeader,.cgaSignatureHeader,#status) >button[aria-label^="Cerrar"]:hover:not(:disabled){background:var(--cga-hover)!important}
+html.cgaModern body:has(#loginPanel) :is(.cgaPickerHeader,.cgaSignatureHeader,#status) >button[aria-label^="Cerrar"]:focus-visible{outline:2px solid var(--cga-focus)!important;outline-offset:2px}
+html.cgaModern body:has(#loginPanel) :is(.cgaPickerHeader,#status)>button[aria-label^="Cerrar"]{min-width:40px!important;min-height:40px!important;width:40px!important;height:40px!important;flex:0 0 40px;padding:0!important;font-size:22px!important;line-height:1}
+html.cgaModern body:has(#loginPanel) #status>button[aria-label="Cerrar mensaje"]{margin:0 0 0 6px!important}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery[data-presentation=grid]{
+ grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr));align-items:start;gap:14px;
+}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery[data-presentation=grid] .cgaPickerThumb{max-height:180px}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery[data-presentation=grid] .cgaPickerThumb img{min-height:0;max-height:180px;object-fit:contain}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaMailLinkRow>button:first-of-type{background:var(--cga-primary)!important;color:var(--cga-primary-text)!important;border-radius:8px!important;font-weight:650}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker.cgaMailLinkPopup .cgaPickerList{min-height:0}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker.cgaMailLinkPopup h3{margin:8px 0 0;font-size:14px}
+@media(max-width:600px){
+ html.cgaModern body:has(#loginPanel) #leadCRM .crmFilters button{flex:1 1 calc(50% - 6px);min-height:44px;white-space:normal}
+ html.cgaModern body:has(#loginPanel) .cgaResourcePicker[open]{gap:10px}
+ html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTabs select{flex:1 1 110px;min-width:0;max-width:100%;min-height:44px}
+ html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTabs button{min-height:44px;padding:7px 8px}
+ html.cgaModern body:has(#loginPanel) :is(.cgaPickerHeader,#status)>button[aria-label^="Cerrar"]{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;flex-basis:44px}
+}
