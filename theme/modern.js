@@ -5,7 +5,7 @@
   const ns="http://www.w3.org/2000/svg";
   const root=document.documentElement;
   root.classList.add("cgaModern");
-  function makeIcon(name){
+  function makeIcon(name,versioned=false){
     if(typeof name!=="string"||!/^[a-z-]{2,30}$/.test(name))return null;
     const svg=document.createElementNS(ns,"svg");
     svg.setAttribute("viewBox","0 0 24 24");
@@ -13,7 +13,7 @@
     svg.setAttribute("focusable","false");
     svg.classList.add("cgaIcon");
     const use=document.createElementNS(ns,"use");
-    use.setAttribute("href","/theme/icons.svg#"+name);
+    use.setAttribute("href","/theme/icons.svg"+(versioned?"?v=20261208-i00":"")+"#"+name);
     svg.append(use);
     return svg;
   }
@@ -48,8 +48,35 @@
     }
     decorateFields(under);
   }
+  // Icon-only actions opt in explicitly. Keep the original glyph if the accessible name is missing.
+  const actionSelector='button[data-cga-icon-only][aria-label]';
+  function decorateIcons(under=document){
+    if(!under?.querySelectorAll)return;
+    const targets=[...(under.matches?.(actionSelector)?[under]:[]),...under.querySelectorAll(actionSelector)];
+    for(const button of targets){
+      const base=button.dataset.cgaIconOnly;
+      if(!["close","star","minimize","maximize","trash"].includes(base)||!button.getAttribute("aria-label")?.trim())continue;
+      const name=(base==="minimize"&&button.getAttribute("aria-expanded")==="false")||(base==="maximize"&&button.getAttribute("aria-pressed")==="true")?"restore-window":base;
+      const existing=button.querySelector(":scope > svg.cgaIcon");
+      if(existing?.dataset.cgaRenderedIcon===name&&button.childNodes.length===1)continue;
+      const icon=makeIcon(name,true);if(!icon)continue;
+      icon.dataset.cgaRenderedIcon=name;button.replaceChildren(icon);
+    }
+  }
   function start(){
     decorate();
+    if(document.getElementById("loginPanel")){
+      decorateIcons();
+      // Separate observer: only explicit icon-only buttons; never wrap or modify form fields.
+      const actionObserver=new MutationObserver(records=>{
+        for(const record of records){
+          if(record.type==="attributes"){if(record.target.matches(actionSelector))decorateIcons(record.target);continue;}
+          if(record.target.matches?.(actionSelector))decorateIcons(record.target);
+          for(const added of record.addedNodes)if(added.nodeType===1)decorateIcons(added);
+        }
+      });
+      actionObserver.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["data-cga-icon-only","aria-label","aria-pressed","aria-expanded"]});
+    }
     // Los CV y las propuestas se crean dinámicamente; decorar solo los nodos añadidos.
     const observer=new MutationObserver(records=>{
       for(const record of records){
@@ -111,7 +138,7 @@
     edit:(message,value,options={})=>askDialog(message,{...options,mode:"edit",value}),
     copy:(message,value)=>askDialog(message,{mode:"copy",value})
   };
-  window.CGAIcons={makeIcon,decorate};
+  window.CGAIcons={makeIcon,decorate,decorateIcons};
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});
   else start();
 })();
