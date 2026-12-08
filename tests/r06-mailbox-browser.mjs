@@ -141,6 +141,11 @@ try{
  const long=[...root.querySelectorAll(".cgaMailboxMessage")].find(x=>x.textContent.includes("Contacto "));
  await click(btn("Volver a mensajes",root.querySelector(".cgaMailboxReader")));const action=long.querySelector(".cgaMailboxAction"),cs=getComputedStyle(action);
  observe("quiet action borders",parseFloat(cs.borderTopWidth)===0&&cs.boxShadow==="none");
+ const toolbar=root.querySelector(".cgaMailboxFilters"),selects=[...toolbar.querySelectorAll(":scope > select")],toolbarRect=toolbar.getBoundingClientRect();
+ observe("all mailbox filters remain labeled and in bounds",selects.length===3&&selects.every(s=>s.getAttribute("aria-label")&&s.getBoundingClientRect().left>=toolbarRect.left-1&&s.getBoundingClientRect().right<=toolbarRect.right+1));
+ if(innerWidth>=1000)observe("desktop filters share a row",selects.every(s=>Math.abs(s.getBoundingClientRect().top-selects[0].getBoundingClientRect().top)<=2));
+ else observe("small-screen filters have touch size",selects.every(s=>s.getBoundingClientRect().height>=(innerWidth<=640?44:40)));
+
  observe("viewport overflow absent",document.documentElement.scrollWidth<=innerWidth+1);
  observe("message row fits container",long.scrollWidth<=long.clientWidth+1);
  observe("actual requested viewport",innerWidth===Number(new URLSearchParams(location.search).get("width")));
@@ -156,6 +161,12 @@ try{
  isAdmin=true;currentUser={id:"fixture-admin-next"};await loadMailbox();check("new actor clean view",root.querySelector("nav button[aria-pressed=true]").textContent==="Recibidos"&&input("Buscar en Comunicaciones").value===""&&mailboxPreferences.page_size===30&&!mailboxPreferences.shortcuts_enabled);
  check("all observations satisfied",observations.every(x=>x.met));
  const capture=new URLSearchParams(location.search).get("capture");
+ if(capture==="settings"){
+  await view("Recibidos");await search("");const settings=el("mailSettingsPanel");settings.hidden=false;settingsHost.hidden=false;await renderMailGeneralSettings();
+  const bounds=settings.getBoundingClientRect(),labels=[...settingsHost.querySelectorAll("label")];check("settings capture visible",settingsHost.querySelector("form")&&bounds.right<=innerWidth+1&&bounds.left>=0&&bounds.bottom<=innerHeight+1);
+  check("settings controls labeled",labels.length===3&&labels.every(l=>l.querySelector("input,select")&&l.textContent.trim()));
+  check("settings fits without horizontal overflow",settings.scrollWidth<=settings.clientWidth+1);
+ }
  if(capture==="list"||capture==="reader"){
   await view("Recibidos");await search("");
   if(capture==="reader"){const target=card("Propuesta sintética");check("capture fixture exists",Boolean(target));await click(target.querySelector(".cgaMailboxOpen"));check("capture reader visible",root.querySelector(".cgaMailboxReader").textContent.includes("Propuesta sintética"));}
