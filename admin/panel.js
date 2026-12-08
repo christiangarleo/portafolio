@@ -159,6 +159,7 @@ let mailboxMode="received",mailboxAccount="",mailboxPage=0,mailboxGeneration=0,m
 let mailboxGroupMode=false,mailboxThreadKey=null,mailboxReturnPage=0;
 let mailboxPersonalTag="";
 let mailboxPreferences=null,mailboxPreferenceEpoch=0,mailboxSettingsGeneration=0;
+let mailboxPreferenceRead=null,mailboxPreferenceWrite=null;
 const adminViews=["overview","leads","mail","cv","portfolio"];
 function readAdminView(){
   // An explicit CRM return opens the overview, not the last used module.
@@ -376,7 +377,7 @@ el("reloadLeads").addEventListener("click",loadLeads);
 verifyAdmin().catch(e=>notice(e.message,true));
 // Private general mailbox. No raw HTML rendering and no external resources.
 function resetMailboxSession(){
- ++mailboxGeneration;++mailboxPreferenceEpoch;++mailboxSettingsGeneration;mailboxPreferences=null;el("mailGeneralSettings")?.replaceChildren();el("crmMailbox").onkeydown=null;mailboxPersonalTag="";mailboxGroupMode=false;mailboxThreadKey=null;mailboxReturnPage=0;mailboxMode="received";mailboxAccount="";mailboxPage=0;mailboxSearch="";mailboxCategory="";mailboxUnassigned=false;mailboxSelected.clear();mailboxCategoriesCache=null;
+ ++mailboxGeneration;++mailboxPreferenceEpoch;++mailboxSettingsGeneration;mailboxPreferences=null;mailboxPreferenceRead=null;mailboxPreferenceWrite=null;el("mailGeneralSettings")?.replaceChildren();el("crmMailbox").onkeydown=null;mailboxPersonalTag="";mailboxGroupMode=false;mailboxThreadKey=null;mailboxReturnPage=0;mailboxMode="received";mailboxAccount="";mailboxPage=0;mailboxSearch="";mailboxCategory="";mailboxUnassigned=false;mailboxSelected.clear();mailboxCategoriesCache=null;
  for(const dialog of document.querySelectorAll(".cgaMailboxCategoryDialog,.cgaMailboxPersonalTagDialog")){if(dialog.open)dialog.close();dialog.remove();}
  el("crmMailbox").replaceChildren();
 }
@@ -384,15 +385,24 @@ async function ensureMailboxPreferences(){
  if(!isAdmin)return false;
  if(mailboxPreferences)return true;
  const owner=currentUser?.id,epoch=mailboxPreferenceEpoch;
- const saved=await mailboxService.getPreferences();
- if(!isAdmin||currentUser?.id!==owner||epoch!==mailboxPreferenceEpoch)return false;
- if(!mailboxPreferences){mailboxPreferences=saved;mailboxGroupMode=saved.grouped;}
- return true;
+ // Share the same in-flight read for this session, never adopt a result from an old owner.
+ const current=()=>isAdmin&&currentUser?.id===owner&&epoch===mailboxPreferenceEpoch;
+ let request=mailboxPreferenceRead;
+ if(!request){request={owner,epoch,promise:mailboxService.getPreferences()};mailboxPreferenceRead=request;}
+ try{
+  const saved=await request.promise;if(!current()||request.owner!==owner||request.epoch!==epoch)return false;
+  if(!mailboxPreferences){mailboxPreferences=saved;mailboxGroupMode=saved.grouped;}
+  return true;
+ }finally{if(mailboxPreferenceRead===request)mailboxPreferenceRead=null;}
 }
 async function renderMailGeneralSettings(){
  const host=el("mailGeneralSettings");if(!host||!isAdmin)return;
- const owner=currentUser?.id,epoch=mailboxPreferenceEpoch,generation=++mailboxSettingsGeneration;
- const active=()=>isAdmin&&currentUser?.id===owner&&epoch===mailboxPreferenceEpoch&&generation===mailboxSettingsGeneration;
+ const owner=currentUser?.id,epoch=mailboxPreferenceEpoch;
+ // Closing/reopening settings during a save must not replace the pending form or launch a second write.
+ if(mailboxPreferenceWrite?.owner===owner&&mailboxPreferenceWrite?.epoch===epoch)return;
+ const generation=++mailboxSettingsGeneration;
+ const sameSession=()=>isAdmin&&currentUser?.id===owner&&epoch===mailboxPreferenceEpoch;
+ const active=()=>sameSession()&&generation===mailboxSettingsGeneration;
  const status=node("p","Consultando preferencias…");status.setAttribute("role","status");host.replaceChildren(status);
  try{if(!await ensureMailboxPreferences()||!active())return;}
  catch(e){if(active()){status.textContent=e.message;const retry=node("button","Reintentar preferencias");retry.type="button";retry.onclick=()=>void renderMailGeneralSettings();host.append(retry);}return;}
@@ -402,13 +412,18 @@ async function renderMailGeneralSettings(){
  const fill=p=>{size.value=String(p.page_size);group.checked=p.grouped;keys.checked=p.shortcuts_enabled;};fill(mailboxPreferences);
  reset.onclick=()=>{fill({page_size:30,grouped:false,shortcuts_enabled:false});status.textContent="Valores por defecto preparados. Guardá para aplicar.";};
  form.append(heading,sizeLabel,groupLabel,keysLabel,help,save,reset,status);host.replaceChildren(form);
- form.onsubmit=async e=>{e.preventDefault();if(!active()||save.disabled)return;save.disabled=reset.disabled=size.disabled=group.disabled=keys.disabled=true;status.textContent="Guardando…";
-  try{const previous=mailboxPreferences;const saved=await mailboxService.savePreferences({page_size:Number(size.value),grouped:group.checked,shortcuts_enabled:keys.checked});if(!active())return;
-   mailboxPreferences=saved;if(previous.grouped!==saved.grouped)mailboxGroupMode=saved.grouped;
-   mailboxPage=0;mailboxThreadKey=null;mailboxReturnPage=0;mailboxSelected.clear();fill(saved);status.textContent="Preferencias guardadas.";
+ form.onsubmit=async e=>{e.preventDefault();if(!active()||save.disabled||mailboxPreferenceWrite)return;
+  const write={owner,epoch};mailboxPreferenceWrite=write;
+  save.disabled=reset.disabled=size.disabled=group.disabled=keys.disabled=true;status.textContent="Guardando…";
+  try{
+   const saved=await mailboxService.savePreferences({page_size:Number(size.value),grouped:group.checked,shortcuts_enabled:keys.checked});
+   if(!sameSession()||mailboxPreferenceWrite!==write)return;
+   const previous=mailboxPreferences;mailboxPreferences=saved;if(previous.grouped!==saved.grouped)mailboxGroupMode=saved.grouped;
+   mailboxPage=0;mailboxThreadKey=null;mailboxReturnPage=0;mailboxSelected.clear();
+   if(active()){fill(saved);status.textContent="Preferencias guardadas.";}
    if(!el("adminPaneMail")||!el("adminPaneMail").hidden)await loadMailbox();
   }catch(e){if(active())status.textContent=e.message||"No se pudieron guardar las preferencias.";}
-  finally{if(active())save.disabled=reset.disabled=size.disabled=group.disabled=keys.disabled=false;}
+  finally{if(mailboxPreferenceWrite===write)mailboxPreferenceWrite=null;if(active())save.disabled=reset.disabled=size.disabled=group.disabled=keys.disabled=false;}
  };
 }
 async function loadMailbox(){
