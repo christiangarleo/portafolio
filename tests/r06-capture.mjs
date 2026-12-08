@@ -40,7 +40,7 @@ try{
  for(const theme of ["dark","light"])for(const width of [320,390,768,1180,1440]){
   const testReport=await visit("qa-cgm20-composer.html",width,theme,"test");
   console.log("CGM20_BROWSER "+JSON.stringify(testReport));
-  for(const [page,state] of [["qa-r06-mailbox.html","list"],["qa-r06-mailbox.html","reader"],["qa-cgm20-composer.html","composer"],["qa-r06-mailbox.html","settings"]]){
+  for(const [page,state] of [["qa-r06-mailbox.html","list"],["qa-r06-mailbox.html","reader"],["qa-cgm20-composer.html","composer"],["qa-r06-mailbox.html","settings"],...["leads-list","leads-detail","signature","attachments","gallery","links","notification"].map(state=>["qa-i00-visual-scenes.html",state])]){
    const report=await visit(page,width,theme,state);
    const shot=await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false,fromSurface:true});
    const bytes=Buffer.from(shot.data,"base64"),name=state+"-"+width+"-"+theme+".png";
