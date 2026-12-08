@@ -123,3 +123,13 @@ body:has(.cgaSignatureDialog[open]){overflow:hidden}
 .cgaMailAssetList button{width:100%!important;text-align:left;overflow-wrap:anywhere}
 .cgaMailImageTools{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12px}
 .cgaMailVisual img[data-cga-asset]{cursor:pointer;object-fit:contain}
+
+/* UX-24: overlay remains outside the serialized editor; only existing theme tokens. */
+.cgaMailResizeHost{position:relative}
+.cgaMailResizeHandle[hidden]{display:none!important}
+.cgaMailResizeHost .cgaMailResizeHandle{position:absolute;z-index:2;transform:translate(-50%,-50%);touch-action:none;cursor:nwse-resize;box-sizing:border-box;min-width:24px!important;width:24px!important;min-height:24px!important;height:24px!important;padding:0!important;border:0!important;border-radius:4px;background:transparent!important;box-shadow:none!important;display:grid;place-items:center}
+.cgaMailResizeHandle::after{content:"";width:10px;height:10px;border:2px solid var(--cga-surface,#fff);border-radius:2px;background:var(--cga-focus,#806600);box-shadow:0 0 0 1px var(--cga-focus,#806600)}
+.cgaMailResizeHandle:focus-visible{outline:2px solid var(--cga-focus,#806600);outline-offset:2px}
+.cgaMailImageTools input[type=number]{width:90px!important;min-width:0!important;max-width:100%;padding:6px;box-sizing:border-box}
+.cgaMailVisual [data-cga-reset-foreground]{color:var(--cga-text,#202124)}
+.cgaMailVisual [data-cga-reset-background]{background-color:var(--cga-surface,#fff)}
