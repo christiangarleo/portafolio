@@ -33,7 +33,7 @@ with blockers as (
  union all
  select 'retired_message_tombstones',count(*) from public.portfolio_crm_mail_purge_audit
  union all
- select 'scheduler_not_paused',count(*) from public.portfolio_crm_schedule_control where enabled
+ select 'scheduler_not_paused',case when count(*)=1 and bool_and(enabled is false) then 0::bigint else 1::bigint end from public.portfolio_crm_schedule_control
 )
 select coalesce(sum(affected),0)=0 as no_catalog_blockers,
  jsonb_object_agg(reason,affected order by reason) as blocker_counts
