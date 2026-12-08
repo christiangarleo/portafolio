@@ -29,7 +29,12 @@ try{
   const items=[...shell.querySelectorAll(".crmQueueItem")];check("real lead list",items.length===3&&items.every(x=>x.getAttribute("aria-label")));check("canonical local SVG",Boolean(shell.querySelector('svg.cgaIcon use[href="/theme/icons.svg#refresh"]')));
   if(scene==="leads-detail"){items[1].click();await frames();check("detail selected and focus",el("crmDetailTitle")===document.activeElement&&el("crmActiveDetail").textContent.includes(leadRows[1].company_name));check("detail accessible actions",Boolean(el("crmActiveDetail").querySelector('[data-cga-icon="check"] svg.cgaIcon')));}
   else check("list visible",items[0].getBoundingClientRect().width>0);
-  check("lead list uses quiet surface",getComputedStyle(shell.querySelector(".crmInboxList")).borderTopWidth==="0px"&&getComputedStyle(items[0]).boxShadow==="none");
+  // Selection recreates the workspace; measure the current DOM, not the detached initial rows.
+  const liveList=shell.querySelector(".crmInboxList"),liveItems=[...liveList.querySelectorAll(".crmQueueItem")];
+  check("current lead list connected",liveList.isConnected&&liveItems.length===3&&liveItems.every(x=>x.isConnected));
+  const quiet={listBorder:getComputedStyle(liveList).borderTopWidth,rowShadows:liveItems.map(x=>getComputedStyle(x).boxShadow)};
+  if(quiet.listBorder!=="0px"||quiet.rowShadows.some(x=>x!=="none"))throw Error("lead list uses quiet surface: "+JSON.stringify(quiet));
+  check("lead list uses quiet surface",true);
   check("lead selection preserves semantic state",shell.querySelectorAll(".crmQueueItem[aria-pressed=true]").length===1);
  }else if(scene==="signature"){
   const host=el("visualScene");host.hidden=false;const signatureRoot=node("div");host.append(signatureRoot);
