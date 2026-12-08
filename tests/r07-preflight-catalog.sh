@@ -43,6 +43,20 @@ snapshot > "$tmp/after-fault"
 cmp "$tmp/before" "$tmp/after-fault"
 echo "PASS R07 preliminary atomic migration failure"
 psql_run < supabase/crm-mail-i00-final-cut.review.sql
+snapshot > "$tmp/before-schedule-actions"
+# The second transaction must also fail atomically, leaving I00 additive schema and legacy rows intact.
+python3 - <<'PY' > "$tmp/schedule-fault.sql"
+from pathlib import Path
+s=Path("supabase/crm-mail-schedule-actions.review.sql").read_text()
+assert s.count("\ncommit;")==1
+print(s.replace("\ncommit;","\nselect 1/0;\ncommit;"))
+PY
+if psql_run < "$tmp/schedule-fault.sql" >"$tmp/schedule-fault.log" 2>&1; then echo "Expected scheduler actions transaction failure"; exit 1; fi
+grep -q "division by zero" "$tmp/schedule-fault.log"
+test "$(psql_run -qAt -c "select to_regprocedure('public.cga_schedule_make_due(uuid,uuid,timestamptz)') is null and to_regprocedure('public.cga_mailbox_list_personal(text,text,text,boolean,text,integer,integer,boolean,text,text,boolean)') is not null")" = t
+snapshot > "$tmp/after-schedule-fault"
+cmp "$tmp/before-schedule-actions" "$tmp/after-schedule-fault"
+echo "PASS R07 atomic scheduler actions failure preserves I00 and baseline"
 psql_run < supabase/crm-mail-schedule-actions.review.sql
 snapshot > "$tmp/after-migration"
 cmp "$tmp/before" "$tmp/after-migration"
@@ -85,11 +99,30 @@ select jsonb_build_object(
  'purge_audit',(select jsonb_agg(to_jsonb(m) order by direction,message_id) from public.portfolio_crm_mail_purge_audit m));
 SQL
 }
+# Compare effective catalog structure as well as all data across reapply.
+catalog_snapshot(){
+ psql_run -qAt <<'SQL'
+with namespaces as (select oid,nspname from pg_namespace where nspname in ('public','cga_mail_private','cga_mail_schedule_private','cga_document_private'))
+select jsonb_build_object(
+ 'relations',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,c.relkind,c.relrowsecurity,c.relforcerowsecurity,c.relacl::text) order by n.nspname,c.relname) from pg_class c join namespaces n on n.oid=c.relnamespace where c.relkind in ('r','p','v','m','S')),
+ 'columns',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,a.attacl::text,pg_get_expr(d.adbin,d.adrelid)) order by n.nspname,c.relname,a.attnum) from pg_class c join namespaces n on n.oid=c.relnamespace join pg_attribute a on a.attrelid=c.oid and a.attnum>0 and not a.attisdropped left join pg_attrdef d on d.adrelid=c.oid and d.adnum=a.attnum where c.relkind in ('r','p','v','m')),
+ 'constraints',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,k.conname,pg_get_constraintdef(k.oid)) order by n.nspname,c.relname,k.conname) from pg_constraint k join pg_class c on c.oid=k.conrelid join namespaces n on n.oid=c.relnamespace),
+ 'indexes',(select jsonb_agg(jsonb_build_array(schemaname,tablename,indexname,indexdef) order by schemaname,tablename,indexname) from pg_indexes where schemaname in (select nspname from namespaces)),
+ 'policies',(select jsonb_agg(to_jsonb(p) order by schemaname,tablename,policyname) from pg_policies p where schemaname in (select nspname from namespaces)),
+ 'functions',(select jsonb_agg(jsonb_build_array(n.nspname,p.proname,pg_get_function_identity_arguments(p.oid),pg_get_functiondef(p.oid),p.proacl::text) order by n.nspname,p.proname,pg_get_function_identity_arguments(p.oid)) from pg_proc p join namespaces n on n.oid=p.pronamespace where p.prokind='f'),
+ 'triggers',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid)) order by n.nspname,c.relname,t.tgname) from pg_trigger t join pg_class c on c.oid=t.tgrelid join namespaces n on n.oid=c.relnamespace where not t.tgisinternal)
+);
+SQL
+}
 new_snapshot > "$tmp/before-reapply"
+catalog_snapshot > "$tmp/catalog-before-reapply"
 psql_run < supabase/crm-mail-i00-final-cut.review.sql
 psql_run < supabase/crm-mail-schedule-actions.review.sql
 new_snapshot > "$tmp/after-reapply"
 cmp "$tmp/before-reapply" "$tmp/after-reapply"
+catalog_snapshot > "$tmp/catalog-after-reapply"
+cmp "$tmp/catalog-before-reapply" "$tmp/catalog-after-reapply"
+echo "PASS R07 reapply preserves effective catalog, ACL, RLS, functions and triggers"
 echo "PASS R07 migration reapply preserves legacy and I00 data"
 psql_run < tests/r07-dependency-check.sql
 echo "R07 preliminary: catalog-derived tables and legacy reservation RPC; not full production equivalence."
