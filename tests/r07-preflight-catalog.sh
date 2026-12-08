@@ -145,6 +145,10 @@ echo "PASS R07 migration reapply preserves legacy and I00 data"
 psql_run < tests/r07-dependency-check.sql
 
 # R07 recovery drill: restore both backup points to fresh databases, not the source.
+# Capture the populated source rollback gate, not the earlier empty-candidate fixture.
+psql_run -qAt < tests/r07-rollback-guard.sql > "$tmp/source-populated-rollback.log"
+new_snapshot > "$tmp/source-after-guard"
+cmp "$tmp/after-reapply" "$tmp/source-after-guard"
 # Cluster-wide roles are the same synthetic fixture roles; this is not PITR or hosted Supabase restore.
 docker exec "$container" pg_dump -U postgres -d "$db" --format=custom > "$tmp/candidate.dump"
 test -s "$tmp/candidate.dump"
@@ -173,36 +177,49 @@ restore_fixture r07_candidate_restore "$tmp/candidate.dump"
 new_snapshot > "$tmp/candidate-restored"
 cmp "$tmp/after-reapply" "$tmp/candidate-restored"
 catalog_snapshot > "$tmp/catalog-restored"
-# The same canonical catalog comparison as reapply, with no ignored semantic fields.
-cmp "$tmp/catalog-after-reapply" "$tmp/catalog-restored" || {
- python3 - "$tmp/catalog-after-reapply" "$tmp/catalog-restored" <<'PYRESTORE'
+# pg_dump/pg_restore flattens the nested AND in this exact CHECK (run 48168053303).
+# Accept only these two known equivalent expressions for the named constraint;
+# all other catalog rows and fields remain exact, including reapply above.
+python3 - "$tmp/catalog-after-reapply" "$tmp/catalog-restored" <<'PYRESTORE'
 import json,sys
 from collections import Counter
-a,b=[json.load(open(p)) for p in sys.argv[1:]]
-for section in sorted(set(a)|set(b)):
-    x=Counter(json.dumps(v,sort_keys=True,ensure_ascii=False) for v in (a.get(section) or []))
-    y=Counter(json.dumps(v,sort_keys=True,ensure_ascii=False) for v in (b.get(section) or []))
-    if x!=y:
-        print("R07_RESTORE_CATALOG_DIFF",section,"removed",list((x-y).elements()),"added",list((y-x).elements()),flush=True)
+key=["public","portfolio_crm_mail_reservation_categories","portfolio_crm_mail_reservation_categories_category_ids_check"]
+nested="CHECK ((((cardinality(category_ids) >= 1) AND (cardinality(category_ids) <= 3)) AND (array_position(category_ids, NULL::text) IS NULL)))"
+flat="CHECK (((cardinality(category_ids) >= 1) AND (cardinality(category_ids) <= 3) AND (array_position(category_ids, NULL::text) IS NULL)))"
+def normalize(catalog):
+    # No generic stripping of parentheses, sorting of predicates, or exclusions.
+    for row in catalog["constraints"]:
+        if row[:3]==key and row[3] in (nested,flat):
+            row[3]=flat
+    return catalog
+assert normalize({"constraints":[key+[nested]]})==normalize({"constraints":[key+[flat]]})
+assert normalize({"constraints":[key+[nested.replace("<= 3","<= 4")]]})!=normalize({"constraints":[key+[flat]]})
+assert normalize({"constraints":[["public","another_table",key[2],nested]]})!=normalize({"constraints":[["public","another_table",key[2],flat]]})
+a,b=[normalize(json.load(open(p))) for p in sys.argv[1:]]
+if a!=b:
+    for section in sorted(set(a)|set(b)):
+        x=Counter(json.dumps(v,sort_keys=True,ensure_ascii=False) for v in (a.get(section) or []))
+        y=Counter(json.dumps(v,sort_keys=True,ensure_ascii=False) for v in (b.get(section) or []))
+        if x!=y:
+            print("R07_RESTORE_CATALOG_DIFF",section,"removed",list((x-y).elements()),"added",list((y-x).elements()),flush=True)
+    raise SystemExit("R07 restored effective catalog changed")
+print("PASS R07 restored catalog; exact known CHECK associative form only")
 PYRESTORE
- exit 1
-}
 psql_run < tests/r07-dependency-check.sql
 psql_run -qAt < tests/r07-rollback-guard.sql > "$tmp/restore-rollback.log"
-cmp "$tmp/rollback.log" "$tmp/restore-rollback.log" || {
- # Existing I00 state can add blockers after reapply seed; require the same three pause states
- # and exact preservation of V2/queue gates, rather than comparing unrelated fixture counts.
- python3 - "$tmp/restore-rollback.log" <<'PYRESTORE'
+# Compare ALL blocker counts and pause states against the populated source.
+cmp "$tmp/source-populated-rollback.log" "$tmp/restore-rollback.log"
+grep -q 'R07 rollback pause preserves synthetic V2 draft and queue' "$tmp/restore-rollback.log"
+python3 - "$tmp/restore-rollback.log" <<'PYRESTORE'
 import json,sys
-s=open(sys.argv[1]).read()
-assert "R07 rollback pause preserves synthetic V2 draft and queue" in s,s
-rows=[l.split("|",1) for l in s.splitlines() if l.startswith(("t|{","f|{"))]
+rows=[l.split("|",1) for l in open(sys.argv[1]).read().splitlines() if l.startswith(("t|{","f|{"))]
 assert len(rows)==3,rows
 for (flag,raw),pause in zip(rows,[0,1,1]):
     counts=json.loads(raw)
     assert flag=="f" and counts["draft_version_or_classification"]>=1 and counts["active_or_uncertain_schedule"]>=1 and counts["scheduler_not_paused"]==pause,counts
 PYRESTORE
-}
+new_snapshot > "$tmp/restored-after-guard"
+cmp "$tmp/after-reapply" "$tmp/restored-after-guard"
 echo "PASS R07 candidate backup restored in new DB; data, catalog and rollback guards preserved"
 db=postgres
 new_snapshot > "$tmp/source-after-restores"
