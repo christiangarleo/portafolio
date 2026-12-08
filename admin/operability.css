@@ -230,3 +230,11 @@ html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow:has(.cgaPi
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTagEditor{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;min-width:0;align-items:center;padding-top:6px}
 html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTagEditor :is(input,small){flex:1 0 100%;width:100%;box-sizing:border-box}
 @media(max-width:600px){html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow{flex-wrap:wrap}html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerRow .cgaPickerChoice{flex:1 1 100%}}
+
+/* I00-B: one gallery, two presentations; reuse the existing picker theme. */
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery[data-presentation=list]{grid-template-columns:minmax(0,1fr);gap:0}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery[data-presentation=list]>.cgaPickerImage{grid-template-columns:minmax(64px,96px) minmax(0,1fr);align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--cga-border)}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery[data-presentation=list] .cgaPickerThumb{min-height:0;grid-row:span 2}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerGallery[data-presentation=list] .cgaPickerTagEditor{grid-column:1/-1}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerImageInfo{min-width:0;overflow-wrap:anywhere}
+html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerImage .cgaPickerTagEditor{width:100%;box-sizing:border-box}
