@@ -1,4 +1,5 @@
 import {attachMailFormat} from "/admin/mail-format-ui.js";
+import {outgoingRichV2,parseRichV2} from "/admin/mail-format.js";
 import {askSchedule as actualAskSchedule,parseScheduleTime} from "/admin/mail-schedule-ui.js";
 import {prepareForwardDraft} from "/admin/mail-forward.mjs";
 import {crmSenderChoice,CRM_SENDERS} from "/admin/solicitudes.js";
@@ -65,6 +66,53 @@ try{
   const value=dialog.querySelector('input[type="datetime-local"]').value;check("preset in selected timezone",value.endsWith("T09:00"));
   const expected=parseScheduleTime(value,Date.now(),"America/Lima");[...dialog.querySelectorAll("button")].find(x=>x.textContent==="Confirmar fecha").click();
   check("timezone dialog returns UTC",await pending===expected);
+
+  // UX-24 exercises the same editor in composer and signature modes.
+  const assetId="88000000-0000-4000-8000-000000000001";
+  const canvas=document.createElement("canvas");canvas.width=520;canvas.height=260;canvas.getContext("2d").fillRect(0,0,520,260);const imageURL=canvas.toDataURL("image/png");
+  const richSeed=outgoingRichV2({v:2,b:[{k:"p",r:[["ABCDE",{m:3,c:"#ff0000",h:"#ffff00",l:"https://example.invalid/"}]]},{k:"asset",x:assetId,w:120}]});
+  const labelButton=(host,label)=>host.querySelector('button[aria-label="'+label+'"]');
+  for(const signatureEditor of [false,true]){
+   const mode=signatureEditor?"signature":"composer",host=document.createElement("section"),source=document.createElement("textarea");source.value=richSeed;host.append(source);document.body.append(host);
+   const fmt=attachMailFormat(source,{richVersion:2,signatureEditor,assetLibrary:{preview:async()=>imageURL,list:async()=>[]}});
+   await until(()=>fmt.editor.querySelector("img")?.naturalWidth===520);
+   const img=fmt.editor.querySelector("img");img.click();
+   const field=host.querySelector('input[aria-label="Ancho de imagen en px"]');check(mode+" resize controls",!!field&&!field.closest(".cgaMailImageTools").hidden);
+   field.value="173";field.dispatchEvent(new Event("change"));check(mode+" custom width serialized",parseRichV2(fmt.source()).b.find(b=>b.k==="asset").w===173);
+   field.value="801";field.dispatchEvent(new Event("change"));check(mode+" out of bounds rejected",parseRichV2(fmt.source()).b.find(b=>b.k==="asset").w===173);
+   labelButton(host,"Alinear imagen: Centro").click();check(mode+" image alignment serialized",parseRichV2(fmt.source()).b.find(b=>b.k==="asset").a==="center");
+   labelButton(host,"Tamaño original").click();check(mode+" natural width restored",parseRichV2(fmt.source()).b.find(b=>b.k==="asset").w===520);
+   labelButton(host,"Ancho 120 px").click();
+   const handle=labelButton(host,"Redimensionar imagen desde esquina inferior derecha");
+   handle.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",shiftKey:true,bubbles:true,cancelable:true}));
+   check(mode+" keyboard resize",parseRichV2(fmt.source()).b.find(b=>b.k==="asset").w===130);
+   // Synthetic pointer dispatch tests width math and touch/cancel handling; no claim of physical hardware testing.
+   const origCapture=handle.setPointerCapture;handle.setPointerCapture=()=>{};
+   const r=img.getBoundingClientRect();handle.dispatchEvent(new PointerEvent("pointerdown",{pointerId:7,pointerType:"touch",button:0,clientX:r.right,clientY:r.bottom,bubbles:true,cancelable:true}));
+   handle.dispatchEvent(new PointerEvent("pointermove",{pointerId:7,pointerType:"touch",clientX:r.right+20,clientY:r.bottom+10,bubbles:true}));
+   handle.dispatchEvent(new PointerEvent("pointerup",{pointerId:7,pointerType:"touch",clientX:r.right+20,clientY:r.bottom+10,bubbles:true}));
+   handle.setPointerCapture=origCapture;check(mode+" pointer resize serialized",parseRichV2(fmt.source()).b.find(b=>b.k==="asset").w>130);
+   check(mode+" proportional image",getComputedStyle(img).height!=="0px"&&Math.abs(img.getBoundingClientRect().width/img.getBoundingClientRect().height-2)<0.08);
+   const savedImage=parseRichV2(fmt.source()).b.find(b=>b.k==="asset");source.value=fmt.source();source.dispatchEvent(new Event("input"));await until(()=>fmt.editor.querySelector("img")?.naturalWidth===520);
+   check(mode+" reopened image layout",JSON.stringify(parseRichV2(fmt.source()).b.find(b=>b.k==="asset"))===JSON.stringify(savedImage));
+   if(!signatureEditor)labelButton(host,"Mostrar u ocultar formato").click();
+   const walker=document.createTreeWalker(fmt.editor,NodeFilter.SHOW_TEXT);let text;while((text=walker.nextNode())&&text.textContent!=="ABCDE"){}if(!text)throw Error("missing colored fixture");
+   const sel=window.getSelection(),range=document.createRange();fmt.editor.focus();range.setStart(text,1);range.setEnd(text,4);sel.removeAllRanges();sel.addRange(range);fmt.editor.dispatchEvent(new Event("mouseup"));
+   labelButton(host,"Colores").click();labelButton(host,"Automático").click();
+   const styles=()=>parseRichV2(fmt.source()).b.flatMap(b=>(b.r||[]).flatMap(([t,s={}])=>[...t].map(ch=>({ch,...s}))));
+   let runs=styles();check(mode+" selected foreground only reset",runs[0].c==="#ff0000"&&runs[1].c===undefined&&runs[1].h==="#ffff00"&&runs[1].m===3&&runs[1].l==="https://example.invalid/"&&runs[4].c==="#ff0000");
+   labelButton(host,"Colores").click();labelButton(host,"Sin color").click();runs=styles();
+   check(mode+" selected background only reset",runs[1].h===undefined&&runs[1].c===undefined&&runs[1].m===3&&runs[1].l==="https://example.invalid/"&&runs[0].h==="#ffff00"&&runs[4].h==="#ffff00");
+   const coloredLast=[...fmt.editor.querySelectorAll("a")].at(-1);const walker2=document.createTreeWalker(coloredLast,NodeFilter.SHOW_TEXT);let last;while((last=walker2.nextNode())&&!last.textContent.includes("E")){}if(!last)throw Error("missing final colored text");
+   const caret=document.createRange();caret.setStart(last,last.textContent.indexOf("E"));caret.collapse(true);fmt.editor.focus();sel.removeAllRanges();sel.addRange(caret);fmt.editor.dispatchEvent(new Event("mouseup"));
+   labelButton(host,"Colores").click();labelButton(host,"Automático").click();
+   document.execCommand("insertText",false,"X");runs=styles();const inserted=runs.find(x=>x.ch==="X");
+   check(mode+" subsequent typing resets foreground",!!inserted&&inserted.c===undefined&&inserted.h==="#ffff00"&&inserted.m===3&&runs.every(x=>x.ch!=="\u200b"));
+   const serialized=fmt.source();source.value=serialized;source.dispatchEvent(new Event("input"));
+   check(mode+" color roundtrip canonical",fmt.source()===serialized&&!fmt.source().includes("data-cga-reset"));
+   host.remove();
+  }
+
  }
  document.body.dataset.qa="pass";
 }catch(e){document.body.dataset.qa="fail";document.body.dataset.error=e.message;}
