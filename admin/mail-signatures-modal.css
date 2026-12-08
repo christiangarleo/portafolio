@@ -90,7 +90,7 @@ body:has(.cgaSignatureDialog[open]){overflow:hidden}
 #mailSettingsToggle{display:inline-grid;place-items:center;width:40px;height:40px;padding:8px;background:transparent;color:inherit;border:1px solid transparent}
 #mailSettingsToggle[hidden],#mailSettingsPanel[hidden]{display:none!important}
 #mailSettingsToggle svg{width:22px;height:22px}
-#mailSettingsPanel{position:fixed;top:76px;right:12px;width:min(340px,calc(100vw - 24px));z-index:80;background:var(--cga-surface,#fff);color:var(--cga-text,#202124);border:1px solid var(--cga-border,#aaa);border-radius:14px;box-shadow:0 8px 30px #0003;padding:14px;box-sizing:border-box;max-height:calc(100dvh - 88px);overflow:auto;overscroll-behavior:contain}
+#mailSettingsPanel{position:fixed;top:76px;right:12px;width:min(340px,calc(100% - 24px));max-width:calc(100% - 24px);z-index:80;background:var(--cga-surface,#fff);color:var(--cga-text,#202124);border:1px solid var(--cga-border,#aaa);border-radius:14px;box-shadow:0 8px 30px #0003;padding:14px;box-sizing:border-box;max-height:calc(100% - 88px);overflow:auto;overscroll-behavior:contain}
 #mailSettingsPanel .cgaComposerHeader{margin:-14px -14px 12px}
 #mailComposerHost .cgaFloatingComposer{position:fixed;inset:auto 16px 12px auto;z-index:70;width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - 90px);display:flex;flex-direction:column;gap:0;padding:0;margin:0;box-sizing:border-box;background:var(--cga-surface,#fff);color:var(--cga-text,#202124);border:1px solid var(--cga-border,#aaa);border-radius:14px;box-shadow:0 10px 40px #0004;overflow:hidden}
 .cgaComposerHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;background:var(--cga-surface-2,#eef0f4);flex:none}
