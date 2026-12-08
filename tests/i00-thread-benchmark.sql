@@ -78,11 +78,31 @@ analyze public.portfolio_crm_mail;
 set role authenticated;
 select pg_temp.measure_thread_bench(5000);
 reset role;
+-- Stress the same 10,000-row fixture with a 1,000-node connected chain.
+-- Connect the 50 existing five-message groups to the first chain; next group starts at 501.
+update public.portfolio_crm_inbound m set outbound_id=('a1300000-0000-4000-8000-'||lpad((i-1)::text,12,'0'))::uuid
+from generate_series(251,500) i where m.id=('a1100000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid;
+set role authenticated;
+do $stress$
+declare i integer; started timestamptz; r jsonb; k text:='inbound:a1100000-0000-4000-8000-000000000001';
+begin
+ for i in 1..5 loop
+  started:=clock_timestamp();
+  r:=public.cga_mailbox_list_personal('received',null,null,false,'I00Bench',30,30,true,k,null,true);
+  insert into bench_samples values(5000,'stress_drilldown',extract(epoch from clock_timestamp()-started)*1000);
+  if (r->>'total')::integer<>500 or jsonb_array_length(r->'items')<>30 or exists(select 1 from jsonb_array_elements(r->'items') v where v->>'thread_key'<>k or (v->>'matching_count')::integer<>500) then raise exception 'stress drilldown count or key mismatch';end if;
+  started:=clock_timestamp();
+  r:=public.cga_mailbox_thread('inbound','a1100000-0000-4000-8000-000000000001',50);
+  insert into bench_samples values(5000,'stress_long_thread',extract(epoch from clock_timestamp()-started)*1000);
+  if (r->>'total')::integer<>999 or jsonb_array_length(r->'items')<>50 then raise exception 'stress thread count mismatch';end if;
+ end loop;
+end$stress$;
+reset role;
 -- Preliminary engineering budgets, not a product SLA. Keep evidence even if a budget fails.
 select 'I00_BENCH '||jsonb_build_object('inbound',scale,'outbound',scale,'scenario',scenario,'samples',count(*),
  'p50_ms',round(percentile_cont(0.5) within group(order by elapsed_ms)::numeric,2),
  'p95_ms',round(percentile_cont(0.95) within group(order by elapsed_ms)::numeric,2),
- 'max_ms',round(max(elapsed_ms),2),'budget_ms',case when scenario in ('grouped','drilldown') then 5000 else 2000 end,
- 'budget_pass',max(elapsed_ms)<=case when scenario in ('grouped','drilldown') then 5000 else 2000 end)::text
+ 'max_ms',round(max(elapsed_ms),2),'budget_ms',case when scenario in ('grouped','drilldown','stress_drilldown') then 5000 else 2000 end,
+ 'budget_pass',max(elapsed_ms)<=case when scenario in ('grouped','drilldown','stress_drilldown') then 5000 else 2000 end)::text
 from bench_samples group by scale,scenario order by scale,scenario;
 rollback;
