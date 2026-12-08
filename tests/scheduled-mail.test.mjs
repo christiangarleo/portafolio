@@ -11,3 +11,19 @@ test("invalid category is rejected before enqueue or reservation",async()=>{let 
 test("immediate reservation receives categories and provider payload does not",async()=>{let args,providerBody,patch;const db={rpc:async(name,payload)=>{args={name,payload};return {data:{status:"reserved",sender:input.sender,recipient:input.recipient}};},from:()=>({update:value=>{patch=value;return {eq(){return this;},select(){return this;},maybeSingle:async()=>({data:{id}})}}})};const r=await deliverMail({db,user,input:{...input,categories:["prospectos","general"]},key:"fixture",filesEnabled:false,reply,fetcher:async(url,options)=>{providerBody=JSON.parse(options.body);return {ok:true,status:200,json:async()=>({id:"resend-fixture"})};}});assert.equal(r.data.status,"accepted");assert.equal(args.name,"reserve_portfolio_crm_general_mail");assert.deepEqual(args.payload.p_categories,["general","prospectos"]);assert.equal(Object.hasOwn(providerBody,"categories"),false);assert.equal(patch.status,"accepted");});
 
 test("more than three categories is rejected before reservation",async()=>{let called=false;const r=await deliverMail({db:{rpc:()=>{called=true;}},user,input:{...input,categories:["clientes","prospectos","general","alertas"]},key:"fixture",filesEnabled:false,reply,enqueue:()=>{called=true;return reply(200,{status:"scheduled"});}});assert.equal(r.data.status,"invalid_category");assert.equal(called,false);});
+
+import {fileDigest,packFiles} from "../supabase/functions/portfolio-crm-mail/mail-format.js";
+
+test("file manifest revalidates current archive, expiry, quarantine, hash and owner before enqueue or reserve",async()=>{
+ const bytes=new TextEncoder().encode("%PDF-1.4\nfixture"),sha=await fileDigest(bytes),fileId="00000000-0000-4000-8000-000000000021";
+ const descriptor={id:fileId,name:"fixture.pdf",mime:"application/pdf",size:bytes.length,sha,d:"a"},body=packFiles("Texto sintético",null,[descriptor]);
+ const base={...descriptor,scan_status:"clean",scan_sha:sha,library_archived:false,library_expires_at:null};delete base.d;
+ for(const [variant,patch] of [["clean",{}],["archived",{library_archived:true}],["temporary",{library_expires_at:"2099-01-01T00:00:00Z"}],["pending",{scan_status:"pending"}],["hash",{scan_sha:"b".repeat(64)}],["other",null],["tampered",{}]]){
+  let downloads=0,queued=0,reserved=0,provider=0;const db={from(table){assert.equal(table,"portfolio_crm_files");const filters={};const q={select:cols=>{assert.match(cols,/library_archived/);return q;},eq:(k,v)=>{filters[k]=v;return q;},maybeSingle:async()=>{assert.equal(filters.user_id,user.id);assert.equal(filters.id,fileId);return {data:patch===null?null:{...base,...patch}};}};return q;},storage:{from:()=>({download:async path=>{assert.equal(path,user.id+"/"+fileId);downloads++;return {data:new Blob([variant==="tampered"?new Uint8Array(bytes.length).fill(65):bytes])};}})},rpc:async()=>{reserved++;return {data:{status:"duplicate"}};}};
+  const opts={db,user,input:{...input,body,format:"cga-files-v1"},key:"fixture",filesEnabled:true,reply,fetcher:async()=>{provider++;throw Error("must not send");}};
+  const scheduled=await deliverMail({...opts,enqueue:async payload=>{queued++;assert.equal(payload.body,body);return reply(200,{status:"scheduled"});}});
+  const immediate=await deliverMail(opts);
+  assert.equal(scheduled.data.status,variant==="clean"?"scheduled":"invalid_files",variant);assert.equal(immediate.data.status,variant==="clean"?"duplicate":"invalid_files",variant);
+  assert.equal(queued,variant==="clean"?1:0);assert.equal(reserved,variant==="clean"?1:0);assert.equal(downloads,["clean","tampered"].includes(variant)?2:0);assert.equal(provider,0);
+ }
+});
