@@ -38,7 +38,14 @@ try{
  check("actual composer",Boolean(form));check("CC restored",el(field("CC").htmlFor).value===fields.cc);check("CCO restored",el(field("CCO").htmlFor).value===fields.bcc);
  check("extra To restored",el(field("Más destinatarios (Para)").htmlFor).value===fields.additional_to);
  check("viewport",innerWidth===Number(q.get("width")));check("no horizontal page overflow",document.documentElement.scrollWidth<=innerWidth+1);
+ const actionIcon=(b,name)=>b?.querySelectorAll(":scope > svg.cgaIcon").length===1&&b.querySelector("svg").getAttribute("aria-hidden")==="true"&&b.querySelector("use")?.getAttribute("href")==="/theme/icons.svg?v=20261208-i00#"+name&&Boolean(b.getAttribute("aria-label"));
+ const min=form.querySelector(".cgaComposerMin"),max=form.querySelector(".cgaComposerMax"),close=form.querySelector(".cgaComposerClose"),discard=form.querySelector(".cgaComposerDiscard");
+ await until(()=>actionIcon(min,"minimize")&&actionIcon(max,"maximize")&&actionIcon(close,"close")&&actionIcon(discard,"trash"));
+ check("window controls use shared local icons",true);
  if(!capture){
+  min.click();await until(()=>actionIcon(min,"restore-window"));check("minimize icon and expanded state",form.dataset.minimized==="true"&&min.getAttribute("aria-expanded")==="false");
+  min.click();await until(()=>actionIcon(min,"minimize"));max.click();await until(()=>actionIcon(max,"restore-window"));check("maximize icon and pressed state",form.dataset.maximized==="true"&&max.getAttribute("aria-pressed")==="true");
+  max.click();await until(()=>actionIcon(max,"maximize"));check("restore leaves draft intact",form.dataset.maximized==="false"&&el(field("CCO").htmlFor).value===fields.bcc);
   form.querySelector('button[type="submit"]').click();
   await until(()=>calls.length===1&&removed);
   check("versioned immediate request",calls[0].body.context==="general_multi_v1"&&calls[0].body.cc[0]===fields.cc&&calls[0].body.bcc[0]===fields.bcc&&calls[0].body.additional_to[0]===fields.additional_to);
