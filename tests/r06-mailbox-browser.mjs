@@ -115,10 +115,12 @@ try{
  const desktop=root.clientWidth>=840;check("responsive detail layout",getComputedStyle(reader).display!=="none"&&(getComputedStyle(column).display!=="none")===desktop);await click(btn("Volver a mensajes",reader));check("return focus",document.activeElement===c.querySelector(".cgaMailboxOpen")&&getComputedStyle(column).display!=="none");
  observe("independent desktop reader / mobile detail",true);
  observe("explicit star accessible name",!![...c.querySelectorAll("button")].find(b=>/destac/i.test(b.getAttribute("aria-label")||"")));
+ const quietStar=c.querySelector(".cgaMailboxStar");
+ check("mailbox uses one canonical star icon",quietStar?.querySelectorAll(":scope > svg.cgaIcon").length===1&&quietStar.querySelector("use").getAttribute("href")==="/theme/icons.svg?v=20261208-i00#star"&&quietStar.querySelector("svg").getAttribute("aria-hidden")==="true"&&quietStar.querySelector("svg").getAttribute("focusable")==="false");
  const box=c.querySelector('input[type=checkbox]');await click(box);
  check("bulk selection",root.querySelector(".cgaMailboxBulk").textContent.includes("1 seleccionados"));
  await click(btn("Destacar",root.querySelector(".cgaMailboxBulk")));await view("Destacados");
- check("star view",!!card("Propuesta sintética"));await click(await actionFor("Propuesta sintética","Archivar"));await view("Archivados");
+ check("star view",!!card("Propuesta sintética"));const starred=card("Propuesta sintética").querySelector(".cgaMailboxStar");check("star state controls fill",starred?.getAttribute("aria-pressed")==="true"&&getComputedStyle(starred.querySelector("svg")).fill===getComputedStyle(starred.querySelector("svg")).color);await click(await actionFor("Propuesta sintética","Archivar"));await view("Archivados");
  check("archive view",!!card("Propuesta sintética"));await click(await actionFor("Propuesta sintética","Desarchivar"));await view("Recibidos");
  await click(await actionFor("Propuesta sintética","Leído"));await view("No leídos");check("read state",!card("Propuesta sintética"));
  await view("Recibidos");await click(await actionFor("Propuesta sintética","No leído"));await view("No leídos");check("unread state",!!card("Propuesta sintética"));
@@ -166,7 +168,7 @@ try{
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const bounds=settings.getBoundingClientRect(),labels=[...settingsHost.querySelectorAll("label")],viewport={width:document.documentElement.clientWidth,height:document.documentElement.clientHeight};
   check("settings capture form mounted",Boolean(settingsHost.querySelector("form")));
-  check("settings fixture UTF-8 heading",document.characterSet==="UTF-8"&&settings.querySelector(".cgaComposerHeader strong").textContent==="Configuración rápida"&&settings.querySelector("#mailSettingsClose").textContent==="×");
+  check("settings fixture UTF-8 heading",document.characterSet==="UTF-8"&&settings.querySelector(".cgaComposerHeader strong").textContent==="Configuración rápida"&&settings.querySelector("#mailSettingsClose").getAttribute("aria-label")==="Cerrar configuración"&&settings.querySelector("#mailSettingsClose svg.cgaIcon use")?.getAttribute("href")?.endsWith("#close"));
   const geometry={left:bounds.left,right:bounds.right,top:bounds.top,bottom:bounds.bottom,width:bounds.width,height:bounds.height,viewport,display:getComputedStyle(settings).display,position:getComputedStyle(settings).position};
   if(!(bounds.width>0&&bounds.height>0&&bounds.right<=viewport.width+1&&bounds.left>=0&&bounds.top>=0&&bounds.bottom<=viewport.height+1))throw Error("settings capture bounds: "+JSON.stringify(geometry));
   check("settings capture visible",true);
