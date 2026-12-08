@@ -104,12 +104,12 @@ catalog_snapshot(){
  psql_run -qAt <<'SQL'
 with namespaces as (select oid,nspname from pg_namespace where nspname in ('public','cga_mail_private','cga_mail_schedule_private','cga_document_private'))
 select jsonb_build_object(
- 'relations',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,c.relkind,c.relrowsecurity,c.relforcerowsecurity,c.relacl::text) order by n.nspname,c.relname) from pg_class c join namespaces n on n.oid=c.relnamespace where c.relkind in ('r','p','v','m','S')),
- 'columns',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,a.attacl::text,pg_get_expr(d.adbin,d.adrelid)) order by n.nspname,c.relname,a.attnum) from pg_class c join namespaces n on n.oid=c.relnamespace join pg_attribute a on a.attrelid=c.oid and a.attnum>0 and not a.attisdropped left join pg_attrdef d on d.adrelid=c.oid and d.adnum=a.attnum where c.relkind in ('r','p','v','m')),
+ 'relations',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,c.relkind,c.relrowsecurity,c.relforcerowsecurity,case when c.relacl is null then null else array(select acl::text from unnest(c.relacl) acl order by acl::text collate "C")::text end) order by n.nspname,c.relname) from pg_class c join namespaces n on n.oid=c.relnamespace where c.relkind in ('r','p','v','m','S')),
+ 'columns',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,case when a.attacl is null then null else array(select acl::text from unnest(a.attacl) acl order by acl::text collate "C")::text end,pg_get_expr(d.adbin,d.adrelid)) order by n.nspname,c.relname,a.attnum) from pg_class c join namespaces n on n.oid=c.relnamespace join pg_attribute a on a.attrelid=c.oid and a.attnum>0 and not a.attisdropped left join pg_attrdef d on d.adrelid=c.oid and d.adnum=a.attnum where c.relkind in ('r','p','v','m')),
  'constraints',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,k.conname,pg_get_constraintdef(k.oid)) order by n.nspname,c.relname,k.conname) from pg_constraint k join pg_class c on c.oid=k.conrelid join namespaces n on n.oid=c.relnamespace),
  'indexes',(select jsonb_agg(jsonb_build_array(schemaname,tablename,indexname,indexdef) order by schemaname,tablename,indexname) from pg_indexes where schemaname in (select nspname from namespaces)),
  'policies',(select jsonb_agg(to_jsonb(p) order by schemaname,tablename,policyname) from pg_policies p where schemaname in (select nspname from namespaces)),
- 'functions',(select jsonb_agg(jsonb_build_array(n.nspname,p.proname,pg_get_function_identity_arguments(p.oid),pg_get_functiondef(p.oid),p.proacl::text) order by n.nspname,p.proname,pg_get_function_identity_arguments(p.oid)) from pg_proc p join namespaces n on n.oid=p.pronamespace where p.prokind='f'),
+ 'functions',(select jsonb_agg(jsonb_build_array(n.nspname,p.proname,pg_get_function_identity_arguments(p.oid),pg_get_functiondef(p.oid),case when p.proacl is null then null else array(select acl::text from unnest(p.proacl) acl order by acl::text collate "C")::text end) order by n.nspname,p.proname,pg_get_function_identity_arguments(p.oid)) from pg_proc p join namespaces n on n.oid=p.pronamespace where p.prokind='f'),
  'triggers',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid)) order by n.nspname,c.relname,t.tgname) from pg_trigger t join pg_class c on c.oid=t.tgrelid join namespaces n on n.oid=c.relnamespace where not t.tgisinternal)
 );
 SQL
@@ -121,6 +121,20 @@ psql_run < supabase/crm-mail-schedule-actions.review.sql
 new_snapshot > "$tmp/after-reapply"
 cmp "$tmp/before-reapply" "$tmp/after-reapply"
 catalog_snapshot > "$tmp/catalog-after-reapply"
+# ACL arrays are unordered grants; retain each grantor, grantee, permission and grant option.
+# Emit exact semantic differences rather than an opaque byte offset on failure.
+python3 - "$tmp/catalog-before-reapply" "$tmp/catalog-after-reapply" <<'PY'
+import json,sys
+from collections import Counter
+before,after=[json.load(open(p)) for p in sys.argv[1:]]
+if before!=after:
+    for section in sorted(set(before)|set(after)):
+        a=Counter(json.dumps(x,sort_keys=True,ensure_ascii=False) for x in (before.get(section) or []))
+        b=Counter(json.dumps(x,sort_keys=True,ensure_ascii=False) for x in (after.get(section) or []))
+        if a!=b:
+            print("R07_CATALOG_DIFF",section,"removed",list((a-b).elements()),"added",list((b-a).elements()),flush=True)
+    raise SystemExit("R07 effective catalog changed on reapply")
+PY
 cmp "$tmp/catalog-before-reapply" "$tmp/catalog-after-reapply"
 echo "PASS R07 reapply preserves effective catalog, ACL, RLS, functions and triggers"
 echo "PASS R07 migration reapply preserves legacy and I00 data"
