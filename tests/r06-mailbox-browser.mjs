@@ -163,7 +163,12 @@ try{
  const capture=new URLSearchParams(location.search).get("capture");
  if(capture==="settings"){
   await view("Recibidos");await search("");const settings=el("mailSettingsPanel");settings.hidden=false;settingsHost.hidden=false;await renderMailGeneralSettings();
-  const bounds=settings.getBoundingClientRect(),labels=[...settingsHost.querySelectorAll("label")];check("settings capture visible",settingsHost.querySelector("form")&&bounds.right<=innerWidth+1&&bounds.left>=0&&bounds.bottom<=innerHeight+1);
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const bounds=settings.getBoundingClientRect(),labels=[...settingsHost.querySelectorAll("label")],viewport={width:document.documentElement.clientWidth,height:document.documentElement.clientHeight};
+  check("settings capture form mounted",Boolean(settingsHost.querySelector("form")));
+  const geometry={left:bounds.left,right:bounds.right,top:bounds.top,bottom:bounds.bottom,width:bounds.width,height:bounds.height,viewport,display:getComputedStyle(settings).display,position:getComputedStyle(settings).position};
+  if(!(bounds.width>0&&bounds.height>0&&bounds.right<=viewport.width+1&&bounds.left>=0&&bounds.top>=0&&bounds.bottom<=viewport.height+1))throw Error("settings capture bounds: "+JSON.stringify(geometry));
+  check("settings capture visible",true);
   check("settings controls labeled",labels.length===3&&labels.every(l=>l.querySelector("input,select")&&l.textContent.trim()));
   check("settings fits without horizontal overflow",settings.scrollWidth<=settings.clientWidth+1);
  }
