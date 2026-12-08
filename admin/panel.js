@@ -1,9 +1,9 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=28-fileqa";
+import { attachMailFormat } from "./mail-format-ui.js?v=29-svg";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
-import { createSignatureManager } from "./mail-signatures-ui.js?v=16-fileqa";
+import { createSignatureManager } from "./mail-signatures-ui.js?v=17-svg";
 import { createDocumentService } from "./document-service.js?v=11-fileqa";
-import { mountCVLibrary } from "./cv-library-ui.js?v=11-i00";
+import { mountCVLibrary } from "./cv-library-ui.js?v=12-svg";
 import { createDraftStore } from "./mail-drafts.js?v=4-cgm20";
 import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRecipientCapability,outboundRecipientText} from "./mail-recipients-ui.mjs?v=2";
 import {scheduleCall,askSchedule} from "./mail-schedule-ui.js?v=2";
@@ -33,7 +33,7 @@ function notice(msg,error=false,options={}){
     status.append(check,copy);
   }else status.append(document.createTextNode(msg));
   const close=document.createElement("button");
-  close.type="button";close.textContent="×";close.setAttribute("aria-label","Cerrar mensaje");
+  close.type="button";close.textContent="×";close.setAttribute("aria-label","Cerrar mensaje");close.dataset.cgaIconOnly="close";
   close.style.cssText="float:right;margin:-6px -7px -6px 10px;padding:3px 8px;font-size:21px;background:transparent;border:0;color:inherit;cursor:pointer;";
   close.addEventListener("click",()=>{clearTimeout(noticeTimer);status.hidden=true;});
   status.append(close);status.dataset.error=String(error);status.hidden=false;
@@ -605,7 +605,7 @@ async function loadMailbox(){
     };actions.append(threadButton);
    }
    if(!m.deleted_at){
-    const star=node("button",m.starred_at?"★":"☆","cgaMailboxAction cgaMailboxStar");star.type="button";star.setAttribute("aria-label",m.starred_at?"Quitar destacado":"Destacar mensaje");star.setAttribute("aria-pressed",String(Boolean(m.starred_at)));star.title=star.getAttribute("aria-label");star.onclick=()=>void runAction(m.starred_at?"unstar":"star",[{direction,id}]);quick.append(star);
+    const star=node("button",m.starred_at?"★":"☆","cgaMailboxAction cgaMailboxStar");star.type="button";star.dataset.cgaIconOnly="star";star.setAttribute("aria-label",m.starred_at?"Quitar destacado":"Destacar mensaje");star.setAttribute("aria-pressed",String(Boolean(m.starred_at)));star.title=star.getAttribute("aria-label");star.onclick=()=>void runAction(m.starred_at?"unstar":"star",[{direction,id}]);quick.append(star);
     addAction(m.archived_at?"Desarchivar":"Archivar",m.archived_at?"unarchive":"archive");
     const unresolved=direction==="outbound"&&["pending","uncertain"].includes(m.status);
     addAction("Papelera","trash",unresolved,unresolved?"No se puede mover a papelera mientras el resultado de entrega no esté resuelto.":"");
@@ -678,7 +678,7 @@ async function openMailboxComposer(root,message=null,seed=null){
   if(saved){if(saved.reply){const r=await sb.from("portfolio_crm_inbound").select("id,sender,recipients,subject").eq("id",saved.reply).maybeSingle();if(r.error||!r.data)throw Error("No se encontró el mensaje original del borrador.");message=r.data;}else message=null;}
  }catch(error){if(isAdmin&&currentUser?.id===composeActor)notice(error.message||"No se pudo recuperar el borrador.",true);return;}finally{draftOpening=false;}
  if(!isAdmin||currentUser?.id!==composeActor||root.querySelector(".crmGeneralComposer"))return;
- const form=node("form",undefined,"crmReplyEditor crmGeneralComposer cgaFloatingComposer"),heading=node("h3",message?"Responder":"Nuevo correo");form.dataset.minimized="false";form.dataset.maximized="false";const header=node("div",undefined,"cgaComposerHeader");const tools=node("div",undefined,"cgaComposerTools");function tool(label,icon,cls){const b=node("button",icon,cls);b.type="button";b.title=label;b.setAttribute("aria-label",label);return b;}const min=tool("Minimizar o restaurar","−","cgaComposerMin"),max=tool("Maximizar o restaurar","⤢","cgaComposerMax"),close=tool("Cerrar compositor","×","cgaComposerClose");min.setAttribute("aria-expanded","true");max.setAttribute("aria-pressed","false");tools.append(min,max,close);header.append(heading,tools);min.onclick=()=>{const v=form.dataset.minimized!=="true";form.dataset.minimized=String(v);min.setAttribute("aria-expanded",String(!v));};max.onclick=()=>{const v=form.dataset.maximized!=="true";form.dataset.maximized=String(v);form.dataset.minimized="false";min.setAttribute("aria-expanded","true");max.setAttribute("aria-pressed",String(v));};
+ const form=node("form",undefined,"crmReplyEditor crmGeneralComposer cgaFloatingComposer"),heading=node("h3",message?"Responder":"Nuevo correo");form.dataset.minimized="false";form.dataset.maximized="false";const header=node("div",undefined,"cgaComposerHeader");const tools=node("div",undefined,"cgaComposerTools");function tool(label,icon,cls){const b=node("button",icon,cls);b.type="button";b.title=label;b.setAttribute("aria-label",label);return b;}const min=tool("Minimizar o restaurar","−","cgaComposerMin"),max=tool("Maximizar o restaurar","⤢","cgaComposerMax"),close=tool("Cerrar compositor","×","cgaComposerClose");min.dataset.cgaIconOnly="minimize";max.dataset.cgaIconOnly="maximize";close.dataset.cgaIconOnly="close";min.setAttribute("aria-expanded","true");max.setAttribute("aria-pressed","false");tools.append(min,max,close);header.append(heading,tools);min.onclick=()=>{const v=form.dataset.minimized!=="true";form.dataset.minimized=String(v);min.setAttribute("aria-expanded",String(!v));};max.onclick=()=>{const v=form.dataset.maximized!=="true";form.dataset.maximized=String(v);form.dataset.minimized="false";min.setAttribute("aria-expanded","true");max.setAttribute("aria-pressed",String(v));};
  const {select:sender,locked}=crmSenderChoice(node,message);
  const to=node("input"),subject=node("input"),body=node("textarea");
  to.type="email";to.required=true;to.maxLength=254;to.value=message?.sender||"";to.readOnly=Boolean(message);
@@ -687,7 +687,7 @@ async function openMailboxComposer(root,message=null,seed=null){
  function field(label,control){const wrap=node("div",undefined,"crmField"),lab=node("label",label);control.id="mail-"+crypto.randomUUID();lab.htmlFor=control.id;wrap.append(lab,control);return wrap;}
  const submit=node("button","Enviar","cgaComposerSend");submit.type="submit";
  const schedule=node("button","Programar","cgaComposerSchedule");schedule.type="button";schedule.hidden=true;let scheduleAt=null,scheduleMultiReady=false;
- const cancel=tool("Descartar correo","","cgaComposerDiscard");const trash=document.createElementNS("http://www.w3.org/2000/svg","svg"),trashPath=document.createElementNS(trash.namespaceURI,"path");trash.setAttribute("viewBox","0 0 24 24");trash.setAttribute("aria-hidden","true");trashPath.setAttribute("d","M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6");trashPath.setAttribute("fill","none");trashPath.setAttribute("stroke","currentColor");trashPath.setAttribute("stroke-width","1.7");trashPath.setAttribute("stroke-linecap","round");trashPath.setAttribute("stroke-linejoin","round");trash.append(trashPath);cancel.append(trash);close.onclick=()=>{form.dataset.minimized="true";min.setAttribute("aria-expanded","false");void flushDraft();};
+ const cancel=tool("Descartar correo","","cgaComposerDiscard");const trash=document.createElementNS("http://www.w3.org/2000/svg","svg"),trashPath=document.createElementNS(trash.namespaceURI,"path");trash.setAttribute("viewBox","0 0 24 24");trash.setAttribute("aria-hidden","true");trashPath.setAttribute("d","M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6");trashPath.setAttribute("fill","none");trashPath.setAttribute("stroke","currentColor");trashPath.setAttribute("stroke-width","1.7");trashPath.setAttribute("stroke-linecap","round");trashPath.setAttribute("stroke-linejoin","round");trash.append(trashPath);cancel.append(trash);cancel.dataset.cgaIconOnly="trash";close.onclick=()=>{form.dataset.minimized="true";min.setAttribute("aria-expanded","false");void flushDraft();};
  const status=node("p",message&&!locked?"Seleccioná la identidad desde la cual querés responder.":"");status.setAttribute("role","status");
  const format=attachMailFormat(body,{richVersion:2,assetLibrary:mailLibrary,shareDownloads:"cloudflare",signatureProvider:()=>signatureStore.snapshot(),sender,manageSignatures:done=>signatureManager.open(done)});
  const categoryPicker=categoryOptions.length?createMailCategoryPicker({makeNode:node,categories:categoryOptions,initial:saved?.categories||["general"],min:1,max:3}):null;
