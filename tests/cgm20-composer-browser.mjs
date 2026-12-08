@@ -75,6 +75,7 @@ try{
   for(const signatureEditor of [false,true]){
    const mode=signatureEditor?"signature":"composer",host=document.createElement("section"),source=document.createElement("textarea");source.value=richSeed;host.append(source);document.body.append(host);
    const fmt=attachMailFormat(source,{richVersion:2,signatureEditor,assetLibrary:{preview:async()=>imageURL,list:async()=>[]}});
+   host.append(fmt.element);check(mode+" editor mounted in document",fmt.editor.isConnected&&host.contains(fmt.element));
    await until(()=>fmt.editor.querySelector("img")?.naturalWidth===520);
    const img=fmt.editor.querySelector("img");img.click();
    const field=host.querySelector('input[aria-label="Ancho de imagen en px"]');check(mode+" resize controls",!!field&&!field.closest(".cgaMailImageTools").hidden);
