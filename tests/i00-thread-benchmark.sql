@@ -14,7 +14,7 @@ begin
  select ('a1100000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
         ('a1200000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
         'benchmark@example.invalid',array['hola@christianarleo.com'],
-        'I00Bench '||i,'Synthetic benchmark '||repeat('x',128),clock_timestamp()-interval '30 days'+i*interval '1 second'
+        'I00Bench '||i,'Synthetic benchmark bench-token-'||lpad(i::text,12,'0')||' '||repeat('x',128),clock_timestamp()-interval '30 days'+i*interval '1 second'
  from generate_series(lo,hi) i;
  insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status,created_at,accepted_at,in_reply_to)
  select ('a1300000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
@@ -45,8 +45,8 @@ begin
     result:=public.cga_mailbox_list_personal('received',null,null,false,'I00Bench',30,0,true,null,null,true);
     expected:=1+least(greatest(n-250,0),1750)/5+greatest(n-2000,0);
    elsif scenario='search' then
-    result:=public.cga_mailbox_list_personal('received',null,null,false,'I00Bench 1 ',30,0,true,null,null,true);
-    expected:=0;
+    result:=public.cga_mailbox_list_personal('received',null,null,false,'bench-token-000000000001',30,0,true,null,null,true);
+    expected:=1;
    else
     result:=public.cga_mailbox_list_personal('received',null,null,false,'I00Bench',30,0,false,null,null,true);
     expected:=n;
