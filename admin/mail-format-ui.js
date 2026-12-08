@@ -55,14 +55,14 @@ function richBlocks(root){
  function flush(force=false,ctx=base){if(active){out.push(active);active=null;}else if(force)out.push(block(ctx));}
  function append(text,s,ctx){text=text.replace(/\u00a0/g," ").replace(/\t/g,"    ");if(!text)return;const b=block(ctx);if(active&&(active.k!==b.k||active.a!==b.a||active.i!==b.i))flush();if(!active)active=b;const style={};for(const k of ["m","f","z","c","h","l"])if(s[k])style[k]=s[k];const last=active.r.at(-1);if(last&&JSON.stringify(last[1]||{})===JSON.stringify(style))last[0]+=text;else active.r.push(Object.keys(style).length?[text,style]:[text]);}
  function walk(n,s={},ctx=base){
-  if(n.nodeType===3){n.textContent.split(/\r\n?|\n/).forEach((p,i)=>{if(i)flush(true,ctx);append(p,s,ctx);});return;}if(n.nodeType!==1)return;const tag=n.tagName;if(tag==="BR"){flush(true,ctx);return;}if(tag==="IMG"){const id=n.getAttribute("data-cga-asset");if(id){const w=Number(n.getAttribute("width"));if(!FILE_UUID.test(id)||!Number.isInteger(w)||w<24||w>800||ctx.k!=="p")throw Error("Imagen no compatible.");flush();out.push({k:"asset",x:id,w,...(["center","right"].includes(ctx.a)?{a:ctx.a}:{})});return;}const asset=Object.keys(MAIL_ASSETS).find(k=>n.getAttribute("src")===MAIL_ASSETS[k].path);if(!asset)throw Error("Imagen no autorizada.");if(ctx.k!=="p")throw Error("Insertá la imagen fuera de una lista o cita.");flush();out.push({k:"img",x:asset,...(["center","right"].includes(ctx.a)?{a:ctx.a}:{})});return;}
+  if(n.nodeType===3){(s.resetCaret?n.textContent.replace(/\u200b/g,""):n.textContent).split(/\r\n?|\n/).forEach((p,i)=>{if(i)flush(true,ctx);append(p,s,ctx);});return;}if(n.nodeType!==1)return;const tag=n.tagName;if(tag==="BR"){flush(true,ctx);return;}if(tag==="IMG"){const id=n.getAttribute("data-cga-asset");if(id){const w=Number(n.getAttribute("width"));if(!FILE_UUID.test(id)||!Number.isInteger(w)||w<24||w>800||ctx.k!=="p")throw Error("Imagen no compatible.");flush();out.push({k:"asset",x:id,w,...(["center","right"].includes(ctx.a)?{a:ctx.a}:{})});return;}const asset=Object.keys(MAIL_ASSETS).find(k=>n.getAttribute("src")===MAIL_ASSETS[k].path);if(!asset)throw Error("Imagen no autorizada.");if(ctx.k!=="p")throw Error("Insertá la imagen fuera de una lista o cita.");flush();out.push({k:"img",x:asset,...(["center","right"].includes(ctx.a)?{a:ctx.a}:{})});return;}
   if(!["B","STRONG","I","EM","U","S","STRIKE","DEL","A","SPAN","FONT","DIV","P","BLOCKQUOTE","UL","OL","LI"].includes(tag))throw Error("Formato no compatible. Quitá el formato.");
   const next={...s},b={...ctx},style=n.style;const mark=({B:1,STRONG:1,I:2,EM:2,U:4,S:8,STRIKE:8,DEL:8})[tag];if(mark)next.m=(next.m||0)|mark;
   if(style.fontWeight){if(style.fontWeight==="bold"||Number(style.fontWeight)>=600)next.m=(next.m||0)|1;else if(style.fontWeight==="normal"||Number(style.fontWeight)<600)next.m=(next.m||0)&~1;}
   if(style.fontStyle==="italic")next.m=(next.m||0)|2;else if(style.fontStyle==="normal")next.m=(next.m||0)&~2;
   if(style.textDecorationLine.includes("underline"))next.m=(next.m||0)|4;if(style.textDecorationLine.includes("line-through"))next.m=(next.m||0)|8;
   if(tag==="A"){next.l=safeURL(n.getAttribute("href")||"");if(!next.l)throw Error("Usá enlaces HTTPS válidos.");}
-  const face=n.getAttribute("face")||style.fontFamily;if(face)next.f=fontKey(face);const size=n.getAttribute("size")||style.fontSize;if(size)next.z=sizeKey(size);const color=n.getAttribute("color")||style.color;if(color){/* Chromium may copy the CGA theme default into wrappers on alignment. Never serialize application theme CSS. */if(/^var\(\s*--cga-text\s*,\s*#202124\s*\)$/.test(color))delete next.c;else next.c=hexColor(color);}
+  const face=n.getAttribute("face")||style.fontFamily;if(face)next.f=fontKey(face);const size=n.getAttribute("size")||style.fontSize;if(size)next.z=sizeKey(size);if(n.hasAttribute("data-cga-reset-foreground"))delete next.c;if(n.hasAttribute("data-cga-reset-background"))delete next.h;if(n.hasAttribute("data-cga-reset-caret"))next.resetCaret=true;const color=n.getAttribute("color")||style.color;if(color){/* Chromium may copy the CGA theme default into wrappers on alignment. Never serialize application theme CSS. */if(/^var\(\s*--cga-text\s*,\s*#202124\s*\)$/.test(color))delete next.c;else next.c=hexColor(color);}
   if(style.backgroundColor&&style.backgroundColor!=="transparent"&&style.backgroundColor!=="rgba(0, 0, 0, 0)")next.h=hexColor(style.backgroundColor);
   const align=n.getAttribute("align")||style.textAlign;if(align){if(!["left","center","right","justify","start"].includes(align))throw Error("Alineación no compatible.");b.a=align==="start"?"left":align;}
   if(tag==="UL"||tag==="OL"){flush();if(ctx.k==="ul"||ctx.k==="ol")throw Error("Por ahora no se admiten listas anidadas.");for(const li of n.children){if(li.tagName!=="LI")throw Error("Lista no compatible.");walk(li,next,{...b,k:tag.toLowerCase()});}return;}
@@ -100,7 +100,28 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
  function richPayload(includeSignature=false){const b=richBlocks(editor);const hasContent=b.some(x=>x.k==="asset"||x.r?.some(r=>r[0].trim()));if(!hasContent&&!includeSignature)return "";if(includeSignature&&selected())b.push(...(hasContent?[{k:"p",r:[]}]:[]),...(selected().body.startsWith(PREFIX_V2)?parseRichV2(selected().body).b:richBlocks(sigView)));if(!b.some(x=>x.k==="asset"||x.r?.some(r=>r[0].trim())))return "";return outgoingRichV2({v:2,b});}
  function update(){try{source=pro&&check.checked?richPayload():serialize(editor,check.checked);if(pro&&check.checked&&source)richPayload(true);if(source.length>maxLength||((!pro||!check.checked)&&!signatureEditor&&combined(source).length+(check.checked?14:0)>5000))throw Error("El mensaje o la firma excede el límite.");invalid="";body.value=source;}catch(e){invalid=e.message==="invalid_rich_v2"?"El formato o el mensaje supera el límite de 5000 caracteres.":e.message||"Revisá el formato.";}status.textContent=invalid;if(editor.getAttribute("aria-invalid")!==String(Boolean(invalid)))editor.setAttribute("aria-invalid",String(Boolean(invalid)));}
  function getSource(){if(fileBusy)throw Error("Carga de archivos en curso.");update();if(invalid)throw Error(invalid);return source;}
- function fromBody(){editorGeneration++;range=null;if(pro&&check.checked&&body.value.startsWith(PREFIX_V2))loadV2(editor,body.value);else if(check.checked)load(editor,body.value);else editor.textContent=body.value;hydrate(editor);update();}
+ function fromBody(){editorGeneration++;range=null;box.dispatchEvent(new Event("cga-image-tools-reset"));if(pro&&check.checked&&body.value.startsWith(PREFIX_V2))loadV2(editor,body.value);else if(check.checked)load(editor,body.value);else editor.textContent=body.value;hydrate(editor);update();}
+ function resetColor(property){
+  if(locked||!pro||!check.checked)return;
+  restore();const selection=window.getSelection();if(!selection.rangeCount)return;const chosen=selection.getRangeAt(0).cloneRange();if(!editor.contains(chosen.commonAncestorContainer))return;
+  const marker=property==="foreground"?"data-cga-reset-foreground":"data-cga-reset-background";
+  if(chosen.collapsed){
+   const span=el("span","\u200b");span.setAttribute(marker,"");span.setAttribute("data-cga-reset-caret","");chosen.insertNode(span);
+   const caret=document.createRange();caret.setStart(span.firstChild,1);caret.collapse(true);selection.removeAllRanges();selection.addRange(caret);
+  }else{
+   const selected=[];const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);
+   for(let text=walker.nextNode();text;text=walker.nextNode()){
+    if(!chosen.intersectsNode(text))continue;
+    const start=text===chosen.startContainer?chosen.startOffset:0,end=text===chosen.endContainer?chosen.endOffset:text.length;
+    if(end>start)selected.push({text,start,end});
+   }
+   if(!selected.length)return;
+   let first=null,last=null;
+   for(const {text,start,end} of selected){if(end<text.length)text.splitText(end);const part=start?text.splitText(start):text;const span=el("span");span.setAttribute(marker,"");part.parentNode.insertBefore(span,part);span.append(part);first??=part;last=part;}
+   const updated=document.createRange();updated.setStart(first,0);updated.setEnd(last,last.length);selection.removeAllRanges();selection.addRange(updated);
+  }
+  capture();update();changedFiles();
+ }
  function command(name,arg){if(locked||(!check.checked&&!["undo","redo"].includes(name)))return;restore();document.execCommand(name,false,arg??null);capture();update();}
  function button(label,text,fn,richOnly=true,parent=row){const b=el("button",text);if(pro&&Object.hasOwn(iconPaths,label)){b.replaceChildren(mailIcon(label));b.classList.add("cgaMailIcon");}b.type="button";b.title=label;b.setAttribute("aria-label",label);b.addEventListener("pointerdown",e=>{capture();e.preventDefault();});b.onclick=()=>{if(!locked)fn();};parent.append(b);if(richOnly)commands.push(b);return b;}
  function dropdown(label,items,onSelect){
@@ -132,7 +153,7 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
  button("Negrita","B",()=>command("bold")).style.fontWeight="700";button("Cursiva","I",()=>command("italic")).style.fontStyle="italic";button("Subrayado","U",()=>command("underline")).style.textDecoration="underline";
  if(pro){
  button("Tachado","S",()=>command("strikeThrough")).style.textDecoration="line-through";
- popup("Colores","A ▾",row,(panel,close)=>{panel.classList.add("cgaMailPalettes");for(const [label,cmd] of [["Color de texto","foreColor"],["Color de fondo","hiliteColor"]]){const section=el("div");section.append(el("strong",label));const grid=el("div");grid.className="cgaMailSwatches";for(const color of palette){const sw=button(label+" "+color,"",()=>{close();command(cmd,color);},true,grid);sw.className="cgaMailSwatch";sw.style.backgroundColor=color;}section.append(grid);panel.append(section);}});
+ popup("Colores","A ▾",row,(panel,close)=>{panel.classList.add("cgaMailPalettes");for(const [label,cmd] of [["Color de texto","foreColor"],["Color de fondo","hiliteColor"]]){const section=el("div");section.append(el("strong",label));button(cmd==="foreColor"?"Automático":"Sin color",cmd==="foreColor"?"Automático":"Sin color",()=>{close();resetColor(cmd==="foreColor"?"foreground":"background");},true,section);const grid=el("div");grid.className="cgaMailSwatches";for(const color of palette){const sw=button(label+" "+color,"",()=>{close();command(cmd,color);},true,grid);sw.className="cgaMailSwatch";sw.style.backgroundColor=color;}section.append(grid);panel.append(section);}});
  alignmentMenu=popup("Alineación","",row,(panel,close)=>{panel.classList.add("cgaMailAlignMenu");for(const [cmd,label] of [["justifyLeft","Izquierda"],["justifyCenter","Centro"],["justifyRight","Derecha"],["justifyFull","Justificado"]])button(label,"",()=>{close();command(cmd);},true,panel);});
  }
  button("Lista con viñetas",pro?"☷":"• Lista",()=>command("insertUnorderedList"));button("Lista numerada",pro?"≡":"1. Lista",()=>command("insertOrderedList"));
@@ -260,9 +281,48 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
   gallery.toggle.addEventListener("click",()=>{if(!gallery.panel.hidden)void gallery.panel.refresh();});
   editor.addEventListener("dragover",e=>{if(e.dataTransfer.types.includes("Files"))e.preventDefault();});
   editor.addEventListener("drop",e=>{const files=Array.from(e.dataTransfer.files);if(!files.length||locked||fileBusy||!check.checked)return;if(files.length!==1){reportFile(Error("Insertá una imagen a la vez."));return;}const generation=editorGeneration;const dropped=document.caretRangeFromPoint?.(e.clientX,e.clientY);if(dropped&&editor.contains(dropped.commonAncestorContainer))range=dropped.cloneRange();busyFiles(true);assetLibrary.upload(files[0],true).then(item=>insertAsset(item,()=>{},generation)).catch(reportFile).finally(()=>busyFiles(false));});
-  const resize=el("div");resize.className="cgaMailImageTools";resize.hidden=true;resize.append(el("span","Tamaño de imagen"));let currentImage=null;for(const width of [120,240,440,640]){button("Ancho "+width+" px",String(width)+" px",()=>{if(currentImage&&editor.contains(currentImage)){currentImage.setAttribute("width",String(width));currentImage.style.width=width+"px";update();changedFiles();}},true,resize);}
-  button("Quitar imagen","Quitar",()=>{if(currentImage&&editor.contains(currentImage)){currentImage.remove();currentImage=null;resize.hidden=true;update();changedFiles();}},true,resize);box.append(resize);
-  editor.addEventListener("click",e=>{currentImage=e.target.closest("img[data-cga-asset]");resize.hidden=!currentImage;});
+  const resize=el("div");resize.className="cgaMailImageTools";resize.hidden=true;resize.append(el("span","Tamaño de imagen"));
+  const widthField=el("input");widthField.type="number";widthField.min="24";widthField.max="800";widthField.step="1";widthField.inputMode="numeric";widthField.setAttribute("aria-label","Ancho de imagen en px");resize.append(widthField);
+  let currentImage=null,drag=null;
+  const handle=el("button");handle.type="button";handle.className="cgaMailResizeHandle";handle.hidden=true;handle.setAttribute("aria-label","Redimensionar imagen desde esquina inferior derecha");handle.title="Arrastrá para ajustar el ancho; flechas para ajustar con teclado";box.classList.add("cgaMailResizeHost");box.append(handle);
+  const validImage=()=>!locked&&check.checked&&currentImage&&editor.contains(currentImage);
+  function positionHandle(){
+   if(!validImage()){handle.hidden=true;resize.hidden=true;return;}
+   const r=currentImage.getBoundingClientRect(),host=box.getBoundingClientRect(),area=editor.getBoundingClientRect();
+   const visible=r.width>0&&r.height>0&&r.right>=area.left&&r.right<=area.right+1&&r.bottom>=area.top&&r.bottom<=area.bottom+1;
+   handle.hidden=!visible;if(visible){handle.style.left=(r.right-host.left+box.scrollLeft)+"px";handle.style.top=(r.bottom-host.top+box.scrollTop)+"px";}
+  }
+  function setWidth(value,commit=true){
+   if(!validImage()||!Number.isFinite(value))return false;
+   const width=Math.max(24,Math.min(800,Math.round(value)));currentImage.setAttribute("width",String(width));currentImage.style.width=width+"px";currentImage.style.height="auto";currentImage.removeAttribute("height");widthField.value=String(width);positionHandle();
+   if(commit){update();changedFiles();}return true;
+  }
+  function selectImage(image){
+   currentImage=image;resize.hidden=!validImage();
+   if(validImage()){widthField.value=currentImage.getAttribute("width");positionHandle();}else handle.hidden=true;
+  }
+  function changeWidth(){if(!validImage())return;const n=Number(widthField.value);if(!widthField.value||!Number.isInteger(n)||n<24||n>800){widthField.value=currentImage.getAttribute("width");status.textContent="Usá un ancho entero entre 24 y 800 px.";return;}setWidth(n);}
+  widthField.addEventListener("change",changeWidth);widthField.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();changeWidth();}});
+  for(const width of [120,240,440,640])button("Ancho "+width+" px",String(width)+" px",()=>setWidth(width),true,resize);
+  button("Tamaño original","Original",()=>{if(validImage()&&currentImage.naturalWidth>0)setWidth(currentImage.naturalWidth);else status.textContent="La imagen aún no está disponible.";},true,resize);
+  for(const [align,label] of [["left","Izquierda"],["center","Centro"],["right","Derecha"]])button("Alinear imagen: "+label,label,()=>{
+   if(!validImage())return;
+   const parent=currentImage.parentElement;
+   if(parent!==editor&&["DIV","P"].includes(parent.tagName)&&[...parent.childNodes].every(n=>n===currentImage||(n.nodeType===3&&!n.textContent.trim()))){parent.style.textAlign=align;}
+   else{const wrapper=el("div");wrapper.style.textAlign=align;currentImage.replaceWith(wrapper);wrapper.append(currentImage);}
+   positionHandle();update();changedFiles();
+  },true,resize);
+  button("Quitar imagen","Quitar",()=>{if(validImage()){currentImage.remove();selectImage(null);update();changedFiles();}},true,resize);box.append(resize);
+  handle.addEventListener("pointerdown",e=>{if(!validImage()||e.button!==0)return;e.preventDefault();e.stopPropagation();const r=currentImage.getBoundingClientRect(),w=Number(currentImage.getAttribute("width"));if(!r.width)return;drag={id:e.pointerId,image:currentImage,x:e.clientX,w,scale:w/r.width};handle.setPointerCapture(e.pointerId);});
+  handle.addEventListener("pointermove",e=>{if(drag&&drag.id===e.pointerId&&currentImage===drag.image&&validImage())setWidth(drag.w+(e.clientX-drag.x)*drag.scale,false);});
+  function finishDrag(e,cancel=false){if(!drag||drag.id!==e.pointerId)return;const previous=drag;drag=null;if(currentImage===previous.image&&validImage()){if(cancel)setWidth(previous.w,false);update();changedFiles();}}
+  handle.addEventListener("pointerup",e=>finishDrag(e));handle.addEventListener("pointercancel",e=>finishDrag(e,true));handle.addEventListener("lostpointercapture",e=>finishDrag(e));
+  handle.addEventListener("keydown",e=>{if(!validImage()||!["ArrowLeft","ArrowRight","ArrowDown","ArrowUp"].includes(e.key))return;e.preventDefault();setWidth(Number(currentImage.getAttribute("width"))+(["ArrowLeft","ArrowDown"].includes(e.key)?-1:1)*(e.shiftKey?10:1));});
+  editor.addEventListener("click",e=>selectImage(e.target.closest("img[data-cga-asset]")));
+  editor.addEventListener("scroll",positionHandle);editor.addEventListener("input",positionHandle);
+  editor.addEventListener("load",positionHandle,true);
+  if(typeof ResizeObserver==="function"){const observer=new ResizeObserver(positionHandle);observer.observe(editor);}
+  box.addEventListener("cga-image-tools-reset",()=>selectImage(null));
  }
  async function filesPayload(){if(assetLibrary&&attachmentIds.length)attachmentList();if(fileBusy)throw Error("Esperá a que termine la carga del archivo.");const s=getSource();if(!s.trim()&&!attachmentIds.length)throw Error("Escribí el mensaje o adjuntá un archivo.");let f=pro&&check.checked?"cga-rich-v2":check.checked?"cga-rich-v1":null,b=pro&&check.checked?richPayload(true):combined(s)?outgoingBody(combined(s),check.checked):"";if(!b)f=null;
   const inline=inlineFileIds(b,f),ids=[...attachmentIds,...inline];if(!ids.length)return {body:b,...(f?{format:f}:{})};if(!assetLibrary)throw Error("Biblioteca no disponible.");if(new Set(ids).size!==ids.length||ids.length>FILE_COUNT)throw Error("Máximo 8 archivos distintos; no adjuntes una imagen que ya esté insertada.");
@@ -274,7 +334,7 @@ export function attachMailFormat(body,{signatureProvider=null,sender=null,defaul
  linkApply.onclick=()=>{if(locked)return;const url=safeURL(linkInput.value);if(!url){status.textContent="Ingresá una URL HTTPS válida.";return;}const display=pro?linkText.value.trim():"";if(pro&&!display){status.textContent="Ingresá el texto del enlace.";return;}if(pro)linkMenu.close();restore();const selection=window.getSelection();if(pro?selection.isCollapsed||selection.toString()!==display:selection.isCollapsed){const a=el("a",pro?display:url);a.href=url;document.execCommand("insertHTML",false,a.outerHTML);}else document.execCommand("createLink",false,url);if(pro)linkMenu.close();else linkRow.hidden=true;capture();update();};linkCancel.onclick=()=>{if(pro)linkMenu.close();else linkRow.hidden=true;restore();};
  editor.addEventListener("input",()=>{capture();update();});for(const event of ["keyup","mouseup","touchend","focus"])editor.addEventListener(event,capture);
  editor.addEventListener("click",e=>{if(e.target.closest("a"))e.preventDefault();});editor.addEventListener("paste",e=>{e.preventDefault();if(!locked)document.execCommand("insertText",false,e.clipboardData.getData("text/plain"));update();});editor.addEventListener("drop",e=>e.preventDefault());editor.addEventListener("beforeinput",e=>{if(locked||(!check.checked&&e.inputType.startsWith("format")))e.preventDefault();});
- function controls(){if(plainToggle)plainToggle.setAttribute("aria-pressed",String(!check.checked));check.disabled=locked||signatureEditor||(!pro&&Boolean(selected()));for(const b of commands)b.disabled=locked||!check.checked;editor.contentEditable=String(!locked);box.disabled=locked;if(locked)for(const m of menus)m.close();}
+ function controls(){if(locked||!check.checked)box.dispatchEvent(new Event("cga-image-tools-reset"));if(plainToggle)plainToggle.setAttribute("aria-pressed",String(!check.checked));check.disabled=locked||signatureEditor||(!pro&&Boolean(selected()));for(const b of commands)b.disabled=locked||!check.checked;editor.contentEditable=String(!locked);box.disabled=locked;if(locked)for(const m of menus)m.close();}
  if(signatureProvider&&sender){
   const lab=el("label","Firma");choice=el("select");choice.setAttribute("aria-label","Firma del mensaje");lab.append(choice);let sigMenu=null;if(pro)sigMenu=popup("Firma","✎",actions,panel=>panel.append(lab),false);else box.insertBefore(lab,editor);
   function choose(){const sig=selected();if(sig){if(!pro)check.checked=true;if(check.checked)loadSignature(sigView,sig.body);else sigView.textContent=signatureText(sig.body);}else sigView.replaceChildren();sigView.hidden=!sig;controls();update();}
