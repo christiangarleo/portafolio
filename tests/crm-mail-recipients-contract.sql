@@ -45,6 +45,7 @@ end$$;
 reset role;
 insert into public.portfolio_cv_leads(id,email,contact_preference,decision_status) values('80000000-0000-4000-8000-000000000020','cgm20-blocked@example.invalid','empresa_contacta','avanzar');
 insert into public.portfolio_cv_leads(id,email,contact_preference,decision_status) values('80000000-0000-4000-8000-000000000025','cgm20-lead@example.invalid','contactar','avanzar');
+insert into public.portfolio_cv_leads(id,email,contact_preference,decision_status) values('80000000-0000-4000-8000-000000000028','cgm20-pending@example.invalid','contactar','pendiente');
 set role service_role;
 do $$
 declare a uuid:='00000000-0000-4000-8000-000000000001'; r jsonb;
@@ -53,8 +54,15 @@ begin
  if r->>'status'<>'recipient_changed' then raise exception 'changed lead address accepted';end if;
  r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000027',a,'cgm20-lead@example.invalid','80000000-0000-4000-8000-000000000025','Lead','Body','followup',null,'hola@christianarleo.com',array['general'],'{}',array['copy-lead@example.invalid'],'{}');
  if r->>'status'<>'reserved' or r->>'recipient'<>'cgm20-lead@example.invalid' then raise exception 'confirmed lead reservation failed';end if;
- r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000021',a,'cgm20-new@example.invalid',null,'Blocked','Body','general',null,'hola@christianarleo.com',array['general'],'{}',array['cgm20-blocked@example.invalid'],'{}');
- if r->>'status'<>'contact_blocked' then raise exception 'blocked copied recipient allowed';end if;
+ -- Explicit request contexts keep their labor consent/decision gates for every extra.
+ r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000021',a,'cgm20-lead@example.invalid','80000000-0000-4000-8000-000000000025','Blocked explicit','Body','followup',null,'hola@christianarleo.com',array['general'],'{}','{}',array['cgm20-blocked@example.invalid']);
+ if r->>'status'<>'contact_blocked' then raise exception 'explicit blocked copied recipient allowed';end if;
+ r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000029',a,'cgm20-lead@example.invalid','80000000-0000-4000-8000-000000000025','Pending explicit','Body','followup',null,'hola@christianarleo.com',array['general'],'{}',array['cgm20-pending@example.invalid'],'{}');
+ if r->>'status'<>'decision_changed' then raise exception 'explicit undecided copied recipient allowed';end if;
+ -- Independent general correspondence must not inherit labor states merely because of a matching email.
+ r:=public.cga_reserve_mail_recipients('80000000-0000-4000-8000-000000000030',a,'cgm20-new@example.invalid',null,'Independent general','Body','general',null,'hola@christianarleo.com',array['general'],'{}',array['cgm20-pending@example.invalid'],array['cgm20-blocked@example.invalid']);
+ if r->>'status'<>'reserved' then raise exception 'general copied recipients incorrectly inherit labor decisions: %',r->>'status';end if;
+ if not exists(select 1 from public.portfolio_crm_mail_reservation_recipients where message_id='80000000-0000-4000-8000-000000000030' and cc=array['cgm20-pending@example.invalid'] and bcc=array['cgm20-blocked@example.invalid']) then raise exception 'independent general snapshot missing';end if;
 end$$;
 reset role;
 do $$
