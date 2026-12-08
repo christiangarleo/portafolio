@@ -1,5 +1,5 @@
 import {attachMailFormat} from "/admin/mail-format-ui.js";
-import {outgoingRichV2,parseRichV2} from "/admin/mail-format.js";
+import {outgoingRichV2,parseRichV2,parseFiles,decodeOutgoing,fileName,fileDigest,checkFileBytes,validateFileDescriptor} from "/admin/mail-format.js";
 import {askSchedule as actualAskSchedule,parseScheduleTime} from "/admin/mail-schedule-ui.js";
 import {prepareForwardDraft} from "/admin/mail-forward.mjs";
 import {crmSenderChoice,CRM_SENDERS} from "/admin/solicitudes.js";
@@ -137,6 +137,51 @@ try{
    card(ids[1]).querySelector('button[aria-label="Insertar fixture-image-1.png"]').click();await until(()=>!g.open&&galleryFormat.editor.querySelector('img[data-cga-asset="'+ids[1]+'"]'));
    check(mode+" gallery insertion preserves draft",parseRichV2(galleryFormat.source()).b.some(b=>b.k==="asset"&&b.x===ids[1])&&galleryFormat.editor.textContent.includes("Texto sintético"));
    galleryHost.remove();
+   host.remove();
+  }
+
+  // File input, drop, quarantine, actual rich manifest and Share UI, all adapters local.
+  {
+   const host=document.createElement("section"),source=document.createElement("textarea");source.value="Borrador de archivos";host.append(source);document.body.append(host);
+   const rows=new Map(),uploads=[],shares=[],recent=[];let seq=0;
+   const newId=()=> "89000000-0000-4000-8000-"+String(++seq).padStart(12,"0");
+   const pdfBytes=new TextEncoder().encode("%PDF-1.4\nfixture");
+   const pdfId=newId(),pdfSha=await fileDigest(pdfBytes),pdf={id:pdfId,name:"propuesta.pdf",mime:"application/pdf",size:pdfBytes.length,sha:pdfSha,scan_status:"clean",scan_sha:pdfSha,library_kind:"general",library_title:"Propuesta sintética",library_archived:false,library_expires_at:null};rows.set(pdfId,pdf);
+   const library={
+    listAttachments:async()=>[...rows.values()].filter(r=>r.scan_status==="clean"&&!r.library_archived&&r.library_expires_at==null),selectAttachment:async id=>rows.get(id),listShareable:async()=>[pdf],listShares:async()=>({items:[{file_id:pdfId,access:"public",slug:"qa-publico",expires:null,downloadLimit:null},{file_id:pdfId,access:"private",slug:"qa-privado",expires:null,downloadLimit:null},{file_id:pdfId,access:"protected",slug:"qa-protegido",expires:null,downloadLimit:null}]}),
+    list:async()=>[...rows.values()].filter(r=>r.mime.startsWith("image/")),get:async id=>rows.get(id),listFilePreferences:async()=>new Map(),
+    markRecent:async id=>{recent.push(id);return {};},
+    upload:async(file,reusable)=>{const {name,mime}=fileName(file.name),bytes=new Uint8Array(await file.arrayBuffer());checkFileBytes(bytes,mime);const sha=await fileDigest(bytes),id=newId(),row={id,name,mime,size:bytes.length,sha,scan_status:"pending",scan_sha:null,library_archived:false,library_expires_at:null};rows.set(id,row);uploads.push({id,reusable,name});return row;},
+    preview:async id=>{const r=rows.get(id);if(r.scan_status!=="clean"||r.scan_sha!==r.sha)throw Error("No verificada");return imageURL;},
+    descriptor:(r,d)=>validateFileDescriptor({id:r.id,name:r.name,mime:r.mime,size:r.size,sha:r.sha,d}),
+    sharePDF:async(id,args)=>{shares.push({id,args});return {url:"https://compartir.christianarleo.com/"+args.slug,access:args.access};}
+   };
+   const fmt=attachMailFormat(source,{richVersion:2,assetLibrary:library,shareDownloads:"cloudflare"});host.append(fmt.element);
+   const byLabel=s=>labelButton(host,s),fileInput=host.querySelector('input[aria-label="Elegir archivos adjuntos"]'),choose=(input,files)=>{const dt=new DataTransfer();for(const f of files)dt.items.add(f);input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));},drop=(target,files)=>{const dt=new DataTransfer();for(const f of files)dt.items.add(f);target.dispatchEvent(new DragEvent("drop",{dataTransfer:dt,bubbles:true,cancelable:true}));};
+   byLabel("Adjuntar archivos").click();let picker=host.querySelector('dialog[aria-label="Adjuntar archivos"]');await until(()=>picker.open&&picker.textContent.includes("Propuesta sintética"));labelButton(picker,"Cerrar selector").click();
+   choose(fileInput,[new File(["Texto local"],"local.txt")]);await until(()=>uploads.length===1&&!fmt.isFileBusy());check("PC input routes real file into attachment draft",uploads[0].reusable===false&&fmt.draftState().attachments[0]===uploads[0].id);
+   let blocked=false;try{await fmt.filesPayload();}catch(e){blocked=e.message.includes("antivirus");}check("quarantine attachment blocks final manifest",blocked);
+   rows.get(uploads[0].id).scan_status="clean";rows.get(uploads[0].id).scan_sha=rows.get(uploads[0].id).sha;
+   drop(host.querySelector(".cgaMailActions"),[new File([pdfBytes],"drop.pdf")]);await until(()=>uploads.length===2&&!fmt.isFileBusy());check("toolbar drop adds attachment",uploads[1].reusable===false&&fmt.draftState().attachments.length===2);
+   const second=rows.get(uploads[1].id);second.scan_status="clean";second.scan_sha=second.sha;
+   const packed=await fmt.filesPayload();check("actual composer produces canonical two-file envelope",packed.format==="cga-files-v1"&&parseFiles(packed.body).a.length===2&&parseFiles(packed.body).a.every(x=>x.d==="a"));
+   second.library_archived=true;blocked=false;try{await fmt.filesPayload();}catch(e){blocked=e.message.includes("archivados");}check("archive after selection blocks final manifest",blocked);second.library_archived=false;
+   const before=uploads.length;choose(fileInput,[new File(["not a PDF"],"wrong.pdf")]);await until(()=>!fmt.isFileBusy());check("invalid signature does not alter attachment draft",uploads.length===before&&fmt.draftState().attachments.length===2);
+   byLabel("Insertar imagen").click();const imageDialog=host.querySelector('dialog[aria-label="Insertar imagen"]');await until(()=>imageDialog.open&&["empty","ready"].includes(imageDialog.querySelector(".cgaPickerGallery").dataset.state));const imageInput=imageDialog.querySelector('input[aria-label="Cargar imagen"]');const pngBlob=await (await fetch(imageURL)).blob();
+   choose(imageInput,[new File([pngBlob],"pending.png",{type:"image/png"})]);await until(()=>uploads.length===3&&!fmt.isFileBusy());check("image upload remains quarantined without inline insertion",uploads[2].reusable===true&&!fmt.editor.querySelector("img"));
+   labelButton(imageDialog,"Cerrar selector").click();const pending=rows.get(uploads[2].id);pending.scan_status="clean";pending.scan_sha=pending.sha;
+   byLabel("Insertar imagen").click();await until(()=>imageDialog.querySelector('button[aria-label="Insertar pending.png"]')&&!imageDialog.querySelector('button[aria-label="Insertar pending.png"]').disabled);labelButton(imageDialog,"Insertar pending.png").click();await until(()=>!imageDialog.open&&!fmt.isFileBusy()&&fmt.editor.querySelector("img[data-cga-asset]"));
+   const combined=await fmt.filesPayload();check("inline image CID manifest matches attachment payload",parseFiles(combined.body).a.some(x=>x.id===pending.id&&x.d==="i")&&parseFiles(combined.body).a.length===3&&decodeOutgoing(combined.body,combined.format).html.includes("cid:cga-"+pending.id));
+   const oldDraft=fmt.draftState();fmt.restoreDraft(oldDraft);check("draft reload keeps attachments and inline reference",fmt.draftState().attachments.length===2&&parseRichV2(fmt.source()).b.some(b=>b.k==="asset"&&b.x===pending.id));
+   byLabel("Enlace").click();const link=host.querySelector('dialog[aria-label="Enlace"]');await until(()=>link.open&&labelButton(link,"Reutilizar Propuesta sintética qa-publico"));
+   check("only existing public Share URL can be reused",!labelButton(link,"Reutilizar Propuesta sintética qa-privado")&&!labelButton(link,"Reutilizar Propuesta sintética qa-protegido"));
+   link.querySelector('input[aria-label="Texto para mostrar"]').value="No permitido";link.querySelector('input[aria-label="URL HTTPS"]').value="javascript:alert(1)";[...link.querySelectorAll("button")].find(x=>x.textContent==="Aplicar enlace").click();check("non HTTPS link rejected",link.open&&!fmt.editor.querySelector('a[href^="javascript:"]'));
+   labelButton(link,"Reutilizar Propuesta sintética qa-publico").click();check("existing public link inserted without issuance",!link.open&&fmt.editor.querySelector('a[href="https://compartir.christianarleo.com/qa-publico"]')&&shares.length===0);
+   byLabel("Enlace").click();await until(()=>link.open&&labelButton(link,"Compartir Propuesta sintética"));labelButton(link,"Compartir Propuesta sintética").click();await until(()=>document.querySelector('dialog.cgaShareDialog[open]'));
+   let config=document.querySelector('dialog.cgaShareDialog[open]');[...config.querySelectorAll("button")].find(b=>b.textContent==="Cancelar").click();await until(()=>!fmt.isFileBusy());check("cancel Share configuration performs no issuance",shares.length===0&&link.open);
+   labelButton(link,"Compartir Propuesta sintética").click();await until(()=>document.querySelector('dialog.cgaShareDialog[open]'));
+   config=document.querySelector('dialog.cgaShareDialog[open]');config.querySelector("#cgaShareName").value="qa-nuevo";config.querySelector("#cgaShareDays").value="7";config.querySelector(".cgaShareConsent input").checked=true;config.querySelector('button[type="submit"]').click();await until(()=>shares.length===1&&document.querySelector('dialog.cgaShareDialog[open] textarea[aria-label="URL generada"]'));
+   const copyDialog=document.querySelector('dialog.cgaShareDialog[open]');[...copyDialog.querySelectorAll("button")].find(b=>b.textContent==="Cerrar").click();await until(()=>!fmt.isFileBusy());check("new CGA link inserted only after explicit consent",shares[0].id===pdfId&&shares[0].args.access==="public"&&shares[0].args.days===7&&fmt.editor.querySelector('a[href="https://compartir.christianarleo.com/qa-nuevo"]'));
    host.remove();
   }
 
