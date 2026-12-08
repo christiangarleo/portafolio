@@ -310,9 +310,11 @@ jobs:
           python3 - <<'PY'
           import json
           rows=[json.loads(l.split("I00_BENCH ",1)[1]) for l in open("/tmp/i00-bench.log") if l.strip().startswith("I00_BENCH ")]
-          assert len(rows)==15,rows
+          assert len(rows)==17,rows
           assert all(r["samples"]==5 for r in rows),rows
-          print("I00 benchmark measured 75 calls. Preliminary budget failures:",[(r["inbound"],r["scenario"],r["max_ms"]) for r in rows if not r["budget_pass"]])
+          failures=[(r["inbound"],r["scenario"],r["max_ms"]) for r in rows if not r["budget_pass"]]
+          print("I00 benchmark measured 85 calls. Preliminary budget failures:",failures)
+          assert not failures, "I00 performance budget gate failed"
           PY
       - name: R07 preliminary catalog-shaped migration rehearsal (offline)
         if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
