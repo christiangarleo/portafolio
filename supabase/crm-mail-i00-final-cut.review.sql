@@ -838,9 +838,12 @@ begin
    if snapshot.additional_to is distinct from addrs_to or snapshot.cc is distinct from addrs_cc or snapshot.bcc is distinct from addrs_bcc then return jsonb_build_object('status','conflict');end if;
   elsif cardinality(extras)>0 then return jsonb_build_object('status','conflict');end if;
  else
+  -- The approved independent Mail general contract is not a recruitment workflow.
+  -- Labor decision/contact preference applies only to explicit followup/rejection.
+  -- This is not a general consent registry or permission to activate CGM-20.
   -- No new associations: only the primary lead is linked by the legacy RPC.
-  if exists(select 1 from public.portfolio_cv_leads where lower(btrim(email))=any(extras) and contact_preference='empresa_contacta' and contact_override_at is null) then return jsonb_build_object('status','contact_blocked');end if;
-  if exists(select 1 from public.portfolio_cv_leads where lower(btrim(email))=any(extras) and coalesce(decision_status,'pendiente') not in ('avanzar','rechazada')) then return jsonb_build_object('status','decision_changed');end if;
+  if p_context<>'general' and exists(select 1 from public.portfolio_cv_leads where lower(btrim(email))=any(extras) and contact_preference='empresa_contacta' and contact_override_at is null) then return jsonb_build_object('status','contact_blocked');end if;
+  if p_context<>'general' and exists(select 1 from public.portfolio_cv_leads where lower(btrim(email))=any(extras) and coalesce(decision_status,'pendiente') not in ('avanzar','rechazada')) then return jsonb_build_object('status','decision_changed');end if;
   if public.cga_mail_recipient_units_24h()+1+cardinality(extras)>90 then return jsonb_build_object('status','limit');end if;
   all_addresses:=array[primary_address]||extras;
   if exists(select 1 from public.portfolio_crm_mail m left join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
