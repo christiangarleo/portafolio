@@ -123,8 +123,21 @@ html.cgaModern body:has(#loginPanel) .cgaMailboxViews{display:flex;gap:4px;overf
 html.cgaModern body:has(#loginPanel) .cgaMailboxViews .cgaMailboxView{flex:0 0 auto;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:8px!important;padding:8px 11px;color:var(--cga-muted)!important}
 html.cgaModern body:has(#loginPanel) .cgaMailboxViews .cgaMailboxView[aria-pressed=true]{background:var(--cga-hover)!important;color:var(--cga-text)!important;font-weight:600}
 html.cgaModern body:has(#loginPanel) .cgaMailboxFilters{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:10px 0}
-html.cgaModern body:has(#loginPanel) .cgaMailboxFilters input[type=search]{flex:1 1 220px;min-width:160px}
-html.cgaModern body:has(#loginPanel) .cgaMailboxFilters :is(select,button){min-height:36px}
+html.cgaModern body:has(#loginPanel) #crmMailbox .cgaMailboxFilters>select{width:auto!important;flex:1 1 160px;min-width:0;max-width:100%;min-height:40px;font-size:13px;box-shadow:none!important}
+html.cgaModern body:has(#loginPanel) #crmMailbox .cgaMailboxFilters>input[type=search]{width:auto!important;flex:2 1 220px;min-width:0;max-width:100%;min-height:40px;box-shadow:none!important}
+html.cgaModern body:has(#loginPanel) #crmMailbox .cgaMailboxFilters>button{width:auto!important;flex:0 0 auto;min-height:40px;box-shadow:none!important}
+html.cgaModern body:has(#loginPanel) :is(#crmMailbox,#mailGeneralSettings,#leadCRM) :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--cga-focus)!important;outline-offset:2px}
+@media(min-width:1000px){html.cgaModern body:has(#loginPanel) #crmMailbox .cgaMailboxFilters>select{flex:1 1 150px;max-width:230px}}
+@media(max-width:640px){html.cgaModern body:has(#loginPanel) #crmMailbox .cgaMailboxFilters>select{flex:1 1 145px;min-height:44px;font-size:16px}html.cgaModern body:has(#loginPanel) #crmMailbox .cgaMailboxFilters>input[type=search]{flex:1 1 180px;min-height:44px}html.cgaModern body:has(#loginPanel) #crmMailbox .cgaMailboxFilters>button{min-height:44px}}
+html.cgaModern body:has(#loginPanel) #mailGeneralSettings form{display:grid;gap:10px;min-width:0}
+html.cgaModern body:has(#loginPanel) #mailGeneralSettings :is(h3,p){margin:0;overflow-wrap:anywhere}
+html.cgaModern body:has(#loginPanel) #mailGeneralSettings label{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;line-height:1.4}
+html.cgaModern body:has(#loginPanel) #mailGeneralSettings label:has(select){flex-wrap:wrap;justify-content:space-between}
+html.cgaModern body:has(#loginPanel) #mailGeneralSettings label select{width:auto;max-width:100%;min-height:40px;flex:0 1 100px}
+html.cgaModern body:has(#loginPanel) #mailGeneralSettings label input[type=checkbox]{appearance:auto!important;transform:none!important;flex:none;width:18px!important;height:18px!important;min-height:18px!important;min-width:18px!important;margin:0}
+html.cgaModern body:has(#loginPanel) #mailGeneralSettings label span{min-width:0;overflow-wrap:anywhere}
+html.cgaModern body:has(#loginPanel) #mailGeneralSettings form p{font-size:12px;color:var(--cga-muted);line-height:1.5}
+html.cgaModern body:has(#loginPanel) #mailGeneralSettings form button{min-height:44px;white-space:normal}
 html.cgaModern body:has(#loginPanel) .cgaMailboxUnassigned{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--cga-muted);white-space:nowrap}
 html.cgaModern body:has(#loginPanel) .cgaMailboxBulk{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:8px 0;border-bottom:1px solid var(--cga-border)}
 html.cgaModern body:has(#loginPanel) .cgaMailboxBulk[hidden]{display:none}
