@@ -296,3 +296,13 @@ html.cgaModern body:has(#loginPanel) .cgaResourcePicker.cgaMailLinkPopup h3{marg
  html.cgaModern body:has(#loginPanel) .cgaResourcePicker .cgaPickerTabs button{min-height:44px;padding:7px 8px}
  html.cgaModern body:has(#loginPanel) :is(.cgaPickerHeader,#status)>button[aria-label^="Cerrar"]{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;flex-basis:44px}
 }
+
+/* Canonical local action symbols, with existing aria state as the sole source of truth. */
+html.cgaModern body:has(#loginPanel) button[data-cga-icon-only]{display:inline-grid;place-items:center;line-height:1}
+html.cgaModern body:has(#loginPanel) button[data-cga-icon-only]>.cgaIcon{width:18px;height:18px;min-width:18px;flex:none;pointer-events:none}
+html.cgaModern body:has(#loginPanel) button[data-cga-icon-only=star][aria-pressed=true]>.cgaIcon{fill:currentColor}
+html.cgaModern body:has(#loginPanel) button[data-cga-icon-only]:focus-visible{outline:2px solid var(--cga-focus)!important;outline-offset:2px}
+html.cgaModern body:has(#loginPanel) button[data-cga-icon-only=star]{min-width:40px;min-height:40px}
+@media(max-width:600px){
+ html.cgaModern body:has(#loginPanel) :is(#mailComposerHost .cgaComposerTools button,#mailSettingsClose,button[data-cga-icon-only=star]){min-width:44px;min-height:44px}
+}
