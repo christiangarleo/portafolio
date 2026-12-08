@@ -284,6 +284,14 @@ do $cga_test$declare r jsonb;begin
  if (r->>'total')::integer<>2 or jsonb_array_length(r->'items')<>1 or r->'items'->0->>'thread_key'<>'inbound:99000000-0000-4000-8000-000000000001' or (r->'items'->0->>'matching_count')::integer<>2 then raise exception 'group stable second page failed: %',r;end if;
  r:=public.cga_mailbox_list_grouped('received',null,null,false,'Same subject',1,0,true,'inbound:99000000-0000-4000-8000-000000000001');
  if (r->>'total')::integer<>2 or jsonb_array_length(r->'items')<>1 then raise exception 'group member pagination failed: %',r;end if;
+ -- Noncanonical node and nonexistent key are not accepted as component identifiers.
+ r:=public.cga_mailbox_list_grouped('received',null,null,false,'Same subject',30,0,true,'outbound:99100000-0000-4000-8000-000000000001');
+ if (r->>'total')::integer<>0 then raise exception 'noncanonical drilldown key accepted';end if;
+ r:=public.cga_mailbox_list_grouped('received',null,null,false,'Same subject',30,0,true,'inbound:99999999-0000-4000-8000-000000000001');
+ if (r->>'total')::integer<>0 then raise exception 'nonexistent drilldown key accepted';end if;
+ -- The canonical inbound anchor need not match a sent-view filter; only visible matching members are returned.
+ r:=public.cga_mailbox_list_grouped('sent',null,null,false,'Same subject',30,0,true,'inbound:99000000-0000-4000-8000-000000000001');
+ if (r->>'total')::integer<>2 or exists(select 1 from jsonb_array_elements(r->'items') v where v->>'direction'<>'outbound' or v->>'thread_key'<>'inbound:99000000-0000-4000-8000-000000000001') then raise exception 'cross-view canonical drilldown failed: %',r;end if;
  r:=public.cga_mailbox_list_grouped('received',null,null,false,'Linked reply',30,0,true,null);
  if (r->>'total')::integer<>1 or (r->'items'->0->>'matching_count')::integer<>1 then raise exception 'group combined search failed: %',r;end if;
  r:=public.cga_mailbox_list_grouped('sent',null,null,false,'Same subject',30,0,true,null);
