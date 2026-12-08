@@ -22,5 +22,10 @@ do $$begin
 end$$;
 -- psql checks the exact review-only gate below.
 \i /tmp/r07-gate.sql
+-- Neither enabled scheduler nor absent control is a certified pause.
+update public.portfolio_crm_schedule_control set enabled=true;
+\i /tmp/r07-gate.sql
+delete from public.portfolio_crm_schedule_control;
+\i /tmp/r07-gate.sql
 rollback;
 select 'R07 rollback pause preserves synthetic V2 draft and queue';
