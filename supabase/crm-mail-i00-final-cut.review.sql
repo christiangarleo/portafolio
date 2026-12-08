@@ -439,11 +439,21 @@ begin
  ), edges as materialized (
   select * from cga_mail_private.mail_thread_edges() where p_grouped
  ), reach(seed_direction,seed_id,direction,id) as (
-  select f.direction,f.message_id,f.direction,f.message_id from filtered f where p_grouped
+  -- Full list still resolves all matching components. Drilldown traverses only the
+  -- requested canonical component once, even if the canonical anchor is not in the filtered view.
+  (select f.direction,f.message_id,f.direction,f.message_id from filtered f where p_grouped and p_thread_key is null
+   union all
+   select split_part(p_thread_key,':',1),split_part(p_thread_key,':',2)::uuid,
+          split_part(p_thread_key,':',1),split_part(p_thread_key,':',2)::uuid
+   where p_grouped and p_thread_key is not null)
   union
   select r.seed_direction,r.seed_id,e.dst_direction,e.dst_id from reach r join edges e on e.src_direction=r.direction and e.src_id=r.id
+ ), requested_key as (
+  select min(direction||':'||id::text) as thread_key from reach where p_thread_key is not null
  ), thread_keys as (
-  select seed_direction,seed_id,min(direction||':'||id::text) as thread_key from reach group by seed_direction,seed_id
+  select seed_direction,seed_id,min(direction||':'||id::text) as thread_key from reach where p_thread_key is null group by seed_direction,seed_id
+  union all
+  select r.direction,r.id,k.thread_key from reach r cross join requested_key k where p_thread_key is not null and k.thread_key=p_thread_key
  ), ranked as (
   select f.*,k.thread_key,count(*) over(partition by k.thread_key) as matching_count,
    count(*) filter(where f.direction='inbound' and f.read_at is null) over(partition by k.thread_key) as matching_unread,
