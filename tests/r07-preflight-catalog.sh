@@ -207,6 +207,7 @@ if a!=b:
     raise SystemExit("R07 restored effective catalog changed")
 print("PASS R07 restored catalog; exact known CHECK associative form only")
 PYRESTORE
+psql_run < tests/i00-cco-minimization.sql
 psql_run < tests/r07-dependency-check.sql
 psql_run -qAt < tests/r07-rollback-guard.sql > "$tmp/restore-rollback.log"
 # Compare ALL blocker counts and pause states against the populated source.

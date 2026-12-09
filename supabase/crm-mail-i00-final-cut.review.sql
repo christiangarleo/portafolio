@@ -854,6 +854,53 @@ begin
 end$cga_minimize$;
 revoke all on function cga_mail_private.minimize_retired_recipients(integer) from public,anon,authenticated,service_role;
 
+-- Prevent application writes from restoring address copies of retired reservations.
+-- Invoker rights are sufficient: postgres and service_role can read the tombstone;
+-- application roles receive no new privileges. Updates use row-level serialization.
+create or replace function cga_mail_private.guard_retired_recipient_copy()
+returns trigger language plpgsql security invoker set search_path='' as $cga_copy_guard$
+declare mid uuid;
+begin
+ if tg_table_name='portfolio_crm_mail_reservation_recipients' then
+  mid:=new.message_id;
+  perform pg_advisory_xact_lock(120039871,20261127);
+  if exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='outbound' and message_id=mid) then
+   raise exception 'cga_retired_mail_id' using errcode='P0001';
+  end if;
+ elsif tg_table_name='portfolio_crm_mail' and tg_op='UPDATE' then
+  if new.recipient is distinct from old.recipient and exists(select 1 from public.portfolio_crm_mail_purge_audit
+   where direction='outbound' and message_id=old.id and recipient_minimized_at is not null) then
+   raise exception 'cga_retired_mail_id' using errcode='P0001';
+  end if;
+ elsif tg_table_name='portfolio_crm_scheduled_mail' then
+  if tg_op='INSERT' then
+   perform pg_advisory_xact_lock(120039871,20261127);
+   if exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='outbound' and message_id=new.id) then
+    raise exception 'cga_retired_mail_id' using errcode='P0001';
+   end if;
+  elsif new.payload is distinct from old.payload and exists(select 1 from public.portfolio_crm_mail_purge_audit
+   where direction='outbound' and message_id=old.id and recipient_minimized_at is not null) then
+   raise exception 'cga_retired_mail_id' using errcode='P0001';
+  end if;
+ end if;
+ return new;
+end$cga_copy_guard$;
+revoke all on function cga_mail_private.guard_retired_recipient_copy() from public,anon,authenticated,service_role;
+drop trigger if exists cga_retired_recipient_snapshot_guard on public.portfolio_crm_mail_reservation_recipients;
+create trigger cga_retired_recipient_snapshot_guard before insert on public.portfolio_crm_mail_reservation_recipients
+ for each row execute function cga_mail_private.guard_retired_recipient_copy();
+drop trigger if exists cga_retired_recipient_primary_guard on public.portfolio_crm_mail;
+create trigger cga_retired_recipient_primary_guard before update of recipient on public.portfolio_crm_mail
+ for each row execute function cga_mail_private.guard_retired_recipient_copy();
+do $cga_schedule_copy_guard$
+begin
+ if to_regclass('public.portfolio_crm_scheduled_mail') is not null then
+  drop trigger if exists cga_retired_recipient_queue_guard on public.portfolio_crm_scheduled_mail;
+  create trigger cga_retired_recipient_queue_guard before insert or update of payload on public.portfolio_crm_scheduled_mail
+   for each row execute function cga_mail_private.guard_retired_recipient_copy();
+ end if;
+end$cga_schedule_copy_guard$;
+
 -- Charge historical one-recipient rows as one; charge new reservations per
 -- recipient, under the same transaction lock as all legacy reservation overloads.
 create or replace function public.cga_mail_recipient_units_24h()

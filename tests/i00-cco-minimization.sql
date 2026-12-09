@@ -1,24 +1,17 @@
 \set ON_ERROR_STOP on
 -- Synthetic post-retirement conformance. No provider activation.
 begin;
+-- Prove missing scheduler catalog fails closed without changing any data.
+alter table public.portfolio_crm_scheduled_mail rename to cga_test_scheduler_hidden;
 do $$begin
- if to_regclass('public.portfolio_crm_scheduled_mail') is null then
-  begin
-   perform cga_mail_private.minimize_retired_recipients(100);
-   raise exception 'missing scheduler catalog was accepted';
-  exception when raise_exception then
-   if sqlerrm<>'schedule_catalog_missing' then raise;end if;
-  end;
- end if;
+ begin
+  perform cga_mail_private.minimize_retired_recipients(100);
+  raise exception 'missing scheduler catalog was accepted';
+ exception when raise_exception then
+  if sqlerrm<>'schedule_catalog_missing' then raise;end if;
+ end;
 end$$;
--- The full R07 fixture already contains the catalog-derived scheduler table.
-create table if not exists public.portfolio_crm_scheduled_mail(
- id uuid primary key,actor_id uuid not null,payload jsonb not null,
- scheduled_at timestamptz not null,created_at timestamptz not null default clock_timestamp(),
- status text not null default 'scheduled' check(status in ('scheduled','dispatching','accepted','failed','uncertain','cancelled')),
- claimed_at timestamptz,finished_at timestamptz,detail text,
- check(jsonb_typeof(payload)='object' and octet_length(payload::text)<=24000 and payload->>'id'=id::text and payload->>'context'='general')
-);
+alter table public.cga_test_scheduler_hidden rename to portfolio_crm_scheduled_mail;
 insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status,created_at,accepted_at)
 select ('a2400000-0000-4000-8000-00000000000'||i)::uuid,
  '00000000-0000-4000-8000-000000000001',
@@ -99,6 +92,29 @@ do $$declare r jsonb;begin
  array['general'],array['to-1@example.invalid'],array['cc-1@example.invalid'],array['bcc-1@example.invalid']);
  if r->>'status'<>'conflict' then raise exception 'minimized retired ID reusable: %',r->>'status';end if;
 end$$;
+-- Service-level writes must not restore a retired recipient copy.
+do $begin
+ begin
+  insert into public.portfolio_crm_mail_reservation_recipients(message_id,additional_to,cc,bcc)
+  values('a2400000-0000-4000-8000-000000000001','{}','{}',array['rehydrated@example.invalid']);
+  raise exception 'retired snapshot reinserted';
+ exception when raise_exception then if sqlerrm<>'cga_retired_mail_id' then raise;end if;end;
+ begin
+  update public.portfolio_crm_mail set recipient='rehydrated@example.invalid' where id='a2400000-0000-4000-8000-000000000001';
+  raise exception 'retired primary address restored';
+ exception when raise_exception then if sqlerrm<>'cga_retired_mail_id' then raise;end if;end;
+ begin
+  update public.portfolio_crm_scheduled_mail set payload=payload||'{"bcc":["rehydrated@example.invalid"]}'::jsonb
+  where id='a2400000-0000-4000-8000-000000000006';
+  raise exception 'retired scheduled copy restored';
+ exception when raise_exception then if sqlerrm<>'cga_retired_mail_id' then raise;end if;end;
+ begin
+  insert into public.portfolio_crm_scheduled_mail(id,actor_id,payload,scheduled_at)
+  values('a2400000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001',
+   '{"id":"a2400000-0000-4000-8000-000000000001","context":"general","recipient":"rehydrated@example.invalid"}',clock_timestamp());
+  raise exception 'retired queue copy recreated';
+ exception when raise_exception then if sqlerrm<>'cga_retired_mail_id' then raise;end if;end;
+end$;
 reset role;
 -- A deliberate release of an exception allows minimization on the next run.
 update public.portfolio_crm_mail_purge_audit set recipient_hold_reason=null,recipient_hold_review_at=null
@@ -109,4 +125,4 @@ do $$begin
  if exists(select 1 from cron.job where jobname='cga-crm-mail-trash-purge' and active) then raise exception 'purge activated';end if;
 end$$;
 rollback;
-select 'PASS CCO minimization: raw primary/extra/terminal queue addresses removed, counts and tombstones preserved, holds/linked/uncertain/recent retained, no quota drift or replay, no activation';
+select 'PASS CCO minimization: raw primary/extra/terminal queue addresses removed, counts and tombstones preserved, holds/linked/uncertain/recent retained, no quota drift, replay or rehydration, no activation';

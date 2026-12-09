@@ -35,6 +35,16 @@ create table public.portfolio_crm_files(
 );
 create table public.portfolio_crm_drafts(user_id uuid primary key,payload jsonb not null,
  constraint portfolio_crm_drafts_payload_check check(jsonb_typeof(payload)='object' and payload->'v'='1'::jsonb));
+create table public.portfolio_crm_scheduled_mail(
+ id uuid primary key,actor_id uuid not null,payload jsonb not null,
+ scheduled_at timestamptz not null,created_at timestamptz not null default clock_timestamp(),
+ status text not null default 'scheduled' check(status in ('scheduled','dispatching','accepted','failed','uncertain','cancelled')),
+ claimed_at timestamptz,finished_at timestamptz,detail text,
+ check(jsonb_typeof(payload)='object' and octet_length(payload::text)<=24000 and payload->>'id'=id::text and payload->>'context'='general')
+);
+alter table public.portfolio_crm_scheduled_mail enable row level security;
+revoke all on public.portfolio_crm_scheduled_mail from public,anon,authenticated;
+grant select,insert,update on public.portfolio_crm_scheduled_mail to service_role;
 create table public.portfolio_crm_inbound_attachments(
  inbound_id uuid not null references public.portfolio_crm_inbound(id) on delete cascade,
  file_id uuid not null references public.portfolio_crm_files(id) on delete cascade,
