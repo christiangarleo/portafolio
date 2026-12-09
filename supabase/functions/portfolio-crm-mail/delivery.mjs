@@ -29,7 +29,7 @@ export async function deliverMail({db,user,input,key,filesEnabled,reply,enqueue=
  if(enqueue){if(!general)return reply(400,{status:"invalid"});return enqueue({id,context:"general",...makeQueuedRecipientPayload(intent),sender,subject,body,categories,...(input.format?{format:input.format}:{}),in_reply_to:replyId});}
  const reserve=multiRecipientEnabled?await db.rpc("cga_reserve_mail_recipients",{p_id:id,p_actor:user.id,p_recipient:recipient,p_lead:general?null:lead,p_subject:subject,p_body:body,p_context:context,p_reply:replyId,p_sender:sender,p_categories:categories,p_additional_to:extra.additional_to,p_cc:extra.cc,p_bcc:extra.bcc}):general?await db.rpc("reserve_portfolio_crm_general_mail",{p_id:id,p_actor:user.id,p_recipient:recipient,p_subject:subject,p_body:body,p_reply:replyId,p_sender:sender,p_categories:categories}):await db.rpc("reserve_portfolio_crm_mail",{p_id:id,p_lead:lead,p_actor:user.id,p_subject:subject,p_body:body,p_context:context,p_sender:sender,p_reply:replyId,p_categories:categories});
  if(reserve.error?.code==="P0001"){
-  const known={cga_retired_mail_id:"conflict",cga_recipient_limit:"limit",cga_recipient_uncertain:"uncertain_previous",cga_recipient_duplicate:"duplicate"};
+  const known={cga_recipient_suppressed:"contact_blocked",cga_retired_mail_id:"conflict",cga_recipient_limit:"limit",cga_recipient_uncertain:"uncertain_previous",cga_recipient_duplicate:"duplicate"};
   if(Object.hasOwn(known,reserve.error.message))return reply(200,{status:known[reserve.error.message]});
  }
  if(reserve.error||!reserve.data)return reply(503,{status:"storage_unavailable"});

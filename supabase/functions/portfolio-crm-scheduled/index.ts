@@ -99,6 +99,8 @@ Deno.serve(async req=>{
  if(typeof input.scheduled_at!=="string"||!Number.isFinite(Date.parse(input.scheduled_at)))return reply(200,{status:"invalid_date"});
  return deliverMail({db,user,input,key:key!,filesEnabled,reply,multiRecipientEnabled,enqueue:async payload=>{
   const r=await db.rpc("cga_enqueue_scheduled_mail",{p_id:payload.id,p_actor:user.id,p_payload:payload,p_when:input.scheduled_at});
+  if(r.error?.code==="P0001"&&r.error.message==="cga_invalid_reply")return reply(200,{status:"invalid_reply"});
+  if(r.error?.code==="P0001"&&r.error.message==="cga_retired_mail_id")return reply(200,{status:"conflict"});
   return r.error?reply(503,{status:"storage_unavailable"}):reply(200,r.data);
  }});
 });

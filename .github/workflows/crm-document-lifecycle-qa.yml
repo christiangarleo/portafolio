@@ -316,6 +316,7 @@ jobs:
           docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/crm-mail-recipients-contract.sql
           docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/i00-cco-retention.sql
           docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/i00-cco-minimization.sql
+          docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/r08-reconciliation.sql
           docker exec -i cga-i00-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/i00-thread-benchmark.sql | tee /tmp/i00-bench.log
           python3 - <<'PY'
           import json

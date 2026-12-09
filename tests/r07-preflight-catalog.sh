@@ -12,6 +12,12 @@ psql_run(){ docker exec -i "$container" psql -X -U postgres -d "$db" -v ON_ERROR
 test "$(psql_run -qAt -c 'show server_version_num')" = 170012
 psql_run < tests/r07-preflight-catalog.sql
 psql_run < tests/r07-preflight-dependencies.sql
+quota_catalog(){ psql_run -qAt -c "select pg_get_functiondef(p.oid) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('reserve_portfolio_crm_general_mail','reserve_portfolio_crm_mail') order by p.proname,pg_get_function_identity_arguments(p.oid)"; }
+quota_catalog > "$tmp/quota-before"
+psql_run < supabase/crm-mail-limit-90.review.sql
+quota_catalog > "$tmp/quota-after"
+cmp "$tmp/quota-before" "$tmp/quota-after"
+echo "PASS R08 recorded quota migration reproduces catalog-shaped legacy RPCs"
 psql_run < tests/r07-preflight-seed.sql
 snapshot(){
  psql_run -qAt <<'SQL'
@@ -67,6 +73,7 @@ cmp "$tmp/before" "$tmp/after-migration"
 echo "PASS R07 preliminary preserved baseline rows"
 psql_run < tests/r07-preflight-check.sql
 psql_run < tests/i00-cco-minimization.sql
+psql_run < tests/r08-reconciliation.sql
 # Catalog-derived scheduler RPCs already loaded; dispatcher is deliberately absent.
 psql_run < tests/r07-dependency-check.sql
 docker cp supabase/crm-mail-i00-rollback-preflight.sql "$container":/tmp/r07-gate.sql
@@ -101,7 +108,8 @@ select jsonb_build_object(
  'inbound_personal_tags',(select jsonb_agg(to_jsonb(m) order by user_id,message_id) from public.portfolio_crm_inbound_personal_tags m),
  'outbound_personal_tags',(select jsonb_agg(to_jsonb(m) order by user_id,message_id) from public.portfolio_crm_outbound_personal_tags m),
  'mailbox_preferences',(select jsonb_agg(to_jsonb(m) order by user_id) from public.portfolio_crm_mailbox_preferences m),
- 'purge_audit',(select jsonb_agg(to_jsonb(m) order by direction,message_id) from public.portfolio_crm_mail_purge_audit m));
+ 'purge_audit',(select jsonb_agg(to_jsonb(m) order by direction,message_id) from public.portfolio_crm_mail_purge_audit m),
+ 'recipient_suppressions',(select jsonb_agg(to_jsonb(m) order by address) from public.portfolio_crm_recipient_suppressions m));
 SQL
 }
 # Compare effective catalog structure as well as all data across reapply.
@@ -172,6 +180,7 @@ snapshot > "$tmp/baseline-restored-migrated"
 cmp "$tmp/before" "$tmp/baseline-restored-migrated"
 psql_run < tests/r07-preflight-check.sql
 psql_run < tests/i00-cco-minimization.sql
+psql_run < tests/r08-reconciliation.sql
 psql_run < tests/r07-dependency-check.sql
 echo "PASS R07 baseline backup restored in new DB and candidate migrations preserve original rows"
 
@@ -208,6 +217,7 @@ if a!=b:
 print("PASS R07 restored catalog; exact known CHECK associative form only")
 PYRESTORE
 psql_run < tests/i00-cco-minimization.sql
+psql_run < tests/r08-reconciliation.sql
 psql_run < tests/r07-dependency-check.sql
 psql_run -qAt < tests/r07-rollback-guard.sql > "$tmp/restore-rollback.log"
 # Compare ALL blocker counts and pause states against the populated source.

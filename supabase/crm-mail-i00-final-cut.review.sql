@@ -1,4 +1,9 @@
 begin;
+-- The installed scheduler is a prerequisite, never silently omit its guards.
+do $cga_require_scheduler$
+begin
+ if to_regclass('public.portfolio_crm_scheduled_mail') is null then raise exception 'schedule_catalog_missing';end if;
+end$cga_require_scheduler$;
 
 create schema if not exists cga_mail_private;
 revoke all on schema cga_mail_private from public,anon,authenticated,service_role;
@@ -701,6 +706,55 @@ create trigger cga_retired_inbound_guard before insert on public.portfolio_crm_i
 
 -- Service-only terminal replay lookup. A signed webhook calls it before reading provider content.
 grant select on public.portfolio_crm_mail_purge_audit to service_role;
+
+-- Explicit opposition/suppression is distinct from a recruitment workflow preference.
+-- An authorized operator records evidence; browser and service cannot mutate it.
+create table if not exists public.portfolio_crm_recipient_suppressions(
+ address text primary key check(address=lower(btrim(address))) check(length(address) between 3 and 254),
+ reason text not null check(reason in ('opposition','withdrawal','provider_suppression')),
+ evidence_id uuid not null,
+ recorded_by uuid not null,
+ recorded_at timestamptz not null default clock_timestamp()
+);
+alter table public.portfolio_crm_recipient_suppressions enable row level security;
+revoke all on public.portfolio_crm_recipient_suppressions from public,anon,authenticated,service_role;
+grant select on public.portfolio_crm_recipient_suppressions to service_role;
+create or replace function cga_mail_private.serialize_suppression()
+returns trigger language plpgsql security invoker set search_path='' as $cga_suppression$
+begin
+ perform pg_advisory_xact_lock(120039871,20261127);
+ if tg_op='DELETE' then return old;end if;
+ return new;
+end$cga_suppression$;
+revoke all on function cga_mail_private.serialize_suppression() from public,anon,authenticated,service_role;
+drop trigger if exists cga_suppression_serialization on public.portfolio_crm_recipient_suppressions;
+create trigger cga_suppression_serialization before insert or update or delete on public.portfolio_crm_recipient_suppressions
+ for each row execute function cga_mail_private.serialize_suppression();
+
+-- Same transaction lock as purge: pending references cannot be created after retirement.
+-- Invoker permissions and existing inbound RLS apply.
+create or replace function cga_mail_private.guard_reply_reference()
+returns trigger language plpgsql security invoker set search_path='' as $cga_reply_guard$
+declare ref text;
+begin
+ if tg_table_name='portfolio_crm_drafts' then ref:=new.payload->>'reply';
+ elsif tg_table_name='portfolio_crm_scheduled_mail' then
+  if new.status not in ('scheduled','dispatching','uncertain') then return new;end if;
+  ref:=new.payload->>'in_reply_to';
+ end if;
+ if ref is null then return new;end if;
+ if ref !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then raise exception 'cga_invalid_reply' using errcode='P0001';end if;
+ perform pg_advisory_xact_lock(120039871,20261127);
+ if not exists(select 1 from public.portfolio_crm_inbound where id=ref::uuid) then raise exception 'cga_invalid_reply' using errcode='P0001';end if;
+ return new;
+end$cga_reply_guard$;
+revoke all on function cga_mail_private.guard_reply_reference() from public,anon,authenticated,service_role;
+drop trigger if exists cga_draft_reply_guard on public.portfolio_crm_drafts;
+create trigger cga_draft_reply_guard before insert or update of payload on public.portfolio_crm_drafts
+ for each row execute function cga_mail_private.guard_reply_reference();
+drop trigger if exists cga_schedule_reply_guard on public.portfolio_crm_scheduled_mail;
+create trigger cga_schedule_reply_guard before insert or update of payload,status on public.portfolio_crm_scheduled_mail
+ for each row execute function cga_mail_private.guard_reply_reference();
 create or replace function public.cga_is_retired_inbound(p_provider_id text)
 returns boolean language plpgsql stable security invoker set search_path='' as $$
 begin
@@ -726,6 +780,8 @@ begin
     and m.lead_id is null and m.outbound_id is null and m.attachment_count=0
     and not exists(select 1 from public.portfolio_crm_inbound_attachments a where a.inbound_id=m.id)
     and not exists(select 1 from public.portfolio_crm_mail o where o.in_reply_to=m.id)
+    and not exists(select 1 from public.portfolio_crm_scheduled_mail q where q.status in ('scheduled','dispatching','uncertain') and lower(q.payload->>'in_reply_to')=m.id::text)
+    and not exists(select 1 from public.portfolio_crm_drafts d where lower(d.payload->>'reply')=m.id::text)
   order by s.deleted_at,m.id limit p_limit for update of m,s skip locked
  loop
   begin
@@ -744,6 +800,9 @@ begin
     and m.context='general' and m.lead_id is null and m.reply_address is null and m.in_reply_to is null
     and s.purged_at is null
     and not exists(select 1 from public.portfolio_crm_inbound i where i.outbound_id=m.id)
+    and m.body not like '[CGA-FILES-V1]%'
+    and not exists(select 1 from public.portfolio_crm_scheduled_mail q where q.id=m.id and
+     (q.payload->>'format'='cga-files-v1' or q.payload->>'body' like '[CGA-FILES-V1]%'))
     -- Multi-recipient snapshots are immutable reservation metadata, not message content.
     -- Preserve them; the purged state closes owner detail access and permanently retires the ID.
   order by s.deleted_at,m.id limit p_limit for update of m,s skip locked
@@ -800,6 +859,7 @@ create or replace function cga_mail_private.minimize_retired_recipients(p_limit 
 returns jsonb language plpgsql security invoker set search_path='' as $cga_minimize$
 declare r record; q record; units smallint; changed integer:=0; skipped integer:=0;
  as_of timestamptz:=clock_timestamp(); overdue bigint; review_due bigint;
+ queue_changed integer:=0; queue_overdue bigint; queue_missing_finish bigint;
 begin
  if current_user<>'postgres' then raise exception 'forbidden';end if;
  if p_limit is null or p_limit<1 or p_limit>500 then raise exception 'invalid_limit';end if;
@@ -844,13 +904,60 @@ begin
   exception when lock_not_available or foreign_key_violation then skipped:=skipped+1;
   end;
  end loop;
+
+ -- Terminal failed/cancelled jobs without a reservation have their own copy of personal data.
+ -- A seven-day grace period after finish; keep a permanent outbound UUID tombstone.
+ for q in
+  select j.id,j.actor_id,j.status,j.finished_at,j.payload
+  from public.portfolio_crm_scheduled_mail j
+  where j.status in ('cancelled','failed') and j.finished_at<=as_of-interval '7 days'
+   and not exists(select 1 from public.portfolio_crm_mail m where m.id=j.id)
+   and not exists(select 1 from public.portfolio_crm_mail_purge_audit a where a.direction='outbound' and a.message_id=j.id
+     and (a.recipient_minimized_at is not null or a.recipient_hold_reason is not null))
+   and not exists(select 1 from public.portfolio_crm_drafts d where d.payload->>'attempt'=j.id::text)
+   and j.payload->>'in_reply_to' is null
+   and j.payload->>'format' is distinct from 'cga-files-v1'
+   and coalesce(j.payload->>'body','') not like '[CGA-FILES-V1]%'
+  order by j.finished_at,j.id limit p_limit for update of j skip locked
+ loop
+  begin
+   if q.payload->>'recipient_contract'='multi-v1' then
+    if coalesce(q.payload->>'primary_recipient','')='' or
+     jsonb_typeof(q.payload->'additional_to') is distinct from 'array' or
+     jsonb_typeof(q.payload->'cc') is distinct from 'array' or
+     jsonb_typeof(q.payload->'bcc') is distinct from 'array' then
+      skipped:=skipped+1;continue;
+    end if;
+    units:=1+jsonb_array_length(q.payload->'additional_to')+jsonb_array_length(q.payload->'cc')+jsonb_array_length(q.payload->'bcc');
+   elsif q.payload->>'recipient_contract' is null and coalesce(q.payload->>'recipient','')<>'' then
+    units:=1;
+   else skipped:=skipped+1;continue;
+   end if;
+   if units not between 1 and 10 then skipped:=skipped+1;continue;end if;
+   update public.portfolio_crm_scheduled_mail set payload=jsonb_build_object(
+    'id',q.id::text,'context','general','sender',q.payload->>'sender','recipient','[Destinatario eliminado]',
+    'subject','[Mensaje eliminado]','body','[Contenido eliminado]') where id=q.id;
+   insert into public.portfolio_crm_mail_purge_audit(direction,message_id,deleted_at,deleted_by,reason,recipient_minimized_at,recipient_units)
+    values('outbound',q.id,q.finished_at,q.actor_id,'retention_7d',as_of,units)
+    on conflict(direction,message_id) do update set recipient_minimized_at=excluded.recipient_minimized_at,recipient_units=excluded.recipient_units;
+   queue_changed:=queue_changed+1;
+  exception when lock_not_available or foreign_key_violation then skipped:=skipped+1;
+  end;
+ end loop;
+ select count(*) filter(where j.finished_at<=as_of-interval '30 days'),count(*) filter(where j.finished_at is null)
+ into queue_overdue,queue_missing_finish
+ from public.portfolio_crm_scheduled_mail j
+ where j.status in ('cancelled','failed')
+ and not exists(select 1 from public.portfolio_crm_mail m where m.id=j.id)
+ and not exists(select 1 from public.portfolio_crm_mail_purge_audit a where a.direction='outbound' and a.message_id=j.id and a.recipient_minimized_at is not null);
  -- An overdue hold is escalated, not automatically released.
  select count(*) into overdue from public.portfolio_crm_mail_purge_audit
   where direction='outbound' and recipient_minimized_at is null and purged_at<=as_of-interval '30 days';
  select count(*) into review_due from public.portfolio_crm_mail_purge_audit
   where direction='outbound' and recipient_minimized_at is null and recipient_hold_reason is not null and recipient_hold_review_at<=as_of;
  return jsonb_build_object('minimized',changed,'skipped_locked_or_changed',skipped,
-  'overdue_unminimized',overdue,'holds_review_due',review_due);
+  'overdue_unminimized',overdue,'holds_review_due',review_due,
+  'queue_minimized',queue_changed,'queue_overdue_unminimized',queue_overdue,'queue_missing_finished_at',queue_missing_finish);
 end$cga_minimize$;
 revoke all on function cga_mail_private.minimize_retired_recipients(integer) from public,anon,authenticated,service_role;
 
@@ -867,6 +974,9 @@ begin
   if exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='outbound' and message_id=mid) then
    raise exception 'cga_retired_mail_id' using errcode='P0001';
   end if;
+  if exists(select 1 from public.portfolio_crm_recipient_suppressions x join unnest(new.additional_to||new.cc||new.bcc) a on x.address=lower(btrim(a))) then
+   raise exception 'cga_recipient_suppressed' using errcode='P0001';
+  end if;
  elsif tg_table_name='portfolio_crm_mail' and tg_op='UPDATE' then
   if new.recipient is distinct from old.recipient and exists(select 1 from public.portfolio_crm_mail_purge_audit
    where direction='outbound' and message_id=old.id and recipient_minimized_at is not null) then
@@ -878,7 +988,8 @@ begin
    if exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='outbound' and message_id=new.id) then
     raise exception 'cga_retired_mail_id' using errcode='P0001';
    end if;
-  elsif new.payload is distinct from old.payload and exists(select 1 from public.portfolio_crm_mail_purge_audit
+  elsif new.id is distinct from old.id then raise exception 'cga_immutable_queue_id' using errcode='P0001';
+  elsif (new.payload is distinct from old.payload or new.status is distinct from old.status) and exists(select 1 from public.portfolio_crm_mail_purge_audit
    where direction='outbound' and message_id=old.id and recipient_minimized_at is not null) then
    raise exception 'cga_retired_mail_id' using errcode='P0001';
   end if;
@@ -894,11 +1005,10 @@ create trigger cga_retired_recipient_primary_guard before update of recipient on
  for each row execute function cga_mail_private.guard_retired_recipient_copy();
 do $cga_schedule_copy_guard$
 begin
- if to_regclass('public.portfolio_crm_scheduled_mail') is not null then
-  drop trigger if exists cga_retired_recipient_queue_guard on public.portfolio_crm_scheduled_mail;
-  create trigger cga_retired_recipient_queue_guard before insert or update of payload on public.portfolio_crm_scheduled_mail
-   for each row execute function cga_mail_private.guard_retired_recipient_copy();
- end if;
+ if to_regclass('public.portfolio_crm_scheduled_mail') is null then raise exception 'schedule_catalog_missing';end if;
+ drop trigger if exists cga_retired_recipient_queue_guard on public.portfolio_crm_scheduled_mail;
+ create trigger cga_retired_recipient_queue_guard before insert or update of payload,status,id on public.portfolio_crm_scheduled_mail
+  for each row execute function cga_mail_private.guard_retired_recipient_copy();
 end$cga_schedule_copy_guard$;
 
 -- Charge historical one-recipient rows as one; charge new reservations per
@@ -918,6 +1028,9 @@ create or replace function cga_mail_private.guard_recipient_insert()
 returns trigger language plpgsql security definer set search_path='' as $$
 begin
  perform pg_advisory_xact_lock(120039871,20261127);
+ if exists(select 1 from public.portfolio_crm_recipient_suppressions x where x.address=lower(btrim(new.recipient))) then
+  raise exception 'cga_recipient_suppressed' using errcode='P0001';
+ end if;
  if new.created_at>clock_timestamp()-interval '24 hours' and public.cga_mail_recipient_units_24h()>=90 then
   raise exception 'cga_recipient_limit' using errcode='P0001';
  end if;
@@ -977,6 +1090,7 @@ begin
   -- No new associations: only the primary lead is linked by the legacy RPC.
   if p_context<>'general' and exists(select 1 from public.portfolio_cv_leads where lower(btrim(email))=any(extras) and contact_preference='empresa_contacta' and contact_override_at is null) then return jsonb_build_object('status','contact_blocked');end if;
   if p_context<>'general' and exists(select 1 from public.portfolio_cv_leads where lower(btrim(email))=any(extras) and coalesce(decision_status,'pendiente') not in ('avanzar','rechazada')) then return jsonb_build_object('status','decision_changed');end if;
+  if exists(select 1 from public.portfolio_crm_recipient_suppressions x where x.address=any(array[primary_address]||extras)) then return jsonb_build_object('status','contact_blocked');end if;
   if public.cga_mail_recipient_units_24h()+1+cardinality(extras)>90 then return jsonb_build_object('status','limit');end if;
   all_addresses:=array[primary_address]||extras;
   if exists(select 1 from public.portfolio_crm_mail m left join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
