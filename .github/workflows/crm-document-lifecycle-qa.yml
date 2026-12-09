@@ -56,6 +56,11 @@ jobs:
           node --check supabase/functions/portfolio-document-expiry/cleanup.mjs
           node --test tests/document-lifecycle.test.mjs tests/share-library-ui.test.mjs tests/share-issue-error.test.mjs tests/document-share-cross-component.test.mjs tests/crm-maintenance-ui.test.mjs
 
+      - name: Exact TypeScript handlers on Deno (fixture imports, no runtime network)
+        run: |
+          npm exec --yes --package=deno@2.4.5 -- deno --version
+          npm exec --yes --package=deno@2.4.5 -- deno test --no-check --no-prompt --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,RESEND_CRM_API_KEY,PORTFOLIO_CRM_MAIL_ENABLED,PORTFOLIO_CRM_MULTI_RECIPIENT_ENABLED,RESEND_CRM_INBOUND_WEBHOOK_SECRET,RESEND_CRM_INBOUND_ATTACHMENTS_ENABLED,PORTFOLIO_CRM_FILES_ENABLED --import-map=tests/deno-edge-import-map.json tests/deno-edge-handlers.test.ts
+
       - name: Render real library in an isolated browser with synthetic grants
         run: |
           python3 - <<'PY'

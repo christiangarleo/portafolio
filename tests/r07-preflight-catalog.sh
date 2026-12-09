@@ -128,7 +128,9 @@ catalog_snapshot(){
  psql_run -qAt <<'SQL'
 with namespaces as (select oid,nspname from pg_namespace where nspname in ('public','cga_mail_private','cga_mail_schedule_private','cga_document_private'))
 select jsonb_build_object(
- 'relations',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,c.relkind,c.relrowsecurity,c.relforcerowsecurity,case when c.relacl is null then null else array(select acl::text from unnest(c.relacl) acl order by acl::text collate "C")::text end) order by n.nspname,c.relname) from pg_class c join namespaces n on n.oid=c.relnamespace where c.relkind in ('r','p','v','m','S')),
+ 'schemas',(select jsonb_agg(jsonb_build_array(n.nspname,pg_get_userbyid(p.nspowner),array(select acl::text from unnest(coalesce(p.nspacl,acldefault('n'::"char",p.nspowner))) acl order by acl::text collate "C")::text) order by n.nspname) from namespaces n join pg_namespace p on p.oid=n.oid),
+ 'default_acls',(select jsonb_agg(jsonb_build_array(pg_get_userbyid(d.defaclrole),coalesce(n.nspname,''),d.defaclobjtype,array(select acl::text from unnest(d.defaclacl) acl order by acl::text collate "C")::text) order by pg_get_userbyid(d.defaclrole),coalesce(n.nspname,''),d.defaclobjtype) from pg_default_acl d left join pg_namespace n on n.oid=d.defaclnamespace where d.defaclnamespace=0 or n.nspname in(select nspname from namespaces)),
+ 'relations',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,c.relkind,c.relrowsecurity,c.relforcerowsecurity,pg_get_userbyid(c.relowner),array(select acl::text from unnest(coalesce(c.relacl,acldefault(case when c.relkind='S' then 's'::"char" else 'r'::"char" end,c.relowner))) acl order by acl::text collate "C")::text) order by n.nspname,c.relname) from pg_class c join namespaces n on n.oid=c.relnamespace where c.relkind in ('r','p','v','m','S')),
  'columns',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,case when a.attacl is null then null else array(select acl::text from unnest(a.attacl) acl order by acl::text collate "C")::text end,pg_get_expr(d.adbin,d.adrelid)) order by n.nspname,c.relname,a.attnum) from pg_class c join namespaces n on n.oid=c.relnamespace join pg_attribute a on a.attrelid=c.oid and a.attnum>0 and not a.attisdropped left join pg_attrdef d on d.adrelid=c.oid and d.adnum=a.attnum where c.relkind in ('r','p','v','m')),
  'constraints',(select jsonb_agg(jsonb_build_array(n.nspname,c.relname,k.conname,pg_get_constraintdef(k.oid)) order by n.nspname,c.relname,k.conname) from pg_constraint k join pg_class c on c.oid=k.conrelid join namespaces n on n.oid=c.relnamespace),
  'indexes',(select jsonb_agg(jsonb_build_array(schemaname,tablename,indexname,indexdef) order by schemaname,tablename,indexname) from pg_indexes where schemaname in (select nspname from namespaces)),
@@ -140,12 +142,40 @@ SQL
 }
 new_snapshot > "$tmp/before-reapply"
 catalog_snapshot > "$tmp/catalog-before-reapply"
+# Prove the reported owner-only/NULL equivalence using PostgreSQL itself.
+# Deliberately add a grant in the disposable fixture and require a changed snapshot.
+psql_run -qAt <<'SQL'
+do $acl_proof$
+declare r record; role_name text; privilege_name text;
+begin
+ for r in select oid,relowner,relacl from pg_class where oid in
+  ('cga_mail_private.recipient_hold_events'::regclass,'cga_mail_private.active_recipient_holds'::regclass)
+ loop
+  if coalesce(r.relacl,acldefault('r',r.relowner)) is distinct from acldefault('r',r.relowner)
+   then raise exception 'hold relation has unexpected explicit grant';end if;
+  foreach role_name in array array['anon','authenticated','service_role'] loop
+   foreach privilege_name in array array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'] loop
+    if has_table_privilege(role_name,r.oid,privilege_name) then raise exception 'hold relation accessible to %',role_name;end if;
+   end loop;
+  end loop;
+ end loop;
+end$acl_proof$;
+SQL
+psql_run -c 'grant select on cga_mail_private.recipient_hold_events to authenticated'
+catalog_snapshot > "$tmp/catalog-with-unauthorized-grant"
+if cmp -s "$tmp/catalog-before-reapply" "$tmp/catalog-with-unauthorized-grant"; then echo "ACL regression escaped comparison"; exit 1; fi
+psql_run -c 'revoke select on cga_mail_private.recipient_hold_events from authenticated'
+catalog_snapshot > "$tmp/catalog-after-acl-probe"
+cmp "$tmp/catalog-before-reapply" "$tmp/catalog-after-acl-probe"
+echo "PASS R07 owner-default ACL equivalence and real unauthorized grant negative"
 psql_run < supabase/crm-mail-i00-final-cut.review.sql
 psql_run < supabase/crm-mail-schedule-actions.review.sql
 new_snapshot > "$tmp/after-reapply"
 cmp "$tmp/before-reapply" "$tmp/after-reapply"
 catalog_snapshot > "$tmp/catalog-after-reapply"
-# ACL arrays are unordered grants; retain each grantor, grantee, permission and grant option.
+# NULL relation/schema ACL represents PostgreSQL's built-in acldefault for the actual owner/type.
+# Compare canonical effective grants, including owner, grantor, grantee, privileges and grant option.
+# Column/function ACL comparisons and CHECK normalization remain strict.
 # Emit exact semantic differences rather than an opaque byte offset on failure.
 python3 - "$tmp/catalog-before-reapply" "$tmp/catalog-after-reapply" <<'PY'
 import json,sys
@@ -225,7 +255,7 @@ if a!=b:
         if x!=y:
             print("R07_RESTORE_CATALOG_DIFF",section,"removed",list((x-y).elements()),"added",list((y-x).elements()),flush=True)
     raise SystemExit("R07 restored effective catalog changed")
-print("PASS R07 restored catalog; exact known CHECK associative form only")
+print("PASS R07 restored catalog; effective relation/schema ACLs and exact known CHECK associative form")
 PYRESTORE
 psql_run < tests/i00-cco-minimization.sql
 psql_run < tests/r08-reconciliation.sql

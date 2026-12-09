@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "jsr:@supabase/functions-js/edge-runtime.d.ts": "./deno-edge-types.ts",
+    "npm:@supabase/supabase-js@2.57.0": "./deno-edge-db.ts"
+  }
+}
