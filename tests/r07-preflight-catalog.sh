@@ -66,6 +66,7 @@ snapshot > "$tmp/after-migration"
 cmp "$tmp/before" "$tmp/after-migration"
 echo "PASS R07 preliminary preserved baseline rows"
 psql_run < tests/r07-preflight-check.sql
+psql_run < tests/i00-cco-minimization.sql
 # Catalog-derived scheduler RPCs already loaded; dispatcher is deliberately absent.
 psql_run < tests/r07-dependency-check.sql
 docker cp supabase/crm-mail-i00-rollback-preflight.sql "$container":/tmp/r07-gate.sql
@@ -170,6 +171,7 @@ psql_run < supabase/crm-mail-schedule-actions.review.sql
 snapshot > "$tmp/baseline-restored-migrated"
 cmp "$tmp/before" "$tmp/baseline-restored-migrated"
 psql_run < tests/r07-preflight-check.sql
+psql_run < tests/i00-cco-minimization.sql
 psql_run < tests/r07-dependency-check.sql
 echo "PASS R07 baseline backup restored in new DB and candidate migrations preserve original rows"
 

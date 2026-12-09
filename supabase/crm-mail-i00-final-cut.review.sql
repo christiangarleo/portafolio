@@ -779,6 +779,81 @@ alter table public.portfolio_crm_mail_reservation_recipients enable row level se
 revoke all on public.portfolio_crm_mail_reservation_recipients from public,anon,authenticated,service_role;
 grant select,insert on public.portfolio_crm_mail_reservation_recipients to service_role;
 
+-- Candidate-only post-retirement address minimization. No new cron or grants.
+-- Retain non-address evidence. Explicit holds require documented reason and review date.
+alter table public.portfolio_crm_mail_purge_audit
+ add column if not exists recipient_minimized_at timestamptz,
+ add column if not exists recipient_units smallint check(recipient_units between 1 and 10),
+ add column if not exists recipient_hold_reason text check(recipient_hold_reason in ('legal_obligation','dispute','reconciliation','linked_history')),
+ add column if not exists recipient_hold_review_at timestamptz;
+do $cga_recipient_retention_shape$
+begin
+ if not exists(select 1 from pg_constraint where conrelid='public.portfolio_crm_mail_purge_audit'::regclass and conname='cga_recipient_minimization_pair') then
+  alter table public.portfolio_crm_mail_purge_audit add constraint cga_recipient_minimization_pair check((recipient_minimized_at is null)=(recipient_units is null));
+ end if;
+ if not exists(select 1 from pg_constraint where conrelid='public.portfolio_crm_mail_purge_audit'::regclass and conname='cga_recipient_hold_pair') then
+  alter table public.portfolio_crm_mail_purge_audit add constraint cga_recipient_hold_pair check((recipient_hold_reason is null)=(recipient_hold_review_at is null));
+ end if;
+end$cga_recipient_retention_shape$;
+
+create or replace function cga_mail_private.minimize_retired_recipients(p_limit integer default 100)
+returns jsonb language plpgsql security invoker set search_path='' as $cga_minimize$
+declare r record; q record; units smallint; changed integer:=0; skipped integer:=0;
+ as_of timestamptz:=clock_timestamp(); overdue bigint; review_due bigint;
+begin
+ if current_user<>'postgres' then raise exception 'forbidden';end if;
+ if p_limit is null or p_limit<1 or p_limit>500 then raise exception 'invalid_limit';end if;
+ if to_regclass('public.portfolio_crm_scheduled_mail') is null then raise exception 'schedule_catalog_missing';end if;
+ perform pg_advisory_xact_lock(120039871,20261127);
+ for r in
+  select m.id,m.actor_id,m.sender,m.status
+  from public.portfolio_crm_mail m
+  join public.portfolio_crm_outbound_state s on s.message_id=m.id
+  join public.portfolio_crm_mail_purge_audit a on a.direction='outbound' and a.message_id=m.id
+  where s.purged_at is not null and s.purged_at<=as_of and a.purged_at<=as_of
+   and a.recipient_minimized_at is null and a.recipient_hold_reason is null
+   and m.status in ('accepted','failed')
+   and m.created_at<=as_of-interval '24 hours' and coalesce(m.accepted_at,m.created_at)<=as_of-interval '24 hours'
+   and m.context='general' and m.lead_id is null and m.reply_address is null and m.in_reply_to is null
+   and m.subject='[Mensaje eliminado]' and m.body='[Contenido eliminado]'
+   and not exists(select 1 from public.portfolio_crm_inbound i where i.outbound_id=m.id)
+   and not exists(select 1 from public.portfolio_crm_drafts d where d.payload->>'attempt'=m.id::text)
+   and not exists(select 1 from public.portfolio_crm_scheduled_mail j where j.id=m.id
+    and (j.actor_id is distinct from m.actor_id or j.status is distinct from m.status or j.finished_at is null or j.finished_at>as_of-interval '24 hours'))
+  order by a.purged_at,m.id limit p_limit for update of m,s,a skip locked
+ loop
+  begin
+   select j.id,j.actor_id,j.status,j.finished_at into q
+    from public.portfolio_crm_scheduled_mail j where j.id=r.id for update nowait;
+   if found then
+    if q.actor_id is distinct from r.actor_id or q.status is distinct from r.status or q.finished_at is null or q.finished_at>as_of-interval '24 hours' then
+     skipped:=skipped+1;continue;
+    end if;
+    -- Terminal queue copy: preserve status, times and non-deliverable redacted payload.
+    update public.portfolio_crm_scheduled_mail set payload=jsonb_build_object(
+     'id',r.id::text,'context','general','sender',r.sender,'recipient','[Destinatario eliminado]',
+     'subject','[Mensaje eliminado]','body','[Contenido eliminado]') where id=r.id;
+   end if;
+   select (1+coalesce((select cardinality(x.additional_to)+cardinality(x.cc)+cardinality(x.bcc)
+    from public.portfolio_crm_mail_reservation_recipients x where x.message_id=r.id),0))::smallint into units;
+   delete from public.portfolio_crm_mail_reservation_recipients where message_id=r.id;
+   update public.portfolio_crm_mail set recipient='[Destinatario eliminado]' where id=r.id;
+   update public.portfolio_crm_mail_purge_audit set recipient_minimized_at=as_of,recipient_units=units
+    where direction='outbound' and message_id=r.id;
+   changed:=changed+1;
+  exception when lock_not_available or foreign_key_violation then skipped:=skipped+1;
+  end;
+ end loop;
+ -- An overdue hold is escalated, not automatically released.
+ select count(*) into overdue from public.portfolio_crm_mail_purge_audit
+  where direction='outbound' and recipient_minimized_at is null and purged_at<=as_of-interval '30 days';
+ select count(*) into review_due from public.portfolio_crm_mail_purge_audit
+  where direction='outbound' and recipient_minimized_at is null and recipient_hold_reason is not null and recipient_hold_review_at<=as_of;
+ return jsonb_build_object('minimized',changed,'skipped_locked_or_changed',skipped,
+  'overdue_unminimized',overdue,'holds_review_due',review_due);
+end$cga_minimize$;
+revoke all on function cga_mail_private.minimize_retired_recipients(integer) from public,anon,authenticated,service_role;
+
 -- Charge historical one-recipient rows as one; charge new reservations per
 -- recipient, under the same transaction lock as all legacy reservation overloads.
 create or replace function public.cga_mail_recipient_units_24h()
