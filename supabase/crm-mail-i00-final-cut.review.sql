@@ -1024,6 +1024,7 @@ grant execute on function public.cga_mail_recipient_units_24h() to service_role;
 
 -- Older reservation callers must not bypass the weighted quota or retry an
 -- address that occurred only as a hidden/copy recipient in an earlier message.
+create index if not exists cga_mail_unsettled_recipient_idx on public.portfolio_crm_mail((lower(btrim(recipient)))) where status in ('pending','uncertain');
 create or replace function cga_mail_private.guard_recipient_insert()
 returns trigger language plpgsql security definer set search_path='' as $$
 begin
@@ -1034,8 +1035,11 @@ begin
  if new.created_at>clock_timestamp()-interval '24 hours' and public.cga_mail_recipient_units_24h()>=90 then
   raise exception 'cga_recipient_limit' using errcode='P0001';
  end if;
- if exists(select 1 from public.portfolio_crm_mail m join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
-   where lower(btrim(new.recipient))=any(r.additional_to||r.cc||r.bcc) and m.status in ('pending','uncertain') and m.created_at>clock_timestamp()-interval '24 hours') then
+ -- The quota window is not a reconciliation deadline.
+ if exists(select 1 from public.portfolio_crm_mail m
+   where lower(btrim(m.recipient))=lower(btrim(new.recipient)) and m.status in ('pending','uncertain'))
+ or exists(select 1 from public.portfolio_crm_mail m join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
+   where lower(btrim(new.recipient))=any(r.additional_to||r.cc||r.bcc) and m.status in ('pending','uncertain')) then
   raise exception 'cga_recipient_uncertain' using errcode='P0001';
  end if;
  if exists(select 1 from public.portfolio_crm_mail m join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
@@ -1095,7 +1099,7 @@ begin
   all_addresses:=array[primary_address]||extras;
   if exists(select 1 from public.portfolio_crm_mail m left join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
    where (lower(btrim(m.recipient))=any(all_addresses) or all_addresses&&(coalesce(r.additional_to,'{}')||coalesce(r.cc,'{}')||coalesce(r.bcc,'{}')))
-   and m.status in ('pending','uncertain') and m.created_at>clock_timestamp()-interval '24 hours') then return jsonb_build_object('status','uncertain_previous');end if;
+   and m.status in ('pending','uncertain')) then return jsonb_build_object('status','uncertain_previous');end if;
   if exists(select 1 from public.portfolio_crm_mail m left join public.portfolio_crm_mail_reservation_recipients r on r.message_id=m.id
    where (lower(btrim(m.recipient))=any(all_addresses) or all_addresses&&(coalesce(r.additional_to,'{}')||coalesce(r.cc,'{}')||coalesce(r.bcc,'{}')))
    and m.status='accepted' and m.sender=p_sender and m.subject=p_subject and m.body=p_body and m.created_at>clock_timestamp()-interval '10 minutes') then return jsonb_build_object('status','duplicate');end if;

@@ -33,3 +33,10 @@ export function createDraftStore({sb,actor,accounts}){
  async function remove(){guard();if(!loaded||busy)throw Error("Guardado no disponible.");if(!revision)return;busy=true;try{const r=await sb.from(table).delete().eq("user_id",owner).eq("revision",revision).select("revision").maybeSingle();guard();if(r.error||r.data?.revision!==revision)throw Error("No se pudo descartar el borrador guardado.");revision=null;baseline="";}finally{busy=false;}}
  return {load,save,remove};
 }
+
+// Definitive rejection of a fresh request can release its draft. Never discard
+// a previous ambiguous attempt solely on a later validation/conflict result.
+const preReservationRejections=new Set(["invalid_recipients","multi_recipient_disabled","schedule_disabled","invalid_date","invalid","invalid_category","files_not_configured","invalid_files","contact_blocked","decision_changed","limit","duplicate","failed","invalid_reply","sender_not_configured","invalid_sender","sender_mismatch","invalid_email","unavailable","uncertain_previous","recipient_changed"]);
+export function canReleaseDraftAttempt(status,previousAttempt){
+ return status==="failed"||(!previousAttempt&&preReservationRejections.has(status));
+}

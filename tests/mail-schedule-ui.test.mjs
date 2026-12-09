@@ -15,3 +15,10 @@ test("reject nonexistent and ambiguous DST wall times",()=>{
  assert.throws(()=>resolveWallTime("2027-11-07T01:30","America/New_York"),/ambigua/);
  assert.throws(()=>resolveWallTime("2027-02-30T09:00","UTC"));
 });
+
+test("scheduled list projection hides extra recipients; explicit detail retains them",async()=>{
+ const {scheduledMailView}=await import("../supabase/functions/portfolio-crm-scheduled/schedule-view.mjs");
+ const row={id:"fixture",status:"scheduled",scheduled_at:"2027-01-01T00:00:00Z",payload:{recipient_contract:"multi-v1",recipient:"",primary_recipient:"primary@example.invalid",additional_to:["other@example.invalid"],cc:["copy@example.invalid"],bcc:["hidden@example.invalid"],subject:"Fixture"}};
+ const list=scheduledMailView(row);assert.equal(list.has_recipient_groups,true);assert.equal(list.recipient,"primary@example.invalid");assert.equal(Object.hasOwn(list,"recipient_groups"),false);assert.ok(!JSON.stringify(list).includes("hidden@example.invalid"));
+ assert.deepEqual(scheduledMailView(row,true).recipient_groups.bcc,["hidden@example.invalid"]);
+});

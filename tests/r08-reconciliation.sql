@@ -80,5 +80,33 @@ do $r08_replay$begin
  exception when raise_exception then if sqlerrm<>'cga_invalid_reply' then raise;end if;end;
 end$r08_replay$;
 reset role;
+
+-- An aged ambiguous reservation remains blocked until a terminal result is established.
+insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status,created_at)
+values('a3700000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','r08-aged-primary@example.invalid','hola@christianarleo.com','Ambiguous','Synthetic body','general','uncertain',now()-interval '3 days');
+insert into public.portfolio_crm_mail_reservation_recipients(message_id,additional_to,cc,bcc)
+values('a3700000-0000-4000-8000-000000000001','{}','{}',array['r08-aged-hidden@example.invalid']);
+set role service_role;
+do $r08_unsettled$declare a uuid:='00000000-0000-4000-8000-000000000001'; r jsonb; u bigint;begin
+ u:=public.cga_mail_recipient_units_24h();
+ r:=public.cga_reserve_mail_recipients('a3700000-0000-4000-8000-000000000002',a,'r08-aged-primary@example.invalid',null,'New','Body','general',null,'hola@christianarleo.com',array['general'],'{}','{}','{}');
+ if r->>'status'<>'uncertain_previous' then raise exception 'aged primary allowed';end if;
+ r:=public.cga_reserve_mail_recipients('a3700000-0000-4000-8000-000000000003',a,'r08-other@example.invalid',null,'New','Body','general',null,'hola@christianarleo.com',array['general'],'{}','{}',array['r08-aged-hidden@example.invalid']);
+ if r->>'status'<>'uncertain_previous' then raise exception 'aged hidden address allowed';end if;
+ begin
+  perform public.reserve_portfolio_crm_general_mail('a3700000-0000-4000-8000-000000000004',a,'r08-aged-primary@example.invalid','New','Body',null,'hola@christianarleo.com',array['general']);
+  raise exception 'legacy aged primary allowed';
+ exception when raise_exception then if sqlerrm<>'cga_recipient_uncertain' then raise;end if;end;
+ begin
+  perform public.reserve_portfolio_crm_general_mail('a3700000-0000-4000-8000-000000000005',a,'r08-aged-hidden@example.invalid','New','Body',null,'hola@christianarleo.com',array['general']);
+  raise exception 'legacy aged hidden allowed';
+ exception when raise_exception then if sqlerrm<>'cga_recipient_uncertain' then raise;end if;end;
+ if public.cga_mail_recipient_units_24h()<>u then raise exception 'unresolved block changed quota';end if;
+ -- Fixture-only transition; no provider call or production reconciliation.
+ update public.portfolio_crm_mail set status='failed' where id='a3700000-0000-4000-8000-000000000001';
+ r:=public.cga_reserve_mail_recipients('a3700000-0000-4000-8000-000000000006',a,'r08-aged-primary@example.invalid',null,'New after terminal','Body','general',null,'hola@christianarleo.com',array['general'],'{}','{}','{}');
+ if r->>'status'<>'reserved' then raise exception 'terminal settlement still blocked: %',r;end if;
+end$r08_unsettled$;
+reset role;
 rollback;
-select 'PASS R08 targeted: explicit suppression, legacy path, orphan queue retirement, pending reply/draft and attachment envelope protected, no reactivation';
+select 'PASS R08 targeted: aged unresolved primary/CCO blocked until terminal evidence, explicit suppression, legacy path, orphan queue retirement, pending reply/draft and attachment envelope protected, no reactivation';

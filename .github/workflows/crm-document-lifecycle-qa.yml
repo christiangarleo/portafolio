@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, verified prior CI
         with:
           persist-credentials: false
       - name: Verify checked-out candidate identity
@@ -21,13 +21,16 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            test "$(git cat-file -p HEAD | sed -n '/^$/q;s/^parent //p')" = "$(printf '%s\n%s' "$PR_BASE_SHA" "$PR_HEAD_SHA")"
+          fi
           printf 'event=%s tested_sha=%s pr_head=%s pr_base=%s\n' "$GITHUB_EVENT_NAME" "$GITHUB_SHA" "$PR_HEAD_SHA" "$PR_BASE_SHA"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, verified prior CI
         with:
           ref: 8daee2828b63898c6f05384a4364350bf263d778
           path: share-lifecycle
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4, verified prior CI
         with:
           node-version: '22'
       - name: Syntax and real modules integration
@@ -188,7 +191,7 @@ jobs:
         if: github.event_name == 'pull_request' || github.ref_name == 'qa/crm-mail-schedule-20261206' || github.ref_name == 'qa/crm-i00-final-cut-20261206'
         run: |
           # Match the exact production engine for every scheduler QA trigger.
-          docker run --rm -d --name cga-schedule-pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.12
+          docker run --rm -d --name cga-schedule-pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
           trap 'docker rm -f cga-schedule-pg >/dev/null 2>&1 || true' EXIT
           ready=0
           for i in $(seq 1 60); do if docker exec cga-schedule-pg pg_isready -h 127.0.0.1 -U postgres; then ready=1; break; fi; sleep 1; done
@@ -289,7 +292,7 @@ jobs:
           browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
           test -n "$browser"
           node tests/r06-capture.mjs "$browser" qa-r06-captures
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4, verified prior CI
         if: github.event_name == 'pull_request' || github.ref_name == 'qa/crm-i00-final-cut-20261206'
         with:
           name: r06-b-synthetic-captures
@@ -300,7 +303,7 @@ jobs:
       - name: I00 mail state contract
         if: always() && (github.event_name == 'pull_request' || github.ref_name == 'qa/crm-i00-final-cut-20261206')
         run: |
-          docker run --rm -d --name cga-i00-pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.12
+          docker run --rm -d --name cga-i00-pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
           trap 'docker rm -f cga-i00-pg >/dev/null 2>&1 || true' EXIT
           ready=0
           for i in $(seq 1 60); do if docker exec cga-i00-pg pg_isready -h 127.0.0.1 -U postgres; then ready=1; break; fi; sleep 1; done
@@ -336,7 +339,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, verified prior CI
         with:
           persist-credentials: false
       - name: Verify checked-out candidate identity
@@ -345,13 +348,16 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            test "$(git cat-file -p HEAD | sed -n '/^$/q;s/^parent //p')" = "$(printf '%s\n%s' "$PR_BASE_SHA" "$PR_HEAD_SHA")"
+          fi
           printf 'event=%s tested_sha=%s pr_head=%s pr_base=%s\n' "$GITHUB_EVENT_NAME" "$GITHUB_SHA" "$PR_HEAD_SHA" "$PR_BASE_SHA"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, verified prior CI
         with:
           ref: fa55c9906a9e2f4a1ed381cbe8754b037d7060fc
           path: r07-legacy
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4, verified prior CI
         with:
           node-version: '22'
       - name: Exact legacy application rollback compatibility (mock only)

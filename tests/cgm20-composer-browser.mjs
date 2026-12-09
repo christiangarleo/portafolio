@@ -1,4 +1,5 @@
 import {attachMailFormat} from "/admin/mail-format-ui.js";
+import {canReleaseDraftAttempt} from "/admin/mail-drafts.js";
 import {outgoingRichV2,parseRichV2,parseFiles,decodeOutgoing,fileName,fileDigest,checkFileBytes,validateFileDescriptor} from "/admin/mail-format.js";
 import {askSchedule as actualAskSchedule,parseScheduleTime} from "/admin/mail-schedule-ui.js";
 import {prepareForwardDraft} from "/admin/mail-forward.mjs";
@@ -15,10 +16,10 @@ const loadMailCategories=async()=>categories;
 const mailLibrary={listAttachments:async()=>[],get:async()=>null,list:async()=>[],listShareable:async()=>[]};
 const signatureStore={snapshot:()=>({items:[],defaults:{}})},signatureManager={open:()=>{}};
 const notice=()=>{},loadMailbox=async()=>{};
-let enabled=true,calls=[],confirmations=[],writes=[],removed=false;
+let enabled=true,calls=[],confirmations=[],writes=[],removed=false,nextResult=null;
 const sb={functions:{invoke:async(name,{body})=>{
  if(body.action==="capabilities")return {data:{status:"ok",multi_recipient:enabled}};
- calls.push({name,body});return {data:{status:body.action==="schedule"?"scheduled":"accepted"}};
+ calls.push({name,body});const result=nextResult;nextResult=null;return {data:{status:result||(body.action==="schedule"?"scheduled":"accepted")}};
 }}};
 const scheduleCall=async()=>({enabled:true,multi_recipient:enabled});
 const askSchedule=async()=>new Date(Date.now()+86400000).toISOString();
@@ -56,10 +57,16 @@ try{
   root.querySelector(".cgaComposerSchedule").click();
   await until(()=>calls.length===2&&removed);
   check("scheduled payload intact",calls[1].name==="portfolio-crm-scheduled"&&calls[1].body.context==="general_multi_v1"&&calls[1].body.bcc[0]===fields.bcc&&calls[1].body.action==="schedule");
+  saved={...legacy,v:2,recipient_fields:fields};removed=false;nextResult="uncertain_previous";
+  await openMailboxComposer(root);await pause(100);
+  const rejected=root.querySelector("form");rejected.querySelector('button[type="submit"]').click();
+  await until(()=>calls.length===3&&saved?.attempt===null&&!rejected.querySelector('button[type="submit"]').disabled);
+  check("fresh definitive block releases draft but does not resend",!removed&&saved.recipient_fields.bcc===fields.bcc);
+  rejected.querySelector(".cgaComposerDiscard").click();await until(()=>!root.querySelector("form"));
   saved={...legacy,v:2,recipient_fields:fields};enabled=false;removed=false;
   await openMailboxComposer(root);await pause(100);
   const restored=root.querySelector("form");restored.querySelector('button[type="submit"]').click();await pause(150);
-  check("disabled backend cannot drop BCC",calls.length===2&&root.textContent.includes("no está habilitado")&&!removed);
+  check("disabled backend cannot drop BCC",calls.length===3&&root.textContent.includes("no está habilitado")&&!removed);
   // Real composer receives a forward seed, but must never replace the current draft.
   const prepared=await prepareForwardDraft({message_id:"00000000-0000-4000-8000-000000000001",direction:"inbound",sender:"original@example.invalid",subject:"Original",body:"Literal <img src=x>",created_at:"2026-12-06T10:00:00Z",attachment_count:0},{sender:CRM_SENDERS[0]});
   await openMailboxComposer(root,null,prepared.draft);

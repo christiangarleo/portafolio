@@ -55,3 +55,10 @@ test("lead multi-recipient intent requires the explicitly confirmed primary",asy
  let args;const r=await deliverMail({db:{rpc:async(_n,p)=>{args=p;return {data:{status:"recipient_changed"}}}},user,input:lead,reply,multiRecipientEnabled:true,fetcher:()=>{throw Error("must not send")}});
  assert.equal(r.data.status,"recipient_changed");assert.equal(args.p_recipient,"lead@example.invalid");
 });
+
+test("unsettled address status does not expose another actor's prior delivery",async()=>{
+ for(const result of [{data:{status:"uncertain_previous"}},{error:{code:"P0001",message:"cga_recipient_uncertain"}}]){
+  const r=await deliverMail({db:{rpc:async()=>result},user,input:base,reply,multiRecipientEnabled:true,fetcher:()=>{throw Error("must not send")}});
+  assert.deepEqual(r.data,{status:"contact_blocked"});
+ }
+});

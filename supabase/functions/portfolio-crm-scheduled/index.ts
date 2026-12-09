@@ -3,6 +3,7 @@ import {createClient} from "npm:@supabase/supabase-js@2.57.0";
 import {deliverMail} from "../portfolio-crm-mail/delivery.mjs";
 import {classifyDispatchResult} from "./dispatch-result.mjs";
 import {recoverScheduledDraft} from "./recover-draft.mjs";
+import {scheduledMailView} from "./schedule-view.mjs";
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const origins=new Set(["https://christianarleo.com","https://www.christianarleo.com"]);
 const table="portfolio_crm_scheduled_mail",uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -57,7 +58,7 @@ Deno.serve(async req=>{
   if(action==="lookup")query=query.eq("id",input.id);
   const r=await query.order("scheduled_at",{ascending:false}).limit(action==="lookup"?1:100);
   if(r.error)return reply(503,{status:"storage_unavailable"});
-  return reply(200,{status:"ok",items:(r.data||[]).map(x=>({id:x.id,status:x.status,scheduled_at:x.scheduled_at,detail:x.detail,subject:x.payload.subject,sender:x.payload.sender,recipient:x.payload.recipient_contract==="multi-v1"?x.payload.primary_recipient:x.payload.recipient,...(x.payload.recipient_contract==="multi-v1"?{recipient_groups:{additional_to:x.payload.additional_to,cc:x.payload.cc,bcc:x.payload.bcc}}:{}),categories:Array.isArray(x.payload.categories)?x.payload.categories:["general"]}))});
+  return reply(200,{status:"ok",items:(r.data||[]).map(x=>scheduledMailView(x,action==="lookup"))});
  }
  if(!uuid.test(input?.id||""))return reply(400,{status:"invalid"});
  if(action==="send_now"||action==="recover_draft"){
