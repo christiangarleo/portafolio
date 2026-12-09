@@ -93,7 +93,7 @@ do $$declare r jsonb;begin
  if r->>'status'<>'conflict' then raise exception 'minimized retired ID reusable: %',r->>'status';end if;
 end$$;
 -- Service-level writes must not restore a retired recipient copy.
-do $begin
+do $cga_rehydration_test$begin
  begin
   insert into public.portfolio_crm_mail_reservation_recipients(message_id,additional_to,cc,bcc)
   values('a2400000-0000-4000-8000-000000000001','{}','{}',array['rehydrated@example.invalid']);
@@ -114,7 +114,7 @@ do $begin
    '{"id":"a2400000-0000-4000-8000-000000000001","context":"general","recipient":"rehydrated@example.invalid"}',clock_timestamp());
   raise exception 'retired queue copy recreated';
  exception when raise_exception then if sqlerrm<>'cga_retired_mail_id' then raise;end if;end;
-end$;
+end$cga_rehydration_test$;
 reset role;
 -- A deliberate release of an exception allows minimization on the next run.
 update public.portfolio_crm_mail_purge_audit set recipient_hold_reason=null,recipient_hold_review_at=null
