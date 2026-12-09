@@ -71,7 +71,10 @@ def race(label, first, second, error=None):
                 p.communicate()
 
 def reserve(mid,cats="array['general','prospectos']",subject="Race reserve"):
-    return f"select public.reserve_portfolio_crm_general_mail('{mid}','{ACTOR}','race@example.invalid','{subject}','Body',null,'hola@christianarleo.com',{cats})"
+    # Each independent scenario has its own address; retries of the same ID retain identical intent.
+    # The unresolved-recipient guard correctly rejects a different ID while an earlier one is pending.
+    recipient=f"race-{mid}@example.invalid"
+    return f"select public.reserve_portfolio_crm_general_mail('{mid}','{ACTOR}','{recipient}','{subject}','Body',null,'hola@christianarleo.com',{cats})"
 
 def classify(mid,cats):
     return f"select public.cga_mailbox_set_categories('{{}}'::uuid[],array['{mid}']::uuid[],{cats})"
