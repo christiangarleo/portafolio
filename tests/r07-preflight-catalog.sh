@@ -77,6 +77,16 @@ psql_run < tests/r08-reconciliation.sql
 # Catalog-derived scheduler RPCs already loaded; dispatcher is deliberately absent.
 psql_run < tests/r07-dependency-check.sql
 docker cp supabase/crm-mail-i00-rollback-preflight.sql "$container":/tmp/r07-gate.sql
+docker cp supabase/crm-mail-i00-rollback-preflight.sql "$container":/tmp/crm-mail-i00-rollback-preflight.sql
+docker cp supabase/crm-mail-i00-rollback-assert.review.sql "$container":/tmp/crm-mail-i00-rollback-assert.review.sql
+assert_rollback_denied(){
+ if psql_run -f /tmp/crm-mail-i00-rollback-assert.review.sql >"$tmp/assert-rollback.log" 2>&1; then
+  echo "Expected incompatible catalog to abort the rollback preflight"; exit 1
+ fi
+ grep -q 'cga_rollback_blocked' "$tmp/assert-rollback.log"
+ echo "PASS R07 hard-stop rollback preflight denies incompatible catalog"
+}
+assert_rollback_denied
 psql_run -qAt < tests/r07-rollback-guard.sql > "$tmp/rollback.log"
 cat "$tmp/rollback.log"
 grep -q 'R07 rollback pause preserves synthetic V2 draft and queue' "$tmp/rollback.log"
@@ -109,7 +119,8 @@ select jsonb_build_object(
  'outbound_personal_tags',(select jsonb_agg(to_jsonb(m) order by user_id,message_id) from public.portfolio_crm_outbound_personal_tags m),
  'mailbox_preferences',(select jsonb_agg(to_jsonb(m) order by user_id) from public.portfolio_crm_mailbox_preferences m),
  'purge_audit',(select jsonb_agg(to_jsonb(m) order by direction,message_id) from public.portfolio_crm_mail_purge_audit m),
- 'recipient_suppressions',(select jsonb_agg(to_jsonb(m) order by address) from public.portfolio_crm_recipient_suppressions m));
+ 'recipient_suppressions',(select jsonb_agg(to_jsonb(m) order by address) from public.portfolio_crm_recipient_suppressions m),
+ 'hold_events',(select jsonb_agg(to_jsonb(m) order by event_id) from cga_mail_private.recipient_hold_events m));
 SQL
 }
 # Compare effective catalog structure as well as all data across reapply.
@@ -219,6 +230,7 @@ PYRESTORE
 psql_run < tests/i00-cco-minimization.sql
 psql_run < tests/r08-reconciliation.sql
 psql_run < tests/r07-dependency-check.sql
+assert_rollback_denied
 psql_run -qAt < tests/r07-rollback-guard.sql > "$tmp/restore-rollback.log"
 # Compare ALL blocker counts and pause states against the populated source.
 cmp "$tmp/source-populated-rollback.log" "$tmp/restore-rollback.log"

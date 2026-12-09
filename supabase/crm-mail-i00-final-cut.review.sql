@@ -855,6 +855,57 @@ begin
  end if;
 end$cga_recipient_retention_shape$;
 
+-- A single append-only decision history for explicit holds on retired reservations
+-- and terminal orphan queue rows. No browser/service-role write or execute access.
+-- Existing legacy hold columns remain fail-closed; do not discard an old hold.
+create table if not exists cga_mail_private.recipient_hold_events(
+ event_id bigint generated always as identity primary key,
+ message_id uuid not null,
+ action text not null check(action in ('hold','release')),
+ actor_id uuid not null,
+ evidence_id uuid not null,
+ recorded_at timestamptz not null,
+ reason text check(reason in ('legal_obligation','dispute','reconciliation','linked_history')),
+ review_at timestamptz,
+ constraint cga_hold_event_shape check(
+  (action='hold' and reason is not null and review_at is not null and review_at>recorded_at)
+  or (action='release' and reason is null and review_at is null))
+);
+revoke all on cga_mail_private.recipient_hold_events from public,anon,authenticated,service_role;
+create index if not exists cga_hold_event_latest on cga_mail_private.recipient_hold_events(message_id,event_id desc);
+create or replace view cga_mail_private.active_recipient_holds as
+ select message_id,actor_id,evidence_id,recorded_at,reason,review_at
+ from (select distinct on(message_id) * from cga_mail_private.recipient_hold_events order by message_id,event_id desc) e
+ where action='hold';
+revoke all on cga_mail_private.active_recipient_holds from public,anon,authenticated,service_role;
+
+create or replace function cga_mail_private.record_recipient_hold(
+ p_message uuid,p_action text,p_actor uuid,p_evidence uuid,p_reason text,p_review_at timestamptz)
+returns void language plpgsql security invoker set search_path='' as $cga_record_hold$
+declare stamp timestamptz; active boolean;
+begin
+ if current_user<>'postgres' then raise exception 'forbidden';end if;
+ if p_message is null or p_evidence is null or p_actor is null
+ or not exists(select 1 from public.portfolio_cv_admins where user_id=p_actor)
+ then raise exception 'invalid_hold_authority';end if;
+ perform pg_advisory_xact_lock(120039871,20261127);
+ stamp:=clock_timestamp();
+ if exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='outbound' and message_id=p_message and recipient_minimized_at is not null)
+ or not (
+  exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='outbound' and message_id=p_message and recipient_minimized_at is null)
+  or exists(select 1 from public.portfolio_crm_scheduled_mail j where j.id=p_message and j.status in ('cancelled','failed') and not exists(select 1 from public.portfolio_crm_mail m where m.id=j.id)))
+ then raise exception 'invalid_hold_target';end if;
+ select exists(select 1 from cga_mail_private.active_recipient_holds where message_id=p_message) into active;
+ if p_action='hold' then
+  if p_reason is null or p_reason not in ('legal_obligation','dispute','reconciliation','linked_history') or p_review_at is null or p_review_at<=stamp then raise exception 'invalid_hold_review';end if;
+ elsif p_action='release' then
+  if not active or p_reason is not null or p_review_at is not null then raise exception 'invalid_hold_release';end if;
+ else raise exception 'invalid_hold_action';end if;
+ insert into cga_mail_private.recipient_hold_events(message_id,action,actor_id,evidence_id,recorded_at,reason,review_at)
+ values(p_message,p_action,p_actor,p_evidence,stamp,p_reason,p_review_at);
+end$cga_record_hold$;
+revoke all on function cga_mail_private.record_recipient_hold(uuid,text,uuid,uuid,text,timestamptz) from public,anon,authenticated,service_role;
+
 create or replace function cga_mail_private.minimize_retired_recipients(p_limit integer default 100)
 returns jsonb language plpgsql security invoker set search_path='' as $cga_minimize$
 declare r record; q record; units smallint; changed integer:=0; skipped integer:=0;
@@ -872,6 +923,7 @@ begin
   join public.portfolio_crm_mail_purge_audit a on a.direction='outbound' and a.message_id=m.id
   where s.purged_at is not null and s.purged_at<=as_of and a.purged_at<=as_of
    and a.recipient_minimized_at is null and a.recipient_hold_reason is null
+   and not exists(select 1 from cga_mail_private.active_recipient_holds h where h.message_id=m.id)
    and m.status in ('accepted','failed')
    and m.created_at<=as_of-interval '24 hours' and coalesce(m.accepted_at,m.created_at)<=as_of-interval '24 hours'
    and m.context='general' and m.lead_id is null and m.reply_address is null and m.in_reply_to is null
@@ -915,6 +967,7 @@ begin
    and not exists(select 1 from public.portfolio_crm_mail_purge_audit a where a.direction='outbound' and a.message_id=j.id
      and (a.recipient_minimized_at is not null or a.recipient_hold_reason is not null))
    and not exists(select 1 from public.portfolio_crm_drafts d where d.payload->>'attempt'=j.id::text)
+   and not exists(select 1 from cga_mail_private.active_recipient_holds h where h.message_id=j.id)
    and j.payload->>'in_reply_to' is null
    and j.payload->>'format' is distinct from 'cga-files-v1'
    and coalesce(j.payload->>'body','') not like '[CGA-FILES-V1]%'
@@ -953,8 +1006,11 @@ begin
  -- An overdue hold is escalated, not automatically released.
  select count(*) into overdue from public.portfolio_crm_mail_purge_audit
   where direction='outbound' and recipient_minimized_at is null and purged_at<=as_of-interval '30 days';
- select count(*) into review_due from public.portfolio_crm_mail_purge_audit
-  where direction='outbound' and recipient_minimized_at is null and recipient_hold_reason is not null and recipient_hold_review_at<=as_of;
+ select count(*) into review_due from (
+  select message_id from public.portfolio_crm_mail_purge_audit where direction='outbound' and recipient_minimized_at is null and recipient_hold_reason is not null and recipient_hold_review_at<=as_of
+  union
+  select message_id from cga_mail_private.active_recipient_holds where review_at<=as_of
+ ) due;
  return jsonb_build_object('minimized',changed,'skipped_locked_or_changed',skipped,
   'overdue_unminimized',overdue,'holds_review_due',review_due,
   'queue_minimized',queue_changed,'queue_overdue_unminimized',queue_overdue,'queue_missing_finished_at',queue_missing_finish);

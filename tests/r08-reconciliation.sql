@@ -81,6 +81,27 @@ do $r08_replay$begin
 end$r08_replay$;
 reset role;
 
+-- The same explicit hold history protects orphan queue copies, too.
+insert into public.portfolio_crm_scheduled_mail(id,actor_id,payload,scheduled_at,status,finished_at)
+values('a3800000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001',
+ '{"id":"a3800000-0000-4000-8000-000000000001","context":"general","recipient":"held@example.invalid","sender":"hola@christianarleo.com","subject":"Held queue","body":"Synthetic"}',now()-interval '60 days','cancelled',now()-interval '60 days');
+select cga_mail_private.record_recipient_hold('a3800000-0000-4000-8000-000000000001','hold',
+ '00000000-0000-4000-8000-000000000001','a3810000-0000-4000-8000-000000000001','legal_obligation',clock_timestamp()+interval '1 day');
+do $r08_queue_hold$begin
+ if (cga_mail_private.minimize_retired_recipients(500)->>'queue_minimized')::int<>0
+ or not exists(select 1 from public.portfolio_crm_scheduled_mail where id='a3800000-0000-4000-8000-000000000001' and payload->>'recipient'='held@example.invalid') then raise exception 'queue hold ignored';end if;
+end$r08_queue_hold$;
+select cga_mail_private.record_recipient_hold('a3800000-0000-4000-8000-000000000001','release',
+ '00000000-0000-4000-8000-000000000001','a3810000-0000-4000-8000-000000000002',null,null);
+do $r08_queue_release$begin
+ if (cga_mail_private.minimize_retired_recipients(500)->>'queue_minimized')::int<>1 then raise exception 'queue hold release failed';end if;
+ if (select count(*) from cga_mail_private.recipient_hold_events where message_id='a3800000-0000-4000-8000-000000000001')<>2 then raise exception 'queue hold history lost';end if;
+ begin
+  perform cga_mail_private.record_recipient_hold('a3800000-0000-4000-8000-000000000001','hold','00000000-0000-4000-8000-000000000001','a3810000-0000-4000-8000-000000000003','dispute',clock_timestamp()+interval '1 day');
+  raise exception 'minimized target accepted';
+ exception when raise_exception then if sqlerrm<>'invalid_hold_target' then raise;end if;end;
+end$r08_queue_release$;
+
 -- An aged ambiguous reservation remains blocked until a terminal result is established.
 insert into public.portfolio_crm_mail(id,actor_id,recipient,sender,subject,body,context,status,created_at)
 values('a3700000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','r08-aged-primary@example.invalid','hola@christianarleo.com','Ambiguous','Synthetic body','general','uncertain',now()-interval '3 days');

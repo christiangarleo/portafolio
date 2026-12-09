@@ -45,9 +45,26 @@ from generate_series(6,7) i;
 select cga_mail_private.purge_expired_trash(500);
 update public.portfolio_crm_mail_purge_audit set purged_at=clock_timestamp()-interval '31 days'
 where direction='outbound' and message_id::text like 'a2400000-0000-4000-8000-00000000000%';
-update public.portfolio_crm_mail_purge_audit set recipient_hold_reason='dispute',
- recipient_hold_review_at=clock_timestamp()-interval '1 day'
-where direction='outbound' and message_id='a2400000-0000-4000-8000-000000000002';
+
+-- Record a real authorized operation, then simulate passage of time only in this fixture.
+select cga_mail_private.record_recipient_hold('a2400000-0000-4000-8000-000000000002','hold',
+ '00000000-0000-4000-8000-000000000001','a2410000-0000-4000-8000-000000000001','dispute',clock_timestamp()+interval '1 day');
+do $cga_hold_checks$begin
+ if has_function_privilege('service_role','cga_mail_private.record_recipient_hold(uuid,text,uuid,uuid,text,timestamptz)','EXECUTE')
+ or has_table_privilege('authenticated','cga_mail_private.recipient_hold_events','SELECT')
+ or has_table_privilege('service_role','cga_mail_private.recipient_hold_events','INSERT') then raise exception 'hold authority exposed';end if;
+ begin
+  perform cga_mail_private.record_recipient_hold('a2400000-0000-4000-8000-000000000002','hold','00000000-0000-4000-8000-000000000001','a2410000-0000-4000-8000-000000000002','dispute',clock_timestamp()-interval '1 day');
+  raise exception 'past review accepted';
+ exception when raise_exception then if sqlerrm<>'invalid_hold_review' then raise;end if;end;
+ begin
+  perform cga_mail_private.record_recipient_hold('a2400000-0000-4000-8000-000000000002','release','00000000-0000-4000-8000-000000000099','a2410000-0000-4000-8000-000000000002',null,null);
+  raise exception 'unknown actor accepted';
+ exception when raise_exception then if sqlerrm<>'invalid_hold_authority' then raise;end if;end;
+end$cga_hold_checks$;
+update cga_mail_private.recipient_hold_events set recorded_at=clock_timestamp()-interval '2 days',review_at=clock_timestamp()-interval '1 day'
+ where message_id='a2400000-0000-4000-8000-000000000002';
+
 do $$declare r jsonb; before_quota bigint;begin
  if has_function_privilege('anon','cga_mail_private.minimize_retired_recipients(integer)','EXECUTE')
  or has_function_privilege('authenticated','cga_mail_private.minimize_retired_recipients(integer)','EXECUTE')
@@ -117,12 +134,18 @@ do $cga_rehydration_test$begin
 end$cga_rehydration_test$;
 reset role;
 -- A deliberate release of an exception allows minimization on the next run.
-update public.portfolio_crm_mail_purge_audit set recipient_hold_reason=null,recipient_hold_review_at=null
-where direction='outbound' and message_id='a2400000-0000-4000-8000-000000000002';
+
+select cga_mail_private.record_recipient_hold('a2400000-0000-4000-8000-000000000002','release',
+ '00000000-0000-4000-8000-000000000001','a2410000-0000-4000-8000-000000000003',null,null);
+do $cga_hold_history$begin
+ if (select count(*) from cga_mail_private.recipient_hold_events where message_id='a2400000-0000-4000-8000-000000000002')<>2
+ or exists(select 1 from cga_mail_private.active_recipient_holds where message_id='a2400000-0000-4000-8000-000000000002')
+ then raise exception 'hold history or release incorrect';end if;
+end$cga_hold_history$;
 do $$begin
  if (cga_mail_private.minimize_retired_recipients(500)->>'minimized')::int<>1 then raise exception 'hold release did not minimize';end if;
  if exists(select 1 from public.portfolio_crm_mail_reservation_recipients where message_id='a2400000-0000-4000-8000-000000000002') then raise exception 'released snapshot retained';end if;
  if exists(select 1 from cron.job where jobname='cga-crm-mail-trash-purge' and active) then raise exception 'purge activated';end if;
 end$$;
 rollback;
-select 'PASS CCO minimization: raw primary/extra/terminal queue addresses removed, counts and tombstones preserved, holds/linked/uncertain/recent retained, no quota drift, replay or rehydration, no activation';
+select 'PASS CCO minimization: raw primary/extra/terminal queue addresses removed, counts and tombstones preserved, audited holds/linked/uncertain/recent retained, no quota drift, replay or rehydration, no activation';

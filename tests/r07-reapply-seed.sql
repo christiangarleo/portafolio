@@ -31,6 +31,10 @@ values('94000000-0000-4000-8000-000000000003','{}',array['persist-copy@example.i
 update public.portfolio_crm_outbound_state set deleted_at=clock_timestamp()-interval '39 days',
  deleted_by='00000000-0000-4000-8000-000000000001' where message_id='94000000-0000-4000-8000-000000000003';
 select cga_mail_private.purge_expired_trash(500);
+select cga_mail_private.record_recipient_hold('94000000-0000-4000-8000-000000000003','hold',
+ '00000000-0000-4000-8000-000000000001','94100000-0000-4000-8000-000000000001','dispute',clock_timestamp()+interval '1 day');
+select cga_mail_private.record_recipient_hold('94000000-0000-4000-8000-000000000003','release',
+ '00000000-0000-4000-8000-000000000001','94100000-0000-4000-8000-000000000002',null,null);
 select cga_mail_private.minimize_retired_recipients(500);
 do $$begin
  if not exists(select 1 from public.portfolio_crm_mail_purge_audit where direction='outbound'
