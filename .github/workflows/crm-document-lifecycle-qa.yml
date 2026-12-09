@@ -58,8 +58,13 @@ jobs:
 
       - name: Exact TypeScript handlers on Deno (fixture imports, no runtime network)
         run: |
-          npm exec --yes --package=deno@2.4.5 -- deno --version
-          npm exec --yes --package=deno@2.4.5 -- deno test --no-check --no-prompt --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,RESEND_CRM_API_KEY,PORTFOLIO_CRM_MAIL_ENABLED,PORTFOLIO_CRM_MULTI_RECIPIENT_ENABLED,RESEND_CRM_INBOUND_WEBHOOK_SECRET,RESEND_CRM_INBOUND_ATTACHMENTS_ENABLED,PORTFOLIO_CRM_FILES_ENABLED --import-map=tests/deno-edge-import-map.json tests/deno-edge-handlers.test.ts
+          deno_dir="$(mktemp -d)"
+          trap 'rm -rf "$deno_dir"' EXIT
+          curl --fail --silent --show-error --location --retry 2 'https://github.com/denoland/deno/releases/download/v2.4.5/deno-x86_64-unknown-linux-gnu.zip' -o "$deno_dir/deno.zip"
+          printf '%s  %s\n' '6f9d8115bb3df582c0c5674507e906323b680be0f0b15e735d0cd5ec6be44444' "$deno_dir/deno.zip" | sha256sum --check --strict
+          unzip -q "$deno_dir/deno.zip" -d "$deno_dir"
+          "$deno_dir/deno" --version
+          "$deno_dir/deno" test --no-check --no-prompt --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,RESEND_CRM_API_KEY,PORTFOLIO_CRM_MAIL_ENABLED,PORTFOLIO_CRM_MULTI_RECIPIENT_ENABLED,RESEND_CRM_INBOUND_WEBHOOK_SECRET,RESEND_CRM_INBOUND_ATTACHMENTS_ENABLED,PORTFOLIO_CRM_FILES_ENABLED --import-map=tests/deno-edge-import-map.json tests/deno-edge-handlers.test.ts
 
       - name: Render real library in an isolated browser with synthetic grants
         run: |
