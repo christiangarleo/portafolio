@@ -1,7 +1,10 @@
 name: CGA integrated operability QA
 on:
+  pull_request:
+    branches: ['main']
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205', 'qa/crm-mail-2-selector-20261205', 'qa/crm-mail-2-i00-20261206', 'qa/crm-mail-schedule-20261206', 'qa/crm-i00-final-cut-20261206']
+    branches: ['qa/crm-operability-20261205', 'qa/crm-operability-continuity-20261205', 'qa/crm-mail-2-selector-20261205', 'qa/crm-mail-2-i00-20261206', 'qa/crm-mail-schedule-20261206']
 permissions:
   contents: read
 jobs:
@@ -12,6 +15,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify checked-out candidate identity
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'event=%s tested_sha=%s pr_head=%s pr_base=%s\n' "$GITHUB_EVENT_NAME" "$GITHUB_SHA" "$PR_HEAD_SHA" "$PR_BASE_SHA"
       - uses: actions/checkout@v4
         with:
           ref: 8daee2828b63898c6f05384a4364350bf263d778
@@ -175,7 +185,7 @@ jobs:
           echo "PASS real composer and resource selectors with mock library"
 
       - name: Isolated scheduler database contract (no external delivery)
-        if: github.ref_name == 'qa/crm-mail-schedule-20261206' || github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        if: github.event_name == 'pull_request' || github.ref_name == 'qa/crm-mail-schedule-20261206' || github.ref_name == 'qa/crm-i00-final-cut-20261206'
         run: |
           image=postgres:16
           if [ "$GITHUB_REF_NAME" = "qa/crm-i00-final-cut-20261206" ]; then image=postgres:17.12; fi
@@ -186,7 +196,7 @@ jobs:
           test "$ready" = 1
           version=$(docker exec cga-schedule-pg psql -U postgres -qAt -c 'show server_version_num')
           echo "QA PostgreSQL cga-schedule-pg version: $version"
-          if [ "$GITHUB_REF_NAME" = "qa/crm-i00-final-cut-20261206" ]; then test "$version" = 170012; fi
+          test "$version" = 170012
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-mail-fixture.sql
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < supabase/crm-mail-scheduled.review.sql
           docker exec -i cga-schedule-pg psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-mail-contract.sql
@@ -239,7 +249,7 @@ jobs:
           echo "PASS category picker dark/light at 320/390/768/1180/1440 px"
 
       - name: R06 mailbox browser audit (synthetic, source-exact)
-        if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        if: github.event_name == 'pull_request' || github.ref_name == 'qa/crm-i00-final-cut-20261206'
         run: |
           python3 tests/r06-mailbox-build.py
           python3 -m http.server 8768 --bind 127.0.0.1 >/tmp/cga-r06-server.log 2>&1 &
@@ -271,7 +281,7 @@ jobs:
           done
 
       - name: Exact viewport browser screenshots and CGM20 composer
-        if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        if: github.event_name == 'pull_request' || github.ref_name == 'qa/crm-i00-final-cut-20261206'
         run: |
           python3 tests/r06-mailbox-build.py
           python3 -m http.server 8768 --bind 127.0.0.1 >/tmp/cga-capture-server.log 2>&1 &
@@ -281,7 +291,7 @@ jobs:
           test -n "$browser"
           node tests/r06-capture.mjs "$browser" qa-r06-captures
       - uses: actions/upload-artifact@v4
-        if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        if: github.event_name == 'pull_request' || github.ref_name == 'qa/crm-i00-final-cut-20261206'
         with:
           name: r06-b-synthetic-captures
           path: qa-r06-captures/
@@ -289,7 +299,7 @@ jobs:
           if-no-files-found: error
 
       - name: I00 mail state contract
-        if: always() && github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        if: always() && (github.event_name == 'pull_request' || github.ref_name == 'qa/crm-i00-final-cut-20261206')
         run: |
           docker run --rm -d --name cga-i00-pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.12
           trap 'docker rm -f cga-i00-pg >/dev/null 2>&1 || true' EXIT
@@ -317,17 +327,24 @@ jobs:
           assert not failures, "I00 performance budget gate failed"
           PY
       - name: R07 preliminary catalog-shaped migration rehearsal (offline)
-        if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+        if: github.event_name == 'pull_request' || github.ref_name == 'qa/crm-i00-final-cut-20261206'
         run: bash tests/r07-preflight-catalog.sh
 
   rollback-legacy:
-    if: github.ref_name == 'qa/crm-i00-final-cut-20261206'
+    if: github.event_name == 'pull_request' || github.ref_name == 'qa/crm-i00-final-cut-20261206'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify checked-out candidate identity
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'event=%s tested_sha=%s pr_head=%s pr_base=%s\n' "$GITHUB_EVENT_NAME" "$GITHUB_SHA" "$PR_HEAD_SHA" "$PR_BASE_SHA"
       - uses: actions/checkout@v4
         with:
           ref: fa55c9906a9e2f4a1ed381cbe8754b037d7060fc
@@ -342,3 +359,19 @@ jobs:
         run: |
           test "$(git -C r07-legacy rev-parse HEAD)" = fa55c9906a9e2f4a1ed381cbe8754b037d7060fc
           node --test tests/r07-legacy-rollback.test.mjs
+
+  cga-release-gate:
+    # Required status check candidate for PRs to main. Never treat skipped jobs as PASS.
+    if: always() && github.event_name == 'pull_request'
+    needs: [integrated, rollback-legacy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require both QA jobs to succeed
+        env:
+          INTEGRATED_RESULT: ${{ needs.integrated.result }}
+          LEGACY_RESULT: ${{ needs.rollback-legacy.result }}
+        run: |
+          printf 'integrated=%s rollback-legacy=%s\n' "$INTEGRATED_RESULT" "$LEGACY_RESULT"
+          test "$INTEGRATED_RESULT" = success
+          test "$LEGACY_RESULT" = success
