@@ -1,4 +1,4 @@
-import {attachMailFormat} from "./mail-format-ui.js?v=22-picker";
+import {attachMailFormat} from "./mail-format-ui.js?v=26-svg";
 import {editSignature,removeSignature,SIGNATURE_LIMIT,SIGNATURE_BODY_LIMIT,SIGNATURE_PRO_BODY_LIMIT} from "./mail-signatures.js?v=3";
 export function createSignatureManager({root,store,accounts,confirm,richVersion=1,assetLibrary=null}){
  const bodyLimit=richVersion===2?SIGNATURE_PRO_BODY_LIMIT:SIGNATURE_BODY_LIMIT;
@@ -6,7 +6,7 @@ export function createSignatureManager({root,store,accounts,confirm,richVersion=
  const make=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
  const button=(text)=>{const x=make("button",text);x.type="button";return x;};
  const toggle=button("Administrar firmas"),panel=make("dialog");panel.id="cgaSignatureDialog";panel.className="cgaSignatureDialog cgaFormControls";toggle.setAttribute("aria-haspopup","dialog");toggle.setAttribute("aria-controls",panel.id);toggle.setAttribute("aria-expanded","false");panel.setAttribute("aria-labelledby","cgaSignatureTitle");
- const title=make("h2","Firmas de correo");title.id="cgaSignatureTitle";const close=button("×");close.className="cgaSignatureClose";close.setAttribute("aria-label","Cerrar firmas");const header=make("div");header.className="cgaSignatureHeader";header.append(title,close);const intro=make("p","Creá hasta cuatro firmas y elegí una predeterminada por cuenta. Solo datos profesionales destinados a compartirse. No guardes información privada ni claves.");
+ const title=make("h2","Firmas de correo");title.id="cgaSignatureTitle";const close=button("×");close.className="cgaSignatureClose";close.setAttribute("aria-label","Cerrar firmas");close.dataset.cgaIconOnly="close";const header=make("div");header.className="cgaSignatureHeader";header.append(title,close);const intro=make("p","Creá hasta cuatro firmas y elegí una predeterminada por cuenta. Solo datos profesionales destinados a compartirse. No guardes información privada ni claves.");
  const list=make("select");list.setAttribute("aria-label","Firmas guardadas");
  const refresh=button("Actualizar"),newButton=button("Nueva firma"),del=button("Eliminar firma"),save=button("Guardar firma");
  const name=make("input");name.id="cgaSignatureName";name.maxLength=48;name.required=true;name.placeholder="Ej.: Profesional ES";

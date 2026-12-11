@@ -20,5 +20,7 @@ Deno.serve(async req=>{
  if(!key||Deno.env.get("PORTFOLIO_CRM_MAIL_ENABLED")!=="true")return reply(200,{status:"sender_not_configured"});
  let input;
  try{const raw=await req.text();if(raw.length>24000)return reply(413,{status:"invalid"});input=JSON.parse(raw);}catch{return reply(400,{status:"invalid"});}
- return deliverMail({db,user,input,key,filesEnabled:Deno.env.get("PORTFOLIO_CRM_FILES_ENABLED")==="true",reply});
+ const multiRecipientEnabled=Deno.env.get("PORTFOLIO_CRM_MULTI_RECIPIENT_ENABLED")==="true";
+ if(input?.action==="capabilities")return reply(200,{status:"ok",multi_recipient:multiRecipientEnabled});
+ return deliverMail({db,user,input,key,filesEnabled:Deno.env.get("PORTFOLIO_CRM_FILES_ENABLED")==="true",reply,multiRecipientEnabled});
 });

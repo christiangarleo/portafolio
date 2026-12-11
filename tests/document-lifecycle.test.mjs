@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createCleanup} from "../supabase/functions/portfolio-document-expiry/cleanup.mjs";
 import {createDocumentService} from "../admin/document-service.js";
+import {FILE_MAX,fileDigest} from "../admin/mail-format.js";
 const owner="00000000-0000-4000-8000-000000000001",file="00000000-0000-4000-8000-000000000021",lease="00000000-0000-4000-8000-000000000031",nonce="a".repeat(64),bridgeKey="b".repeat(64);
 test("cleanup revokes before storage removal and finishes only after success; failures are deferred",async()=>{
  for(const fail of ["none","claim","revoke","storage","finish"]){
@@ -41,4 +42,34 @@ test("dedup refuses a permanent-to-temporary conversion",async()=>{
  const q={select:()=>q,eq:()=>q,not:()=>q,maybeSingle:async()=>({data:row}),insert:()=>assert.fail("No duplicate insert")};
  const svc=createDocumentService({sb:{from:()=>q,storage:{from:()=>assert.fail("No duplicate upload")}},actor:()=>owner});
  await assert.rejects(()=>svc.uploadDocument(pdf,"Temporary","otro",1),/otra clasificación o permanencia/);
+});
+
+
+test("real document service validates all supported extension signatures and binds upload to owner",async()=>{
+ const rows=new Map(),objects=new Map(),writes=[];
+ const sb={from(table){assert.equal(table,"portfolio_crm_files");const filters={};const q={select:()=>q,eq:(k,v)=>{filters[k]=v;return q;},not:()=>q,maybeSingle:async()=>{assert.equal(filters.user_id,owner);return {data:filters.id?rows.get(filters.id)||null:null};},insert:async row=>{assert.equal(row.user_id,owner);rows.set(row.id,{...row,scan_status:"pending",scan_sha:null,library_archived:false,library_expires_at:null});writes.push(row.id);return {error:null};}};return q;},storage:{from(bucket){assert.equal(bucket,"cga-mail-files");return {upload:async(path,blob,opts)=>{assert.equal(path,owner+"/"+path.split("/")[1]);assert.ok(rows.has(path.split("/")[1]));assert.equal(opts.upsert,false);objects.set(path,blob);return {error:null};},download:async path=>({data:objects.get(path)||null})};}}};
+ const svc=createDocumentService({sb,actor:()=>owner});
+ // Minimal accepted byte signatures are not a full document/container parser or antivirus.
+ const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=","base64");
+ const archive=new Uint8Array([80,75,3,4,0,0,0,0]);
+ const cases=[["a.pdf","%PDF-1.4\nfixture"],["a.png",png],["a.jpg",new Uint8Array([255,216,255,0,255,217])],["a.jpeg",new Uint8Array([255,216,255,1,255,217])],["a.webp","RIFF0000WEBP0000"],["a.gif","GIF89a00000000"],["a.txt","Texto UTF-8"],...["zip","docx","xlsx","pptx"].map(ext=>["a."+ext,archive])];
+ for(const [name,bytes] of cases){const file=new File([bytes],name);const saved=await svc.upload(file,false);assert.equal(saved.scan_status,"pending");assert.equal(saved.size,file.size);assert.equal(saved.sha,await fileDigest(new Uint8Array(await file.arrayBuffer())));assert.ok(objects.has(owner+"/"+saved.id));assert.equal(svc.descriptor(saved,"a").id,saved.id);}
+ const n=writes.length;
+ for(const bad of [new File(["wrong"],"bad.pdf"),new File(["x"],"bad.exe"),new File([""],"empty.txt"),new File([new Uint8Array(FILE_MAX+1)],"large.txt"),new File([new Uint8Array([0])],"binary.txt")])await assert.rejects(()=>svc.upload(bad,false));
+ await assert.rejects(()=>svc.upload(new File(["%PDF-"],"not-image.pdf"),true));
+ assert.equal(writes.length,n);
+ const saved=await svc.upload(new File([png],"photo.png"),true),row=rows.get(saved.id);
+ await assert.rejects(()=>svc.preview(saved.id));
+ row.scan_status="clean";row.scan_sha=row.sha;
+ assert.match(await svc.preview(saved.id),/^blob:/);
+ row.library_archived=true;await assert.rejects(()=>svc.preview(saved.id),/archivada/);
+ row.library_archived=false;row.scan_sha="b".repeat(64);await assert.rejects(()=>svc.preview(saved.id),/verificada/);
+ row.scan_sha=row.sha;row.library_expires_at="2099-01-01T00:00:00Z";await assert.rejects(()=>svc.preview(saved.id),/temporal/);
+ svc.clear();
+});
+test("upload response from obsolete session cannot start storage write",async()=>{
+ let actor=owner,uploads=0;const other="00000000-0000-4000-8000-000000000099";
+ const q={select:()=>q,eq:()=>q,not:()=>q,maybeSingle:async()=>({data:null}),insert:async()=>{actor=other;return {error:null};}};
+ const svc=createDocumentService({sb:{from:()=>q,storage:{from:()=>{uploads++;throw Error("stale storage call");}}},actor:()=>actor});
+ await assert.rejects(()=>svc.upload(new File(["safe"],"test.txt"),false),/Sesión modificada/);assert.equal(uploads,0);
 });

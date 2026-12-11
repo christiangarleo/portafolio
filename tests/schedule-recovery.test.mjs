@@ -1,0 +1,7 @@
+import {test} from "node:test";import assert from "node:assert/strict";
+import {recoverScheduledDraft} from "../supabase/functions/portfolio-crm-scheduled/recover-draft.mjs";
+import {packFiles,outgoingRichV2} from "../admin/mail-format.js";
+const sender="hola@christianarleo.com",id="00000000-0000-4000-8000-000000000001";
+const descriptor={id,name:"fixture.pdf",mime:"application/pdf",size:100,sha:"a".repeat(64),d:"a"};
+test("recover exact rich content, file and hidden groups with no new attempt",()=>{const source=outgoingRichV2({v:2,b:[{k:"p",r:[["Original"]]}]});const payload={id,context:"general",recipient:"",recipient_contract:"multi-v1",primary_recipient:"main@example.invalid",additional_to:[],cc:[],bcc:["hidden@example.invalid"],sender,subject:"Fixture",body:packFiles(source,"cga-rich-v2",[descriptor]),format:"cga-files-v1",categories:["general"]};const {draft,manifest}=recoverScheduledDraft(payload);assert.equal(draft.source,source);assert.equal(draft.signature,"");assert.equal(draft.attempt,null);assert.equal(draft.v,2);assert.equal(draft.recipient_fields.bcc,"hidden@example.invalid");assert.deepEqual(draft.attachments,[id]);assert.deepEqual(manifest,[descriptor]);});
+test("recover unsupported legacy format does not silently degrade",()=>assert.throws(()=>recoverScheduledDraft({id,context:"general",recipient:"main@example.invalid",sender,subject:"Fixture",body:"[CGA-RICH-V1]\n**Hi**",format:"cga-rich-v1"})));

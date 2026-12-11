@@ -1,8 +1,10 @@
 import { canShare, issueCatalogLink, shareDialog, accessSlug, copyText, SHARE_PREFIX, shareUsage } from "./share-ui.js?v=7-continuity";
-import { ACCEPT_FILES } from "./document-service.js?v=9-operability";
+import { ACCEPT_FILES } from "./document-service.js?v=10-i00";
+import {normalizeFileTags} from "./file-preferences.mjs?v=1";
+import {canPreviewPDF} from "./resource-picker.mjs?v=2";
 // UI for the private CV catalog. No portal publishing or sending in phase one.
 export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUses=()=>null}){
- let rows=[],generation=0,busy=false,loaded=false,shareGeneration=0,shareRows=[];
+ let rows=[],preferences=new Map(),generation=0,busy=false,loaded=false,shareGeneration=0,shareRows=[];
  const form=el("libraryForm"),status=el("libraryStatus"),target=el("libraryRows"),save=el("librarySave");
  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const state={pending:"Pendiente de verificación",clean:"Disponible",infected:"Bloqueado",error:"Error de verificación"};
@@ -21,10 +23,14 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
    if(!filtered.length)section.append(make("p",query?"Sin coincidencias.":"No hay documentos en esta sección.","cgaMeta"));
    for(const row of filtered){
     const expired=row.library_expires_at!=null&&Date.parse(row.library_expires_at)<=Date.now();
-   const article=make("article",undefined,"item cgaLibraryDocument"),title=make("strong",row.library_title),meta=make("small",row.name+" · "+(row.size<1048576?Math.ceil(row.size/1024)+" KiB":(row.size/1048576).toFixed(2)+" MiB")),tags=make("div"),actions=make("div",undefined,"row");
+   const article=make("article",undefined,"item cgaLibraryDocument"),title=make("strong",row.library_title),meta=make("small",row.name+" · "+(row.size<1048576?Math.ceil(row.size/1024)+" KiB":(row.size/1048576).toFixed(2)+" MiB")),tags=make("div"),fileTags=make("div",undefined,"cgaFileTags"),actions=make("div",undefined,"row"),pref=preferences.get(row.id)||{favorite:false,tags:[]};
    for(const tag of [row.library_kind==="general"?"CV general":row.library_kind==="personalizado"?"CV personalizado":"Otro documento",expired?"Vencido · limpieza pendiente":state[row.scan_status]||"No disponible",row.library_expires_at==null?"Indefinido":"Vence "+new Date(row.library_expires_at).toLocaleString("es-PE"),row.library_archived?"Archivado":null].filter(Boolean))tags.append(make("span",tag,"pill"));
    const btn=(label,fn)=>{const b=make("button",label);b.type="button";b.addEventListener("click",()=>run(fn));actions.append(b);return b;};
-   const down=btn("Descargar",async()=>{const g=generation;const file=await library.download(row.id);if(g!==generation)return;const url=URL.createObjectURL(file.blob);try{const a=make("a");a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}});
+   if(typeof library.setFavorite==="function"){const star=make("button",pref.favorite?"★":"☆","cgaLibraryFavorite");star.type="button";star.dataset.cgaIconOnly="star";star.title=pref.favorite?"Quitar de favoritos":"Agregar a favoritos";star.setAttribute("aria-label",star.title);star.setAttribute("aria-pressed",String(pref.favorite===true));star.addEventListener("click",()=>run(async()=>{const g=generation,saved=await library.setFavorite(row.id,!pref.favorite);if(g!==generation)return;preferences.set(row.id,saved);render();}));article.append(star);}
+   if(Array.isArray(pref.tags)&&pref.tags.length)fileTags.textContent="Etiquetas: "+pref.tags.join(" · ");
+   if(typeof library.setTags==="function")btn("Etiquetas",async()=>{const g=generation,value=await window.CGADialog.edit("Etiquetas separadas por coma",Array.isArray(pref.tags)?pref.tags.join(", "):"");if(value===null||g!==generation)return;const saved=await library.setTags(row.id,normalizeFileTags(value));if(g===generation){preferences.set(row.id,saved);render();}});
+   if(typeof library.previewPDF==="function"&&canPreviewPDF(row))btn("Vista previa",async()=>{const g=generation,blob=await library.previewPDF(row.id);if(g!==generation)return;const url=URL.createObjectURL(blob),dialog=make("dialog",undefined,"cgaPdfPreviewDialog"),heading=make("h2",row.library_title||row.name),frame=make("iframe"),close=make("button","Cerrar");frame.title="Vista previa de "+(row.library_title||row.name);frame.src=url;frame.referrerPolicy="no-referrer";close.type="button";close.addEventListener("click",()=>dialog.close());dialog.setAttribute("aria-label","Vista previa PDF");dialog.append(heading,frame,close);document.body.append(dialog);dialog.addEventListener("close",()=>{URL.revokeObjectURL(url);dialog.remove();},{once:true});dialog.showModal();try{await library.markRecent?.(row.id);}catch{} });
+   const down=btn("Descargar",async()=>{const g=generation;const file=await library.download(row.id);if(g!==generation)return;try{const saved=await library.markRecent?.(row.id);if(saved)preferences.set(row.id,saved);}catch{}const url=URL.createObjectURL(file.blob);try{const a=make("a");a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}});
    down.disabled=expired||row.scan_status!=="clean"||row.scan_sha!==row.sha;
    if(typeof library.sharePDF==="function"){
     const share=btn("Generar enlace",async()=>{const g=generation;if(await issueCatalogLink({row,service:library,stillCurrent:()=>g===generation&&article.isConnected,onIssued:()=>notice("Enlace generado. No se envió correo.")}))await refreshShares();});
@@ -41,7 +47,7 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
     if(!row.library_archived&&!await window.CGADialog.confirm("¿Archivar este documento? No estará disponible para nuevas selecciones; su permanencia y enlaces existentes no cambian."))return;
     if(g!==generation)return;await library.edit(row.id,{archived:!row.library_archived});if(g===generation)await refresh();
    });
-   article.append(title,tags,meta);if(row.library_kind!=="otro"&&row.library_expires_at==null)article.append(usage);article.append(actions);section.append(article);
+   article.append(title,tags,fileTags,meta);if(row.library_kind!=="otro"&&row.library_expires_at==null)article.append(usage);article.append(actions);section.append(article);
    }
    target.append(section);
   }
@@ -80,7 +86,7 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
  }
  async function refresh(){
   const g=++generation;message("Consultando biblioteca…");
-  try{const result=await library.list();if(g!==generation)return;rows=result;loaded=true;onCount(rows.filter(r=>!r.library_archived&&r.library_expires_at==null&&["general","personalizado"].includes(r.library_kind)).length);render();message("");await refreshShares();}
+  try{const result=await library.list();if(g!==generation)return;rows=result;let preferenceWarning="";try{preferences=typeof library.listFilePreferences==="function"?await library.listFilePreferences():new Map();}catch{preferences=new Map();preferenceWarning="Biblioteca disponible; favoritos y etiquetas no se pudieron cargar.";}if(g!==generation)return;loaded=true;onCount(rows.filter(r=>!r.library_archived&&r.library_expires_at==null&&["general","personalizado"].includes(r.library_kind)).length);render();message(preferenceWarning);await refreshShares();}
   catch(e){if(g!==generation)return;rows=[];loaded=false;onCount(null);target.replaceChildren();message(e.message||"Biblioteca no disponible.");}
  }
  async function run(fn){if(busy)return;busy=true;save.disabled=true;const g=generation;try{await fn();}catch(e){if(g===generation)notice(e.message||"No se pudo completar la operación.",true);}finally{busy=false;save.disabled=false;}}
