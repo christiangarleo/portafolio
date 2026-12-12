@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import {deliverMail} from "./delivery.mjs";
+import {readSenderName} from "./sender-identity.mjs";
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const origins=new Set(["https://christianarleo.com","https://www.christianarleo.com"]);
 Deno.serve(async req=>{
@@ -22,5 +23,5 @@ Deno.serve(async req=>{
  try{const raw=await req.text();if(raw.length>24000)return reply(413,{status:"invalid"});input=JSON.parse(raw);}catch{return reply(400,{status:"invalid"});}
  const multiRecipientEnabled=Deno.env.get("PORTFOLIO_CRM_MULTI_RECIPIENT_ENABLED")==="true";
  if(input?.action==="capabilities")return reply(200,{status:"ok",multi_recipient:multiRecipientEnabled});
- return deliverMail({db,user,input,key,filesEnabled:Deno.env.get("PORTFOLIO_CRM_FILES_ENABLED")==="true",reply,multiRecipientEnabled});
+ return deliverMail({db,user,input,key,filesEnabled:Deno.env.get("PORTFOLIO_CRM_FILES_ENABLED")==="true",reply,multiRecipientEnabled,loadSenderName:(actor:string,sender:string)=>readSenderName(db,actor,sender)});
 });
