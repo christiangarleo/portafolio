@@ -1,5 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
 import { attachMailFormat } from "./mail-format-ui.js?v=29-svg";
+import {createProfileStore} from "./mail-profile.mjs?v=1";
+import {mountMailProfile} from "./mail-profile-ui.mjs?v=1";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=17-svg";
 import { createDocumentService } from "./document-service.js?v=11-fileqa";
@@ -67,6 +69,8 @@ let cvLibraryCount=null;
 const libraryUI=mountCVLibrary({library:documentLibrary,el,notice,refreshUses:loadDocuments,getUses:id=>documentsLoaded?documents.filter(x=>x.library_file_id===id):null,onCount:value=>{cvLibraryCount=value;el("statCV").textContent=value===null?"—":String(value);}});
 const signatureStore=createSignatureStore({richVersion:2,auth:sb.auth,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});
 const signatureManager=createSignatureManager({richVersion:2,assetLibrary:mailLibrary,root:el("mailSignatureSettings"),store:signatureStore,accounts:CRM_SENDERS,confirm:message=>window.CGADialog.confirm(message,{danger:true})});
+const profileStore=createProfileStore({sb,actor:()=>isAdmin?currentUser?.id:null});
+const profileManager=mountMailProfile({root:el("mailProfileSettings"),store:profileStore,actor:()=>isAdmin?currentUser?.id:null,confirm:message=>window.CGADialog.confirm(message,{danger:true})});
 const settingsToggle=el("mailSettingsToggle"),settingsPanel=el("mailSettingsPanel");function closeMailSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute("aria-expanded","false");}settingsToggle.onclick=()=>{if(!isAdmin)return;settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute("aria-expanded",String(!settingsPanel.hidden));if(!settingsPanel.hidden)void renderMailGeneralSettings();};el("mailSettingsClose").onclick=()=>{closeMailSettings();settingsToggle.focus();};document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!settingsPanel.hidden&&!document.querySelector("dialog[open]")){closeMailSettings();settingsToggle.focus();}});
 function show(screen){
   el("mailSettingsToggle").hidden=screen!=="app";
@@ -75,12 +79,12 @@ function show(screen){
   el("pendingPanel").hidden=screen!=="pending";
   el("app").hidden=screen!=="app";
   el("adminLogoutHeader").hidden=screen!=="app";
-  if(screen!=="app"){libraryUI.clear();documents=[];documentsLoaded=false;++assignmentGeneration;signatureStore.reset();signatureManager.reset();resetMailboxSession();}
+  if(screen!=="app"){libraryUI.clear();documents=[];documentsLoaded=false;++assignmentGeneration;signatureStore.reset();signatureManager.reset();profileStore.reset();profileManager.reset();resetMailboxSession();}
 }
 async function verifyAdmin(){
   const {data:{user},error}=await sb.auth.getUser();
   if(error||!user){ currentUser=null;isAdmin=false;show("login");return; }
-  if(currentUser?.id!==user.id){isAdmin=false;resetMailboxSession();}
+  if(currentUser?.id!==user.id){isAdmin=false;profileStore.reset();profileManager.reset();resetMailboxSession();}
   currentUser=user;
   const found=await sb.from("portfolio_cv_admins").select("user_id").eq("user_id",user.id).maybeSingle();
   if (found.error) {
@@ -124,7 +128,7 @@ el("authForm").addEventListener("submit",async e=>{
 });
 el("recheck").addEventListener("click",verifyAdmin);
 document.querySelectorAll(".logout").forEach(x=>x.addEventListener("click",async()=>{
-  if(signatureManager.isBusy()){notice("Esperá a que termine el guardado de firmas.",true);return;}
+  if(signatureManager.isBusy()||profileManager.isBusy()){notice("Esperá a que termine el guardado de preferencias.",true);return;}
   if(activeDraftFlush&&!await activeDraftFlush()){if(!await window.CGADialog.confirm("El borrador no se guardó. ¿Cerrar sesión igualmente?",{danger:true}))return;}
   await sb.auth.signOut();
   currentUser=null;isAdmin=false;
@@ -134,7 +138,7 @@ document.querySelectorAll(".logout").forEach(x=>x.addEventListener("click",async
 }));
 
 el("maintenanceLocal").onclick=async()=>{
- if(!isAdmin||signatureManager.isBusy()||draftOpening)return;
+ if(!isAdmin||signatureManager.isBusy()||profileManager.isBusy()||draftOpening)return;
  if(!await window.CGADialog.confirm("¿Cerrar esta sesión y limpiar las preferencias y cachés locales de CGA? Los borradores guardados, archivos y solicitudes del servidor se conservan."))return;
  const b=el("maintenanceLocal");b.disabled=true;
  try{
@@ -699,6 +703,7 @@ async function openMailboxComposer(root,message=null,seed=null){
  if(!isAdmin||currentUser?.id!==composeActor||root.querySelector(".crmGeneralComposer"))return;
  const form=node("form",undefined,"crmReplyEditor crmGeneralComposer cgaFloatingComposer"),heading=node("h3",message?"Responder":"Nuevo correo");form.dataset.minimized="false";form.dataset.maximized="false";const header=node("div",undefined,"cgaComposerHeader");const tools=node("div",undefined,"cgaComposerTools");function tool(label,icon,cls){const b=node("button",icon,cls);b.type="button";b.title=label;b.setAttribute("aria-label",label);return b;}const min=tool("Minimizar o restaurar","−","cgaComposerMin"),max=tool("Maximizar o restaurar","⤢","cgaComposerMax"),close=tool("Cerrar compositor","×","cgaComposerClose");min.dataset.cgaIconOnly="minimize";max.dataset.cgaIconOnly="maximize";close.dataset.cgaIconOnly="close";min.setAttribute("aria-expanded","true");max.setAttribute("aria-pressed","false");tools.append(min,max,close);header.append(heading,tools);min.onclick=()=>{const v=form.dataset.minimized!=="true";form.dataset.minimized=String(v);min.setAttribute("aria-expanded",String(!v));};max.onclick=()=>{const v=form.dataset.maximized!=="true";form.dataset.maximized=String(v);form.dataset.minimized="false";min.setAttribute("aria-expanded","true");max.setAttribute("aria-pressed",String(v));};
  const {select:sender,locked}=crmSenderChoice(node,message);
+ if(!message&&!saved){try{const preferred=await profileStore.preferredSender();if(!isAdmin||currentUser?.id!==composeActor||root.querySelector(".crmGeneralComposer"))return;sender.value=preferred;}catch{/* Keep existing default if preferences are unavailable. */}}
  const to=node("input"),subject=node("input"),body=node("textarea");
  to.type="email";to.required=true;to.maxLength=254;to.value=message?.sender||"";to.readOnly=Boolean(message);
  subject.required=true;subject.maxLength=180;subject.value=message?(/^re:/i.test(message.subject)?message.subject:"Re: "+message.subject).slice(0,180):"";
