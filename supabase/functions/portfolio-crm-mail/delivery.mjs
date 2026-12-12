@@ -1,10 +1,11 @@
+import {formatProfileFrom} from "./sender-identity.mjs";
 import {decodeOutgoing,FILE_BUCKET,prepareFileAttachments} from "./mail-format.js";
 import {normalizeMailCategories} from "./mail-categories.mjs";
 import {decodeRecipientIntent,makeQueuedRecipientPayload,providerRecipients} from "./mail-recipients.mjs";
 const senders=new Set(["hola@christianarleo.com","correo@christianarleo.com"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Shared delivery: existing reserve RPC and provider idempotency remain authoritative.
-export async function deliverMail({db,user,input,key,filesEnabled,reply,enqueue=null,fetcher=fetch,multiRecipientEnabled=false}){
+export async function deliverMail({db,user,input,key,filesEnabled,reply,enqueue=null,fetcher=fetch,multiRecipientEnabled=false,loadSenderName=null}){
  const id=input?.id,lead=input?.lead_id,subject=typeof input?.subject==="string"?input.subject.trim():"",body=typeof input?.body==="string"?input.body.trim():"";
  let intent;try{intent=decodeRecipientIntent(input);}catch(e){return reply(200,{status:e.message==="invalid"?"invalid":"invalid_recipients"});}
  const {context,primary:recipient,extra,multi}=intent;
@@ -27,6 +28,8 @@ export async function deliverMail({db,user,input,key,filesEnabled,reply,enqueue=
   });}catch{return reply(200,{status:"invalid_files"});}
  }
  if(enqueue){if(!general)return reply(400,{status:"invalid"});return enqueue({id,context:"general",...makeQueuedRecipientPayload(intent),sender,subject,body,categories,...(input.format?{format:input.format}:{}),in_reply_to:replyId});}
+ let fromName="Christian Gabriel Arleo";
+ if(loadSenderName){try{fromName=await loadSenderName(user.id,sender);}catch{return reply(503,{status:"storage_unavailable"});}}
  const reserve=multiRecipientEnabled?await db.rpc("cga_reserve_mail_recipients",{p_id:id,p_actor:user.id,p_recipient:recipient,p_lead:general?null:lead,p_subject:subject,p_body:body,p_context:context,p_reply:replyId,p_sender:sender,p_categories:categories,p_additional_to:extra.additional_to,p_cc:extra.cc,p_bcc:extra.bcc}):general?await db.rpc("reserve_portfolio_crm_general_mail",{p_id:id,p_actor:user.id,p_recipient:recipient,p_subject:subject,p_body:body,p_reply:replyId,p_sender:sender,p_categories:categories}):await db.rpc("reserve_portfolio_crm_mail",{p_id:id,p_lead:lead,p_actor:user.id,p_subject:subject,p_body:body,p_context:context,p_sender:sender,p_reply:replyId,p_categories:categories});
  if(reserve.error?.code==="P0001"){
   const known={cga_recipient_suppressed:"contact_blocked",cga_retired_mail_id:"conflict",cga_recipient_limit:"limit",cga_recipient_uncertain:"contact_blocked",cga_recipient_duplicate:"duplicate"};
@@ -40,7 +43,7 @@ export async function deliverMail({db,user,input,key,filesEnabled,reply,enqueue=
  let addresses;try{addresses=providerRecipients(reserve.data,intent);}catch{return reply(503,{status:"uncertain"});}
  let status="uncertain",providerId=null,providerHttp=null;
  try{
-   const r=await fetcher("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"portfolio-crm/"+id},body:JSON.stringify({from:"Christian Gabriel Arleo <"+replyAddress+">",...addresses,reply_to:replyAddress,subject,text:content.text,...(content.html?{html:content.html}:{}),...(attachments.length?{attachments}:{})}),signal:AbortSignal.timeout(10000)});
+   const r=await fetcher("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"portfolio-crm/"+id},body:JSON.stringify({from:formatProfileFrom(fromName,replyAddress),...addresses,reply_to:replyAddress,subject,text:content.text,...(content.html?{html:content.html}:{}),...(attachments.length?{attachments}:{})}),signal:AbortSignal.timeout(10000)});
    providerHttp=r.status;
    if(r.ok){const result=await r.json().catch(()=>null);if(typeof result?.id==="string"&&result.id){status="accepted";providerId=result.id;}}
    else if(r.status>=400&&r.status<500&&![408,409,429].includes(r.status))status="failed";

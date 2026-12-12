@@ -682,7 +682,7 @@ async function openMailboxComposer(root,message=null,seed=null){
  if(!isAdmin)return;
  if(root.querySelector(".crmGeneralComposer")){if(seed){notice("Ya hay un borrador abierto; no se reemplazó.",true);return;}const existing=root.querySelector(".crmGeneralComposer");existing.dataset.minimized="false";existing.querySelector(".cgaComposerMin").setAttribute("aria-expanded","true");existing.querySelector("input:not(:disabled),select:not(:disabled)")?.focus();return;}
  if(draftOpening)return;draftOpening=true;const composeActor=currentUser?.id;
- let store,saved=null,categoryOptions=[],multiReady=false;try{
+ let store,saved=null,categoryOptions=[],multiReady=false,preferredSender=CRM_SENDERS[0];try{
   store=createDraftStore({sb,actor:()=>isAdmin?currentUser?.id:null,accounts:CRM_SENDERS});saved=await store.load();try{categoryOptions=mailboxCategoriesCache||await loadMailCategories(sb);mailboxCategoriesCache=categoryOptions;}catch{categoryOptions=[];}
   if(!isAdmin||currentUser?.id!==composeActor)return;
   if(saved?.attempt){
@@ -698,12 +698,13 @@ async function openMailboxComposer(root,message=null,seed=null){
   }
   if(seed){if(saved)throw Error("Ya existe un borrador guardado. No se reemplazó.");await store.save(seed);saved=seed;}
   multiReady=await mailRecipientCapability(sb);if(!isAdmin||currentUser?.id!==composeActor)return;
+  if(!message&&!saved){try{preferredSender=await profileStore.preferredSender();}catch{/* Keep existing default if preferences are unavailable. */}if(!isAdmin||currentUser?.id!==composeActor)return;}
   if(saved){if(saved.reply){const r=await sb.from("portfolio_crm_inbound").select("id,sender,recipients,subject").eq("id",saved.reply).maybeSingle();if(r.error||!r.data)throw Error("No se encontró el mensaje original del borrador.");message=r.data;}else message=null;}
  }catch(error){if(isAdmin&&currentUser?.id===composeActor)notice(error.message||"No se pudo recuperar el borrador.",true);return;}finally{draftOpening=false;}
  if(!isAdmin||currentUser?.id!==composeActor||root.querySelector(".crmGeneralComposer"))return;
  const form=node("form",undefined,"crmReplyEditor crmGeneralComposer cgaFloatingComposer"),heading=node("h3",message?"Responder":"Nuevo correo");form.dataset.minimized="false";form.dataset.maximized="false";const header=node("div",undefined,"cgaComposerHeader");const tools=node("div",undefined,"cgaComposerTools");function tool(label,icon,cls){const b=node("button",icon,cls);b.type="button";b.title=label;b.setAttribute("aria-label",label);return b;}const min=tool("Minimizar o restaurar","−","cgaComposerMin"),max=tool("Maximizar o restaurar","⤢","cgaComposerMax"),close=tool("Cerrar compositor","×","cgaComposerClose");min.dataset.cgaIconOnly="minimize";max.dataset.cgaIconOnly="maximize";close.dataset.cgaIconOnly="close";min.setAttribute("aria-expanded","true");max.setAttribute("aria-pressed","false");tools.append(min,max,close);header.append(heading,tools);min.onclick=()=>{const v=form.dataset.minimized!=="true";form.dataset.minimized=String(v);min.setAttribute("aria-expanded",String(!v));};max.onclick=()=>{const v=form.dataset.maximized!=="true";form.dataset.maximized=String(v);form.dataset.minimized="false";min.setAttribute("aria-expanded","true");max.setAttribute("aria-pressed",String(v));};
  const {select:sender,locked}=crmSenderChoice(node,message);
- if(!message&&!saved){try{const preferred=await profileStore.preferredSender();if(!isAdmin||currentUser?.id!==composeActor||root.querySelector(".crmGeneralComposer"))return;sender.value=preferred;}catch{/* Keep existing default if preferences are unavailable. */}}
+ if(!message&&!saved)sender.value=preferredSender;
  const to=node("input"),subject=node("input"),body=node("textarea");
  to.type="email";to.required=true;to.maxLength=254;to.value=message?.sender||"";to.readOnly=Boolean(message);
  subject.required=true;subject.maxLength=180;subject.value=message?(/^re:/i.test(message.subject)?message.subject:"Re: "+message.subject).slice(0,180):"";

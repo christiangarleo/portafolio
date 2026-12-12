@@ -14,7 +14,7 @@ export function mountMailProfile({root,store,actor,confirm}){
  for(const address of PROFILE_ACCOUNTS)preferred.append(new Option(address,address));
  const status=make("p");status.setAttribute("role","status");status.setAttribute("aria-live","polite");
  const actions=make("div");actions.className="row";actions.append(reuse,reuseAlt,remove);
- content.append(make("p","Identidad privada de CGA Mail. Gmail y Outlook deciden el avatar externo. La foto no se adjunta a los correos."),preview,empty,field("Cargar o cambiar fotografía (JPG, PNG, WebP)",file),actions,field("Nombre visible · "+PROFILE_ACCOUNTS[0],hola),field("Nombre visible · "+PROFILE_ACCOUNTS[1],correo),field("Remitente predeterminado para nuevos correos",preferred),make("p","Los nombres se guardan en CGA; la activación del nombre de envío requiere la integración del servidor."),refresh);
+ content.append(make("p","Identidad privada de CGA Mail. Gmail y Outlook deciden el avatar externo. La foto no se adjunta a los correos."),preview,empty,field("Cargar o cambiar fotografía (JPG, PNG, WebP)",file),actions,field("Nombre visible · "+PROFILE_ACCOUNTS[0],hola),field("Nombre visible · "+PROFILE_ACCOUNTS[1],correo),field("Remitente predeterminado para nuevos correos",preferred),make("p","El nombre se aplica a nuevos envíos de la cuenta correspondiente. Los correos ya enviados no cambian."),refresh);
  footer.append(status,save);dialog.append(header,content,footer);root.replaceChildren(toggle,dialog);
  let epoch=0,working=false,loaded=false,revision=null,photo=null,baseline=null,owner=null;
  const controls=[file,hola,correo,preferred,remove,reuse,reuseAlt,save];

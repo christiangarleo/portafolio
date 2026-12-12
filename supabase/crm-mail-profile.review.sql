@@ -18,6 +18,7 @@ create table public.cga_mail_profiles (
 alter table public.cga_mail_profiles enable row level security;
 revoke all on public.cga_mail_profiles from public,anon,authenticated;
 grant select,insert,update on public.cga_mail_profiles to authenticated;
+grant select on public.cga_mail_profiles to service_role;
 create policy "Approved owner profile" on public.cga_mail_profiles
  for all to authenticated
  using (user_id=(select auth.uid()) and exists(select 1 from public.portfolio_cv_admins a where a.user_id=(select auth.uid()) and lower(a.approved_email)=lower((select auth.jwt()->>'email'))))

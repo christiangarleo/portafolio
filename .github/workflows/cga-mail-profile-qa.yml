@@ -1,0 +1,38 @@
+name: CGA Mail profile QA
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'admin/mail-profile*'
+      - 'admin/panel.js'
+      - 'supabase/crm-mail-profile*'
+      - 'supabase/functions/portfolio-crm-mail/**'
+      - 'supabase/functions/portfolio-crm-scheduled/**'
+      - 'tests/mail-profile*'
+      - 'tests/mail-sender-identity*'
+      - '.github/workflows/cga-mail-profile-qa.yml'
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check admin/panel.js && node --check admin/mail-profile-ui.mjs
+      - run: node --test tests/mail-profile.test.mjs tests/mail-sender-identity.test.mjs tests/mail-recipients.test.mjs tests/scheduled-mail.test.mjs
+      - run: |
+          docker run --rm -d --name profile-qa -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+          trap 'docker rm -f profile-qa >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if docker exec profile-qa pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker cp supabase/crm-mail-profile.review.sql profile-qa:/tmp/crm-mail-profile.review.sql
+          docker cp supabase/crm-mail-profile.test.sql profile-qa:/tmp/crm-mail-profile.test.sql
+          docker exec profile-qa psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/crm-mail-profile.test.sql

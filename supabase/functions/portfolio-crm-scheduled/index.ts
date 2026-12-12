@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.57.0";
 import {deliverMail} from "../portfolio-crm-mail/delivery.mjs";
+import {readSenderName} from "../portfolio-crm-mail/sender-identity.mjs";
 import {classifyDispatchResult} from "./dispatch-result.mjs";
 import {recoverScheduledDraft} from "./recover-draft.mjs";
 import {scheduledMailView} from "./schedule-view.mjs";
@@ -36,7 +37,7 @@ Deno.serve(async req=>{
    if(error||!user){detail="identity_unavailable";}
    else if(!await approved(user)){status="failed";detail="forbidden";}
    else{
-    const response=await deliverMail({db,user,input:job.payload,key:key!,filesEnabled,reply,multiRecipientEnabled});
+    const response=await deliverMail({db,user,input:job.payload,key:key!,filesEnabled,reply,multiRecipientEnabled,loadSenderName:(actor:string,sender:string)=>readSenderName(db,actor,sender)});
     const result=await response.json(),code=result.status;
     const outcome=classifyDispatchResult(code);status=outcome.status;detail=outcome.detail;
    }
