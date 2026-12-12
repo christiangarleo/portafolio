@@ -26,6 +26,9 @@ jobs:
           node-version: '22'
       - run: node --check admin/panel.js && node --check admin/mail-profile-ui.mjs
       - run: node --test tests/mail-profile.test.mjs tests/mail-sender-identity.test.mjs tests/mail-recipients.test.mjs tests/scheduled-mail.test.mjs
+      - run: npm install --no-save --no-package-lock playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/mail-profile.browser.mjs
       - run: |
           docker run --rm -d --name profile-qa -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
           trap 'docker rm -f profile-qa >/dev/null 2>&1 || true' EXIT

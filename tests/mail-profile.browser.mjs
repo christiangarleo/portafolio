@@ -1,0 +1,46 @@
+import {chromium} from "playwright";
+import {createServer} from "node:http";
+import {readFile} from "node:fs/promises";
+import assert from "node:assert/strict";
+const fixture='<!doctype html><html lang="es"><meta charset="UTF-8"><div id="root"></div><script type="module" src="/fixture.mjs"></script></html>';
+const moduleFixture=String.raw`
+import {mountMailProfile} from "/admin/mail-profile-ui.mjs";
+import {createProfileStore} from "/admin/mail-profile.mjs";
+let row=null;
+const sb={from(){let type="read",payload=null,filters={};const q={select(){return q;},eq(k,v){filters[k]=v;return q;},insert(v){type="insert";payload=v;return q;},update(v){type="update";payload=v;return q;},async maybeSingle(){if(type==="insert"){if(row)return {error:true};row=payload;}else if(type==="update"){if(!row||row.user_id!==filters.user_id||row.revision!==filters.revision)return {data:null};row={...row,...payload};}return {data:row&&(!filters.user_id||row.user_id===filters.user_id)?row:null};}};return q;}};
+const actor=()=>"fixture-owner";
+const store=createProfileStore({sb,actor});
+mountMailProfile({root:document.querySelector("#root"),store,actor,confirm:async()=>true});
+`;
+const allowed=new Set(["/admin/mail-profile.mjs","/admin/mail-profile-ui.mjs","/assets/download/portrait.webp","/assets/download/portrait-editorial.webp"]);
+const server=createServer(async(req,res)=>{try{const path=new URL(req.url,"http://localhost").pathname;if(path==="/"){res.setHeader("content-type","text/html;charset=utf-8");return res.end(fixture);}if(path==="/fixture.mjs"){res.setHeader("content-type","text/javascript;charset=utf-8");return res.end(moduleFixture);}if(!allowed.has(path)){res.statusCode=404;return res.end();}res.setHeader("content-type",path.endsWith(".webp")?"image/webp":"text/javascript;charset=utf-8");res.end(await readFile(new URL(".."+path,import.meta.url)));}catch{res.statusCode=500;res.end();}});
+await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ await page.goto("http://127.0.0.1:"+server.address().port);
+ const open=()=>page.getByRole("button",{name:"Mi perfil",exact:true}).click();
+ const status=page.getByRole("status");
+ const waitStatus=async text=>{await page.waitForFunction(t=>document.querySelector('[role="status"]').textContent===t,text);};
+ await open();await waitStatus("Perfil actualizado.");
+ const nameA=page.getByLabel("Nombre visible · hola@christianarleo.com"),nameB=page.getByLabel("Nombre visible · correo@christianarleo.com");
+ await nameA.fill("Nombre Uno");await nameB.fill("Nombre Dos");
+ await page.getByLabel("Remitente predeterminado para nuevos correos").selectOption("correo@christianarleo.com");
+ const png=await page.evaluate(()=>{const c=document.createElement("canvas");c.width=c.height=50;c.getContext("2d").fillRect(0,0,50,50);return c.toDataURL("image/png").split(",")[1];});
+ await page.locator('input[type="file"]').setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
+ await waitStatus("Fotografía preparada. Guardá para confirmar.");
+ const preview=page.getByAltText("Fotografía de Mi perfil");
+ assert.match(await preview.getAttribute("src"),/^data:image\/jpeg;base64,/);
+ await page.getByRole("button",{name:"Guardar perfil"}).click();await waitStatus("Perfil guardado.");
+ await page.getByRole("button",{name:"Cerrar",exact:true}).click();await open();await waitStatus("Perfil actualizado.");
+ assert.equal(await nameA.inputValue(),"Nombre Uno");assert.equal(await nameB.inputValue(),"Nombre Dos");
+ assert.equal(await page.getByLabel("Remitente predeterminado para nuevos correos").inputValue(),"correo@christianarleo.com");
+ assert.match(await preview.getAttribute("src"),/^data:image\/jpeg;base64,/);
+ await page.getByRole("button",{name:"Eliminar fotografía"}).click();
+ await page.getByRole("button",{name:"Guardar perfil"}).click();await waitStatus("Perfil guardado.");
+ await page.getByRole("button",{name:"Cerrar",exact:true}).click();await open();await waitStatus("Perfil actualizado.");
+ assert.equal(await preview.getAttribute("src"),null);assert.equal(await page.getByText("Sin fotografía",{exact:true}).isVisible(),true);
+ await page.getByRole("button",{name:"Usar fotografía del portafolio"}).click();await waitStatus("Fotografía preparada. Guardá para confirmar.");
+ assert.match(await preview.getAttribute("src"),/^data:image\/jpeg;base64,/);
+ console.log("PASS profile UI: two names, default sender, local upload, persist/reopen, removal, reuse existing portrait");
+}finally{await browser.close();server.close();}
