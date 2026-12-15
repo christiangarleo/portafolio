@@ -37,6 +37,8 @@
       syncSound();
     });
     video.src=source;
+    video.muted=false;
+    syncSound();
     // Respect reduced-motion and data-saving preferences; otherwise try audible playback first.
     if(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches||navigator.connection?.saveData){
       syncSound();return;
@@ -45,6 +47,9 @@
       try{video.muted=false;await video.play();clear();syncSound();}
       catch{
         if(video.error)return;
+        // On the standalone message page, preserve the opening: never start it muted.
+        // A browser may require a user gesture before audible playback is allowed.
+        if(!submitted){syncSound();return;}
         try{video.muted=true;await video.play();clear();syncSound();}
         catch{if(!video.error)say("Tocá reproducir para ver el mensaje de agradecimiento.","Press play to watch the thank-you message.");syncSound();}
       }
