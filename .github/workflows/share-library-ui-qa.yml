@@ -1,5 +1,13 @@
 name: CGA Share library UI QA
 on:
+  pull_request:
+    paths:
+      - 'admin/share-ui.js'
+      - 'admin/document-service.js'
+      - 'admin/cv-library-ui.js'
+      - 'supabase/functions/portfolio-cv-portal/document-share-bridge*'
+      - 'tests/share-library-ui.test.mjs'
+      - '.github/workflows/share-library-ui-qa.yml'
   push:
     branches: ['fix/crm-share-dialog-20261205']
 permissions:
@@ -20,4 +28,6 @@ jobs:
           node --check admin/cv-library-ui.js
           node --check admin/mail-format-ui.js
           node --check admin/panel.js
-          node --test tests/share-library-ui.test.mjs
+          node --check admin/document-service.js
+          node --check supabase/functions/portfolio-cv-portal/document-share-bridge.mjs
+          node --test tests/share-library-ui.test.mjs supabase/functions/portfolio-cv-portal/document-share-bridge.test.mjs
