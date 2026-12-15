@@ -1,6 +1,6 @@
 import { visibleResources,resourceKey,reusablePublicLink,canPreviewPDF } from "./resource-picker.mjs?v=2";
 import {normalizeFileTags} from "./file-preferences.mjs?v=1";
-import { canShare, issueCatalogLink } from "./share-ui.js?v=8-picker";
+import { canShare, issueCatalogLink } from "./share-ui.js?v=9-own-cv";
 import {renderMail,outgoingBody,outgoingRichV2,decodeOutgoing,PREFIX_V2,MAIL_FONTS,MAIL_SIZES,MAIL_ASSETS,sentText,parseRichV2,renderRichV2,FILE_UUID,FILE_COUNT,FILE_TOTAL,IMAGE_TYPES,inlineFileIds,packFiles} from "./mail-format.js?v=4";
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const safeURL=s=>{try{const u=new URL(s);return u.protocol==="https:"&&!u.username&&!u.password&&!/[)\s]/.test(u.href)&&u.href.length<=1000?u.href:null;}catch{return null;}};

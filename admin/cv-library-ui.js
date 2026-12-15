@@ -1,5 +1,5 @@
-import { canShare, issueCatalogLink, shareDialog, accessSlug, copyText, SHARE_PREFIX, shareUsage } from "./share-ui.js?v=7-continuity";
-import { ACCEPT_FILES } from "./document-service.js?v=10-i00";
+import { canShare, ownCVWithoutScan, issueCatalogLink, shareDialog, accessSlug, copyText, SHARE_PREFIX, shareUsage } from "./share-ui.js?v=9-own-cv";
+import { ACCEPT_FILES } from "./document-service.js?v=12-own-cv";
 import {normalizeFileTags} from "./file-preferences.mjs?v=1";
 import {canPreviewPDF} from "./resource-picker.mjs?v=2";
 // UI for the private CV catalog. No portal publishing or sending in phase one.
@@ -24,7 +24,7 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
    for(const row of filtered){
     const expired=row.library_expires_at!=null&&Date.parse(row.library_expires_at)<=Date.now();
    const article=make("article",undefined,"item cgaLibraryDocument"),title=make("strong",row.library_title),meta=make("small",row.name+" · "+(row.size<1048576?Math.ceil(row.size/1024)+" KiB":(row.size/1048576).toFixed(2)+" MiB")),tags=make("div"),fileTags=make("div",undefined,"cgaFileTags"),actions=make("div",undefined,"row"),pref=preferences.get(row.id)||{favorite:false,tags:[]};
-   for(const tag of [row.library_kind==="general"?"CV general":row.library_kind==="personalizado"?"CV personalizado":"Otro documento",expired?"Vencido · limpieza pendiente":state[row.scan_status]||"No disponible",row.library_expires_at==null?"Indefinido":"Vence "+new Date(row.library_expires_at).toLocaleString("es-PE"),row.library_archived?"Archivado":null].filter(Boolean))tags.append(make("span",tag,"pill"));
+   for(const tag of [row.library_kind==="general"?"CV general":row.library_kind==="personalizado"?"CV personalizado":"Otro documento",expired?"Vencido · limpieza pendiente":ownCVWithoutScan(row)?"CV propio · sin escaneo antivirus":state[row.scan_status]||"No disponible",row.library_expires_at==null?"Indefinido":"Vence "+new Date(row.library_expires_at).toLocaleString("es-PE"),row.library_archived?"Archivado":null].filter(Boolean))tags.append(make("span",tag,"pill"));
    const btn=(label,fn)=>{const b=make("button",label);b.type="button";b.addEventListener("click",()=>run(fn));actions.append(b);return b;};
    if(typeof library.setFavorite==="function"){const star=make("button",pref.favorite?"★":"☆","cgaLibraryFavorite");star.type="button";star.dataset.cgaIconOnly="star";star.title=pref.favorite?"Quitar de favoritos":"Agregar a favoritos";star.setAttribute("aria-label",star.title);star.setAttribute("aria-pressed",String(pref.favorite===true));star.addEventListener("click",()=>run(async()=>{const g=generation,saved=await library.setFavorite(row.id,!pref.favorite);if(g!==generation)return;preferences.set(row.id,saved);render();}));article.append(star);}
    if(Array.isArray(pref.tags)&&pref.tags.length)fileTags.textContent="Etiquetas: "+pref.tags.join(" · ");
@@ -71,7 +71,7 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
     const url=await library.rotateShare(item.id,accessSlug(config.slug,config.access),config.access);if(g!==generation||sg!==shareGeneration)return;
     await shareDialog.copy(url);await refreshShares();
    });
-   rotate.disabled=!source||source.scan_status!=="clean"||source.scan_sha!==source.sha||(source.library_expires_at!=null&&Date.parse(source.library_expires_at)<=Date.now());
+   rotate.disabled=!source||(!(source.scan_status==="clean"&&source.scan_sha===source.sha)&&!ownCVWithoutScan(source))||(source.library_expires_at!=null&&Date.parse(source.library_expires_at)<=Date.now());
    btn("Revocar",async()=>{const g=generation,sg=shareGeneration;if(!await window.CGADialog.confirm("¿Revocar definitivamente este enlace? El PDF original no se eliminará.")||g!==generation||sg!==shareGeneration)return;await library.revokeShare(item.id);if(g===generation&&sg===shareGeneration){notice("Enlace revocado.");await refreshShares();}});
    article.classList.add("cgaShareGrant");article.append(actions);target.append(article);
   }
@@ -100,7 +100,7 @@ export function mountCVLibrary({library,el,notice,onCount,refreshUses=null,getUs
   const g=generation,result=await library.upload(el("libraryPdf").files[0],el("libraryTitle").value,el("libraryKind").value,Number(el("libraryRetention").value));
   if(g!==generation)return;open(false);await refresh();
   if(result.existing)notice(result.archived?"Este archivo ya existe en Archivados.":"Este archivo ya existe; no se creó otra copia.");
-  else notice("Documento registrado. Disponible cuando termine la verificación.");
+  else notice(ownCVWithoutScan(result)?"CV propio registrado. Podés generar un enlace; se comprobará la integridad del PDF sin antivirus.":"Documento registrado. Disponible cuando termine la verificación.");
  });};
  return {refresh,open,clear(){generation++;shareGeneration++;rows=[];shareRows=[];loaded=false;el("libraryShareRows")?.replaceChildren();el("libraryShareStatus").textContent="";library.clear();target.replaceChildren();message("");open(false);el("librarySearch").value="";el("libraryView").value="all";onCount(null);}};
 }

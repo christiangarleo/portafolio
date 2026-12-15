@@ -60,3 +60,9 @@ test("exhausted historical URL cannot be copied as an active link",async()=>{
  assert.match(ui,/if\(clean&&!usage\.exhausted\)btn\("Copiar URL"/);
  assert.match(ui,/usage\.exhausted\?"Renovar enlace"/);
 });
+
+test("only pending own CV PDFs may be shared without an antivirus verdict",()=>{
+ const pending={...row,scan_status:"pending",scan_sha:null,sha:"a".repeat(64),size:1024};
+ assert.equal(canShare(pending),true);assert.equal(canShare({...pending,library_kind:"personalizado"}),true);
+ for(const patch of [{library_kind:null},{library_kind:"otro"},{scan_status:"infected"},{scan_status:"error"},{scan_sha:"a".repeat(64)},{mime:"application/zip"},{library_archived:true},{size:0},{sha:"bad"}])assert.equal(canShare({...pending,...patch}),false);
+});
