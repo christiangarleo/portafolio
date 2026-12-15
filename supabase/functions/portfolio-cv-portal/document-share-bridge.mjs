@@ -18,8 +18,8 @@ const unb64=value=>Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/"
 const digest=async bytes=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
 const keyFor=key=>crypto.subtle.importKey("raw",unhex(key),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
 // Only unscanned, owner-authorized CV catalog PDFs qualify. Never treat an infected/error result as exempt.
-const ownCVWithoutScan=row=>row&&["general","personalizado"].includes(row.library_kind)&&row.mime==="application/pdf"&&row.scan_status==="pending"&&row.scan_sha==null;
-const available=(row,owner,id,existing=false,now=Date.now())=>row&&row.user_id===owner&&row.id===id&&row.mime==="application/pdf"&&sizeOk(row.size)&&shaOk(row.sha)&&((row.scan_status==="clean"&&row.scan_sha===row.sha)||ownCVWithoutScan(row))&&(row.library_expires_at==null||Date.parse(row.library_expires_at)>now)&&(existing||(["general","personalizado","otro"].includes(row.library_kind)&&!row.library_archived));
+import {fileUsageAllowed,ownCVWithoutScan} from "./library-access.mjs";
+const available=(row,owner,id,existing=false,now=Date.now())=>row&&row.user_id===owner&&row.id===id&&row.mime==="application/pdf"&&sizeOk(row.size)&&shaOk(row.sha)&&fileUsageAllowed(row)&&(row.library_expires_at==null||Date.parse(row.library_expires_at)>now)&&(existing||(["general","personalizado","otro"].includes(row.library_kind)&&!row.library_archived));
 function safeFilename(name){
  const value=String(name||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/\.pdf$/i,"").replace(/[^A-Za-z0-9 _.-]/g,"-").replace(/\.{2,}/g,".").replace(/^[^A-Za-z0-9]+/,"").slice(0,116);
  return (value||"documento")+".pdf";
@@ -29,7 +29,7 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
  const unavailable=()=>({status:503,body:{error:"CGA Share no disponible"}});
  const denied=()=>({status:403,body:{error:"Acceso no disponible"}});
  const file=async(id,owner)=>{
-  const r=await db.from("portfolio_crm_files").select("id,user_id,name,mime,size,sha,scan_sha,scan_status,library_kind,library_archived,library_expires_at").eq("id",id).eq("user_id",owner).maybeSingle();
+  const r=await db.from("portfolio_crm_files").select("id,user_id,name,mime,size,sha,scan_sha,scan_status,usage_eligible,library_kind,library_archived,library_expires_at").eq("id",id).eq("user_id",owner).maybeSingle();
   return r.error?null:r.data;
  };
  async function verifiedBytes(row){
