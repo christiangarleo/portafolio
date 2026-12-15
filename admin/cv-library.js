@@ -1,5 +1,5 @@
-import {FILE_BUCKET,FILE_MAX,FILE_UUID,fileName,fileDigest,checkFileBytes,validateFileDescriptor,verifyFileBytes} from "./mail-format.js?v=4";
-const table="portfolio_crm_files",columns="id,name,mime,size,sha,scan_status,scan_sha,library_kind,library_title,library_archived,created_at";
+import {fileUsageAllowed,FILE_BUCKET,FILE_MAX,FILE_UUID,fileName,fileDigest,checkFileBytes,validateFileDescriptor,verifyFileBytes} from "./mail-format.js?v=5-own-cv";
+const table="portfolio_crm_files",columns="id,name,mime,size,sha,scan_status,scan_sha,usage_eligible,library_kind,library_title,library_archived,created_at";
 const titleOf=value=>{const s=String(value||"").trim();if(!s||s.length>140||/[\x00-\x1f\x7f]/.test(s))throw Error("Ingresá un nombre de hasta 140 caracteres.");return s;};
 export function createCVLibrary({sb,actor}){
  let epoch=0;
@@ -32,9 +32,9 @@ export function createCVLibrary({sb,actor}){
     if(!conflict)throw Error("No se confirmó la carga. Podés reintentar el mismo PDF sin duplicarlo.");
    }
   }
-  return {id:row.id,existing,archived:row.library_archived,scan_status:row.scan_status};
+  return {...row,existing,archived:row.library_archived};
  }
  async function edit(id,patch){const u=owner(),g=epoch;if(!FILE_UUID.test(id))throw Error("Documento inválido.");const change={};if(Object.hasOwn(patch,"title"))change.library_title=titleOf(patch.title);if(Object.hasOwn(patch,"archived")){if(typeof patch.archived!=="boolean")throw Error("Estado inválido.");change.library_archived=patch.archived;}const r=await sb.from(table).update(change).eq("user_id",u).eq("id",id).not("library_kind","is",null).select("id").single();guard(u,g);if(r.error||r.data?.id!==id)throw Error("No se pudo actualizar el CV.");}
- async function download(id){const u=owner(),g=epoch;if(!FILE_UUID.test(id))throw Error("Documento inválido.");const r=await sb.from(table).select(columns).eq("id",id).eq("user_id",u).not("library_kind","is",null).single();guard(u,g);const f=r.data;if(r.error||!f||f.scan_status!=="clean"||f.scan_sha!==f.sha)throw Error("El archivo todavía no está aprobado para descarga.");const o=await sb.storage.from(FILE_BUCKET).download(u+"/"+id);guard(u,g);if(o.error||!o.data||o.data.size!==f.size)throw Error("Archivo no disponible.");const bytes=new Uint8Array(await o.data.arrayBuffer());await verifyFileBytes(bytes,validateFileDescriptor({id:f.id,name:f.name,mime:f.mime,size:f.size,sha:f.sha,d:"a"}));guard(u,g);return {name:f.name,blob:new Blob([bytes],{type:"application/pdf"})};}
+ async function download(id){const u=owner(),g=epoch;if(!FILE_UUID.test(id))throw Error("Documento inválido.");const r=await sb.from(table).select(columns).eq("id",id).eq("user_id",u).not("library_kind","is",null).single();guard(u,g);const f=r.data;if(r.error||!f||!fileUsageAllowed(f))throw Error("El archivo todavía no está aprobado para descarga.");const o=await sb.storage.from(FILE_BUCKET).download(u+"/"+id);guard(u,g);if(o.error||!o.data||o.data.size!==f.size)throw Error("Archivo no disponible.");const bytes=new Uint8Array(await o.data.arrayBuffer());await verifyFileBytes(bytes,validateFileDescriptor({id:f.id,name:f.name,mime:f.mime,size:f.size,sha:f.sha,d:"a"}));guard(u,g);return {name:f.name,blob:new Blob([bytes],{type:"application/pdf"})};}
  return {list,upload,edit,download,clear(){epoch++;}};
 }

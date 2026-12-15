@@ -1,3 +1,4 @@
+import {fileUsageAllowed} from "./mail-format.js?v=5-own-cv";
 // Read-only presentation helpers. Never merge or delete stored resources.
 export const resourceName=r=>String(r.library_title||r.name||"Documento");
 export const resourceKey=r=>r.sha&&r.scan_sha===r.sha?r.mime+":"+r.sha:r.id;
@@ -5,7 +6,7 @@ const norm=v=>String(v||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toL
 const preferenceFor=(preferences,id)=>preferences instanceof Map?preferences.get(id)||{}:preferences?.[id]||{};
 export function canPreviewPDF(row,now=Date.now(),maxBytes=5*1024*1024){
  const expiry=row?.library_expires_at==null?null:Date.parse(row.library_expires_at);
- return row?.mime==="application/pdf"&&row.scan_status==="clean"&&typeof row.sha==="string"&&row.sha.length>0&&row.scan_sha===row.sha&&Number.isSafeInteger(row.size)&&row.size>0&&row.size<=maxBytes&&!row.library_archived&&(expiry===null||Number.isFinite(expiry)&&expiry>now);
+ return row?.mime==="application/pdf"&&fileUsageAllowed(row)&&Number.isSafeInteger(row.size)&&row.size>0&&row.size<=maxBytes&&!row.library_archived&&(expiry===null||Number.isFinite(expiry)&&expiry>now);
 }
 export function visibleResources(rows,{view="library",query="",type="",sort="recent",preferences={},tag="",now=Date.now()}={}){
  const q=norm(query),wantedTag=norm(tag),recentSince=now-30*86400000;

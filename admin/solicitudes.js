@@ -1,3 +1,4 @@
+import {fileUsageAllowed} from "./mail-format.js?v=5-own-cv";
 import {loadMailCategories,createMailCategoryPicker} from "./mail-category-ui.mjs?v=1";
 import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRecipientCapability,outboundRecipientText} from "./mail-recipients-ui.mjs?v=2";
 export const CRM_SENDERS=Object.freeze(["hola@christianarleo.com","correo@christianarleo.com"]);
@@ -323,7 +324,7 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
   async function refresh(preferred=current?.library_file_id){
    const g=++version;busy=true;controls();
    try{
-    const files=(await cvLibrary.list()).filter(f=>!f.library_archived&&f.scan_status==="clean"&&f.scan_sha===f.sha);
+    const files=(await cvLibrary.list()).filter(f=>!f.library_archived&&fileUsageAllowed(f));
     if(g!==version||!section.isConnected)return;
     select.replaceChildren(new Option(files.length?"Seleccionar CV de mi biblioteca…":"No hay CV disponibles",""));
     for(const f of files)select.append(new Option(f.library_title,f.id));
@@ -342,7 +343,7 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
     if(title===null||!section.isConnected)return;
     const result=await cvLibrary.upload(file,title,"personalizado");
     if(!section.isConnected)return;
-    notice(result.archived?"El PDF ya está archivado en la biblioteca.":result.scan_status==="clean"?"CV disponible para seleccionar.":"CV guardado en la biblioteca. Actualizá cuando termine el antivirus.");
+    notice(result.archived?"El PDF ya está archivado en la biblioteca.":fileUsageAllowed(result)?"CV disponible para seleccionar.":"CV guardado en la biblioteca. Actualizá cuando termine el antivirus.");
     await refresh(result.id);
    }catch(e){notice(e.message||"No se pudo incorporar el PDF.",true);}
    finally{busy=false;controls();}
@@ -351,6 +352,8 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
    if(busy)return;busy=true;controls();
    try{
     if(!await window.CGADialog.confirm(file?(current?"¿Reemplazar el CV de esta solicitud? El acceso anterior de esta solicitud quedará retirado.":"¿Guardar esta asignación privada? No se publicará ni enviará el CV."):"¿Retirar la asignación de esta solicitud? El PDF seguirá en tu biblioteca."))return;
+    if(!section.isConnected)return;
+    if(file)await cvLibrary.download(file);
     if(!section.isConnected)return;
     const {error}=await sb.rpc("set_portfolio_request_cv",{p_lead:lead.id,p_file:file,p_expected:lead.cv_document_id||null});
     if(error)throw Error(error.message||"No se pudo guardar.");
@@ -369,6 +372,8 @@ export function createLeadCRM({sb,el,node,notice,getDocuments,loadDocuments,cvLi
    action(publish,async()=>{
     if(!lead.ruc)throw Error("La solicitud necesita un identificador de empresa.");
     if(!await window.CGADialog.confirm("¿Generar un enlace privado de 7 días para este CV? Un enlace anterior de esta solicitud quedará revocado. No se enviará automáticamente."))return;
+    await cvLibrary.download(current.library_file_id);
+    if(!section.isConnected)return;
     const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,"0")).join("");
     const {error}=await sb.rpc("set_portfolio_request_publication",{p_lead:lead.id,p_expected:current.id,p_hash:hash});
