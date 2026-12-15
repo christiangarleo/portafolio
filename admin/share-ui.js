@@ -15,8 +15,12 @@ export function parseShareName(value){
  return slug;
 }
 export function accessSlug(value,access){const slug=parseShareName(value);if(!SHARE_ACCESS.includes(access)||(access!=="private"&&RESERVED.has(slug)))throw Error("Nombre reservado o modalidad inválida. Elegí otro nombre.");return slug;}
+// Catalog classification is immutable for authenticated users; inbound attachments have no catalog kind.
+export function ownCVWithoutScan(row){
+ return Boolean(row&&["general","personalizado"].includes(row.library_kind)&&row.mime==="application/pdf"&&row.scan_status==="pending"&&row.scan_sha==null&&/^[a-f0-9]{64}$/.test(row.sha||"")&&Number.isSafeInteger(row.size)&&row.size>=16&&row.size<=5*1048576);
+}
 export function canShare(row){
- return Boolean(row&&["general","personalizado","otro"].includes(row.library_kind)&&row.mime==="application/pdf"&&!row.library_archived&&row.scan_status==="clean"&&row.scan_sha===row.sha&&(row.library_expires_at==null||Date.parse(row.library_expires_at)>Date.now()));
+ return Boolean(row&&["general","personalizado","otro"].includes(row.library_kind)&&row.mime==="application/pdf"&&!row.library_archived&&((row.scan_status==="clean"&&row.scan_sha===row.sha)||ownCVWithoutScan(row))&&(row.library_expires_at==null||Date.parse(row.library_expires_at)>Date.now()));
 }
 // Legacy grants omit downloadLimit; clean/unlimited grants explicitly return null.
 export function shareUsage(item){

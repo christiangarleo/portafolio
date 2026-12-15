@@ -1,11 +1,11 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/+esm";
-import { attachMailFormat } from "./mail-format-ui.js?v=29-svg";
+import { attachMailFormat } from "./mail-format-ui.js?v=30-own-cv";
 import {createProfileStore} from "./mail-profile.mjs?v=1";
 import {mountMailProfile} from "./mail-profile-ui.mjs?v=1";
 import { createSignatureStore } from "./mail-signatures.js?v=3";
 import { createSignatureManager } from "./mail-signatures-ui.js?v=17-svg";
-import { createDocumentService } from "./document-service.js?v=11-fileqa";
-import { mountCVLibrary } from "./cv-library-ui.js?v=12-svg";
+import { createDocumentService } from "./document-service.js?v=12-own-cv";
+import { mountCVLibrary } from "./cv-library-ui.js?v=13-own-cv";
 import { createDraftStore,canReleaseDraftAttempt } from "./mail-drafts.js?v=5-r08";
 import {createRecipientControls,hasRecipientExtras,recipientConfirmation,mailRecipientCapability,outboundRecipientText} from "./mail-recipients-ui.mjs?v=2";
 import {scheduleCall,askSchedule} from "./mail-schedule-ui.js?v=2";

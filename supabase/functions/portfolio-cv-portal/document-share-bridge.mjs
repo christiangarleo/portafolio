@@ -17,7 +17,9 @@ const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(
 const unb64=value=>Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
 const digest=async bytes=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
 const keyFor=key=>crypto.subtle.importKey("raw",unhex(key),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
-const available=(row,owner,id,existing=false,now=Date.now())=>row&&row.user_id===owner&&row.id===id&&row.mime==="application/pdf"&&sizeOk(row.size)&&shaOk(row.sha)&&row.scan_status==="clean"&&row.scan_sha===row.sha&&(row.library_expires_at==null||Date.parse(row.library_expires_at)>now)&&(existing||(["general","personalizado","otro"].includes(row.library_kind)&&!row.library_archived));
+// Only unscanned, owner-authorized CV catalog PDFs qualify. Never treat an infected/error result as exempt.
+const ownCVWithoutScan=row=>row&&["general","personalizado"].includes(row.library_kind)&&row.mime==="application/pdf"&&row.scan_status==="pending"&&row.scan_sha==null;
+const available=(row,owner,id,existing=false,now=Date.now())=>row&&row.user_id===owner&&row.id===id&&row.mime==="application/pdf"&&sizeOk(row.size)&&shaOk(row.sha)&&((row.scan_status==="clean"&&row.scan_sha===row.sha)||ownCVWithoutScan(row))&&(row.library_expires_at==null||Date.parse(row.library_expires_at)>now)&&(existing||(["general","personalizado","otro"].includes(row.library_kind)&&!row.library_archived));
 function safeFilename(name){
  const value=String(name||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/\.pdf$/i,"").replace(/[^A-Za-z0-9 _.-]/g,"-").replace(/\.{2,}/g,".").replace(/^[^A-Za-z0-9]+/,"").slice(0,116);
  return (value||"documento")+".pdf";
@@ -30,6 +32,15 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
   const r=await db.from("portfolio_crm_files").select("id,user_id,name,mime,size,sha,scan_sha,scan_status,library_kind,library_archived,library_expires_at").eq("id",id).eq("user_id",owner).maybeSingle();
   return r.error?null:r.data;
  };
+ async function verifiedBytes(row){
+  const obj=await db.storage.from("cga-mail-files").download(row.user_id+"/"+row.id);
+  if(obj.error||!obj.data||obj.data.size!==row.size)return null;
+  const bytes=new Uint8Array(await obj.data.arrayBuffer());
+  if(bytes.length!==row.size||await digest(bytes)!==row.sha)return null;
+  // Validate a PDF signature, not a malware verdict. No bytes are sent to a scanner.
+  if(ownCVWithoutScan(row)&&!(bytes[0]===37&&bytes[1]===80&&bytes[2]===68&&bytes[3]===70&&bytes[4]===45))return null;
+  return bytes;
+ }
  async function sign(payload){const p=b64(enc.encode(JSON.stringify(payload)));return p+"."+hex(new Uint8Array(await crypto.subtle.sign("HMAC",await keyFor(referenceKey),enc.encode(p))));}
  async function verify(reference){
   if(typeof reference!=="string"||reference.length>700||!/^[A-Za-z0-9_-]+\.[a-f0-9]{64}$/.test(reference))return null;
@@ -87,6 +98,7 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
     const u=await approvedAdmin(req);if(!u)return denied();
     const row=await file(input.file_id,u.id);
     if(!available(row,u.id,input.file_id,false,clock()))return denied();
+    if(ownCVWithoutScan(row)&&!await verifiedBytes(row))return {status:409,body:{error:"El PDF propio no está disponible o no coincide con su registro"}};
     const id=hex(crypto.getRandomValues(new Uint8Array(16))),now=clock(),deadline=row.library_expires_at==null?null:Date.parse(row.library_expires_at);
     const requested=input.days===0?null:now+input.days*DAY;
     if(deadline!==null&&(!Number.isSafeInteger(deadline)||deadline<=now||requested!==null&&requested>deadline))return {status:400,body:{error:"La vigencia del enlace no puede superar la del archivo temporal"}};
@@ -108,10 +120,8 @@ export function createShareBridge({db,bridgeKey,referenceKey,fetcher=fetch,clock
     const p=await verify(input.reference);if(!p)return denied();
     const row=await file(p.file,p.owner);
     if(!available(row,p.owner,p.file,true,clock())||row.sha!==p.sha||row.size!==p.size)return denied();
-    const obj=await db.storage.from("cga-mail-files").download(p.owner+"/"+p.file);
-    if(obj.error||!obj.data||obj.data.size!==p.size)return denied();
-    const bytes=new Uint8Array(await obj.data.arrayBuffer());
-    if(bytes.length!==p.size||await digest(bytes)!==p.sha)return denied();
+    const bytes=await verifiedBytes(row);
+    if(!bytes)return denied();
     return {status:200,bytes};
    }
    return denied();
