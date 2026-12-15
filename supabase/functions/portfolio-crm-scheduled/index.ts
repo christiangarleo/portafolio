@@ -1,3 +1,4 @@
+import {fileUsageAllowed} from "../portfolio-crm-mail/mail-format.js";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.57.0";
 import {deliverMail} from "../portfolio-crm-mail/delivery.mjs";
@@ -79,8 +80,8 @@ Deno.serve(async req=>{
   let recovered;
   try{recovered=recoverScheduledDraft(job.data.payload);}catch{return reply(200,{status:"unsupported_draft"});}
   for(const f of recovered.manifest){
-   const r=await db.from("portfolio_crm_files").select("id,name,mime,size,sha,scan_status,scan_sha,library_archived,library_expires_at").eq("user_id",user.id).eq("id",f.id).maybeSingle();
-   const m=r.data;if(r.error||!m||m.name!==f.name||m.mime!==f.mime||m.size!==f.size||m.sha!==f.sha||m.scan_sha!==f.sha||m.scan_status!=="clean"||m.library_archived||m.library_expires_at!=null)return reply(200,{status:"invalid_files"});
+   const r=await db.from("portfolio_crm_files").select("id,name,mime,size,sha,scan_status,scan_sha,usage_eligible,library_kind,library_archived,library_expires_at").eq("user_id",user.id).eq("id",f.id).maybeSingle();
+   const m=r.data;if(r.error||!m||m.name!==f.name||m.mime!==f.mime||m.size!==f.size||m.sha!==f.sha||!fileUsageAllowed(m)||m.library_archived||m.library_expires_at!=null)return reply(200,{status:"invalid_files"});
   }
   const r=await db.rpc("cga_schedule_recover_draft",{p_id:input.id,p_actor:user.id,p_expected_at:input.expected_at,p_payload:job.data.payload,p_draft:recovered.draft,p_revision:crypto.randomUUID()});
   return r.error?reply(503,{status:"storage_unavailable"}):reply(200,r.data);

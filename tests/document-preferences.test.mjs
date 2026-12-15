@@ -4,8 +4,8 @@ import {createDocumentService} from "../admin/document-service.js";
 import {fileDigest} from "../admin/mail-format.js";
 const user="00000000-0000-4000-8000-000000000001",id="10000000-0000-4000-8000-000000000001";
 const bytes=new TextEncoder().encode("%PDF-1.4\nsynthetic preference fixture\n%%EOF");
-async function harness(downloadBytes=bytes){
- const sha=await fileDigest(bytes),row={id,user_id:user,name:"fixture.pdf",mime:"application/pdf",size:bytes.length,sha,scan_status:"clean",scan_sha:sha,library_archived:false,library_expires_at:null,library_kind:"general",library_title:"Fixture",library_retention_days:null,created_at:new Date().toISOString()};
+async function harness(downloadBytes=bytes,patch={}){
+ const sha=await fileDigest(bytes),row={id,user_id:user,name:"fixture.pdf",mime:"application/pdf",size:bytes.length,sha,scan_status:"clean",scan_sha:sha,library_archived:false,library_expires_at:null,library_kind:"general",library_title:"Fixture",library_retention_days:null,created_at:new Date().toISOString(),...patch};
  const preferences=new Map();let downloadedPath=null;
  const sb={
   from(table){
@@ -39,4 +39,13 @@ test("PDF preview downloads only the exact verified object and returns a local P
 test("PDF preview rejects bytes that do not match the stored SHA-256",async()=>{
  const other=bytes.slice();other[12]^=1;assert.equal(other.length,bytes.length);
  const h=await harness(other);await assert.rejects(()=>h.service.previewPDF(id),/no coincide|verific|SHA|hash/i);
+});
+
+test("own CV pending: preview, download and attachment selection verify original bytes without AV",async()=>{
+ const pending={scan_status:"pending",scan_sha:null,usage_eligible:true};
+ const h=await harness(bytes,pending);assert.equal((await h.service.previewPDF(id)).size,bytes.length);assert.equal((await h.service.download(id)).blob.size,bytes.length);assert.equal((await h.service.selectAttachment(id)).id,id);
+ const corrupt=bytes.slice();corrupt[12]^=1;const bad=await harness(corrupt,pending);await assert.rejects(()=>bad.service.previewPDF(id));await assert.rejects(()=>bad.service.download(id));
+ for(const patch of [{library_kind:null},{library_kind:"otro"},{scan_status:"infected"},{scan_status:"error"},{usage_eligible:false}]){
+  const x=await harness(bytes,{...pending,...patch});await assert.rejects(()=>x.service.previewPDF(id));await assert.rejects(()=>x.service.download(id));await assert.rejects(()=>x.service.selectAttachment(id));
+ }
 });

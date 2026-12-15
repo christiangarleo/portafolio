@@ -7,6 +7,13 @@ on:
       - 'admin/cv-library-ui.js'
       - 'supabase/functions/portfolio-cv-portal/document-share-bridge*'
       - 'tests/share-library-ui.test.mjs'
+      - 'tests/own-cv-availability.test.mjs'
+      - 'tests/document-preferences.test.mjs'
+      - 'admin/mail-format.js'
+      - 'supabase/functions/portfolio-crm-mail/**'
+      - 'supabase/functions/portfolio-crm-scheduled/**'
+      - 'supabase/functions/portfolio-cv-portal/**'
+      - 'supabase/crm-own-cv-availability*.sql'
       - '.github/workflows/share-library-ui-qa.yml'
   push:
     branches: ['fix/crm-share-dialog-20261205']
@@ -30,4 +37,4 @@ jobs:
           node --check admin/panel.js
           node --check admin/document-service.js
           node --check supabase/functions/portfolio-cv-portal/document-share-bridge.mjs
-          node --test tests/share-library-ui.test.mjs supabase/functions/portfolio-cv-portal/document-share-bridge.test.mjs
+          node --test tests/share-library-ui.test.mjs tests/own-cv-availability.test.mjs tests/document-preferences.test.mjs supabase/functions/portfolio-cv-portal/document-share-bridge.test.mjs supabase/functions/portfolio-cv-portal/library-access.test.mjs

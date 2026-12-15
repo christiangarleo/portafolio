@@ -1,3 +1,10 @@
+// SQL usage_eligible is the generated policy for persisted rows. The fallback supports local upload descriptors and legacy synthetic fixtures.
+export function ownCVWithoutScan(row){
+ return Boolean(row&&row.usage_eligible!==false&&["general","personalizado"].includes(row.library_kind)&&row.mime==="application/pdf"&&row.scan_status==="pending"&&row.scan_sha==null&&/^[a-f0-9]{64}$/.test(row.sha||"")&&Number.isSafeInteger(row.size)&&row.size>=16&&row.size<=5*1048576);
+}
+export function fileUsageAllowed(row){
+ return Boolean(row&&row.usage_eligible!==false&&((row.scan_status==="clean"&&typeof row.sha==="string"&&row.sha.length>0&&row.scan_sha===row.sha)||ownCVWithoutScan(row)));
+}
 // Restricted mail formatting. No user-supplied HTML is interpreted.
 export const PREFIX="[CGA-RICH-V1]\n";
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

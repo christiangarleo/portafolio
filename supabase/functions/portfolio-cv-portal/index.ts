@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
-import { assignedSource } from "./library-access.mjs";
+import { assignedSource, verifiedOwnPDF } from "./library-access.mjs";
 import { createShareBridge } from "./document-share-bridge.mjs";
 
 const PROJECT_URL = Deno.env.get("SUPABASE_URL")!;
@@ -198,7 +198,7 @@ Deno.serve(async (req: Request) => {
   // El identificador de empresa es público y NO autentica al reclutador.
   // El campo ruc conserva su nombre por compatibilidad con versiones anteriores.
   // No exponer el estado interno de las postulaciones en este portal.
-  const librarySelect = "id,user_id,name,mime,sha,scan_status,scan_sha,library_kind";
+  const librarySelect = "id,user_id,name,mime,size,sha,scan_status,scan_sha,usage_eligible,library_kind";
   async function signedLink(row: { storage_path: string | null; original_filename: string; library_file_id: string | null }, seconds=90) {
     let file = null;
     if (row.library_file_id) {
@@ -208,6 +208,7 @@ Deno.serve(async (req: Request) => {
       file = data;
     }
     const source = assignedSource(row,file);
+    if(!await verifiedOwnPDF(supabase,file))throw Error("CV unavailable");
     const { data, error } = await supabase.storage.from(source.bucket)
       .createSignedUrl(source.path, seconds, { download: source.filename });
     if (error || !data?.signedUrl) throw Error(error?.message || "Signed URL missing");
