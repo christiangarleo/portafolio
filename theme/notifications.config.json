@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "enabled": true,
   "mode": "informational",
   "clock": {
@@ -198,7 +198,117 @@
     "disclaimer": {
       "es": "Vista previa",
       "en": "Preview"
-    }
+    },
+    "examples": [
+      {
+        "id": "cv_requested",
+        "icon": "request",
+        "identity": {
+          "es": "Solicitud de currículum",
+          "en": "Résumé request"
+        },
+        "action": {
+          "es": "A. Mendoza solicitó el CV.",
+          "en": "A. Mendoza requested the résumé."
+        }
+      },
+      {
+        "id": "cv_downloaded",
+        "icon": "cv",
+        "identity": {
+          "es": "Descarga de currículum",
+          "en": "Résumé download"
+        },
+        "action": {
+          "es": "Un visitante descargó el currículum.",
+          "en": "A visitor downloaded the résumé."
+        }
+      },
+      {
+        "id": "portfolio_explored",
+        "icon": "portfolio",
+        "identity": {
+          "es": "Exploración del portafolio",
+          "en": "Portfolio exploration"
+        },
+        "action": {
+          "es": "Un visitante está explorando el portafolio.",
+          "en": "A visitor is exploring the portfolio."
+        }
+      },
+      {
+        "id": "professional_profile_viewed",
+        "icon": "portfolio",
+        "identity": {
+          "es": "Visita al perfil profesional",
+          "en": "Professional profile visit"
+        },
+        "action": {
+          "es": "Un visitante visitó el perfil profesional.",
+          "en": "A visitor viewed the professional profile."
+        }
+      },
+      {
+        "id": "intro_video_played",
+        "icon": "video",
+        "identity": {
+          "es": "Video de presentación",
+          "en": "Introduction video"
+        },
+        "action": {
+          "es": "Un visitante reprodujo el video de presentación.",
+          "en": "A visitor played the introduction video."
+        }
+      },
+      {
+        "id": "contact_requested",
+        "icon": "contact",
+        "identity": {
+          "es": "Solicitud de contacto",
+          "en": "Contact request"
+        },
+        "action": {
+          "es": "Un visitante envió una solicitud de contacto.",
+          "en": "A visitor sent a contact request."
+        }
+      },
+      {
+        "id": "linkedin_accessed",
+        "icon": "linkedin",
+        "identity": {
+          "es": "Visita a LinkedIn",
+          "en": "LinkedIn visit"
+        },
+        "action": {
+          "es": "Un visitante accedió al perfil de LinkedIn.",
+          "en": "A visitor opened the LinkedIn profile."
+        }
+      },
+      {
+        "id": "portfolio_shared",
+        "icon": "share",
+        "identity": {
+          "es": "Portafolio compartido",
+          "en": "Portfolio shared"
+        },
+        "action": {
+          "es": "Un visitante compartió el portafolio.",
+          "en": "A visitor shared the portfolio."
+        }
+      },
+      {
+        "id": "whatsapp_message_sent",
+        "icon": "whatsapp",
+        "identity": {
+          "es": "Mensaje por WhatsApp",
+          "en": "WhatsApp message"
+        },
+        "action": {
+          "es": "Un visitante envió un mensaje por WhatsApp.",
+          "en": "A visitor sent a WhatsApp message."
+        }
+      }
+    ]
   },
   "geographyCatalog": {
     "limaMetropolitana": [
