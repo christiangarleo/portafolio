@@ -79,3 +79,61 @@ test("public integration exists and video pages are excluded", () => {
   assert.match(runtime, /#emptySection\.cgaRequestComplete/);
   assert.match(runtime, /MutationObserver/);
 });
+
+test("pseudo-random weekly order is reproducible, varied and without adjacent duplicates", () => {
+  const count=core.buildWeek(config).length;
+  const a=core.buildMessageSequence(config.messages,count,config.seed);
+  const b=core.buildMessageSequence(config.messages,count,config.seed);
+  assert.equal(a.length,count);
+  assert.equal(JSON.stringify(a),JSON.stringify(b));
+  assert.ok(new Set(a).size>=10);
+  assert.ok(a.slice(0,150).some((x,i) => i > 0 && x < a[i-1]),"not a trivial forward cycle");
+  for(let i=1;i<a.length;i++) assert.notEqual(a[i],a[i-1]);
+  const used=new Array(config.messages.length).fill(0);
+  for(const x of a) {assert.ok(x>=0 && x<used.length);used[x]++;}
+  assert.ok(used.every(n=>n>count/used.length*0.75 && n<count/used.length*1.25));
+});
+
+test("preview-only geography contains 43 districts and respects configured group weights", () => {
+  assert.equal(config.geographyCatalog.limaMetropolitana.length,43);
+  assert.equal(config.geographyCatalog.callao.length,7);
+  assert.equal(core.validateGeography(config.geographyWeights),true);
+  const sample=core.sampleGeography(config,123);
+  assert.ok(sample.label.includes(","));
+  assert.equal(JSON.stringify(sample),JSON.stringify(core.sampleGeography(config,123)));
+  const counts=Object.fromEntries(Object.keys(config.geographyWeights).map(x=>[x,0]));
+  for(let i=0;i<12000;i++) {
+    const location=core.sampleGeography(config,i);
+    assert.ok(location && location.label);
+    counts[location.group]++;
+  }
+  for(const [group,weight] of Object.entries(config.geographyWeights)) {
+    assert.ok(Math.abs(counts[group]/120-weight/100)<0.018,group+": "+counts[group]);
+  }
+  assert.ok(config.geographyNotice.includes("prueba"));
+});
+
+test("server Date clock samples specify uncertainty and reject stale or high-latency samples", () => {
+  const time=Date.parse("2026-12-16T12:00:00.000Z");
+  const header="Wed, 16 Dec 2026 12:00:00 GMT";
+  const sample=core.clockSample(header,"0",time,time+100,0,100);
+  assert.equal(sample.epochMs,time+500);
+  assert.equal(sample.performanceMs,50);
+  assert.equal(sample.uncertaintyMs,550);
+  assert.equal(core.clockSample(header,"16",time,time+100,0,100),null);
+  assert.equal(core.clockSample(header,"0",time,time+6000,0,6000),null);
+  assert.equal(core.clockSample(null,"0",time,time+100,0,100),null);
+});
+
+test("preview stays explicitly labeled and never enables unsupported third-party claims", () => {
+  assert.equal(config.preview.enabled,true);
+  assert.equal(config.preview.queryParameter,"cgaNoticesPreview");
+  assert.match(config.preview.disclaimer.es,/prueba/);
+  assert.ok(config.messages.every(m => m.type==="informational"));
+  const runtime=readFileSync(new URL("../theme/notifications.js",import.meta.url),"utf8");
+  assert.match(runtime,/URLSearchParams/);
+  assert.match(runtime,/core\.buildMessageSequence/);
+  assert.match(runtime,/core\.sampleGeography/);
+  assert.match(runtime,/core\.clockSample/);
+  assert.match(runtime,/method:"HEAD"/);
+});
