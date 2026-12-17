@@ -104,6 +104,7 @@ test("nine activity categories render bilingual with identifiable simulation and
           assert.equal(ok,true,"Missing preview "+icon);
           const notice=page.locator(".cgaPortfolioNotice.is-visible");
           assert.equal(await notice.locator(".cgaNoticeIcon").getAttribute("data-icon"),icon);
+          assert.equal(await notice.evaluate(el=>getComputedStyle(el).backgroundColor),theme==="dark"?"rgb(255, 255, 255)":"rgb(17, 17, 17)");
           assert.equal(await notice.locator(".cgaNoticeCopy > *").count(),3);
           const lines=await notice.locator(".cgaNoticeCopy > *").allInnerTexts();
           assert.ok(lines[0] && lines[1] && lines[2]);
@@ -114,7 +115,7 @@ test("nine activity categories render bilingual with identifiable simulation and
             await img.evaluate(node=>node.decode());
             assert.equal(await img.evaluate(node=>node.naturalWidth>0),true);
           }
-          await page.screenshot({path:screenshots+"/activity-"+icon+"-"+language+"-"+theme+".png"});
+          await notice.screenshot({path:screenshots+"/activity-"+icon+"-"+language+"-"+theme+".png"});
         }
       }
     }
@@ -126,7 +127,7 @@ test("nine activity categories render bilingual with identifiable simulation and
         const notice=page.locator(".cgaPortfolioNotice.is-visible");
         const box=await notice.boundingBox();
         assert.ok(box && box.width<=280 && box.x>=0 && box.x+box.width<=391,"mobile bounds "+icon);
-        await page.screenshot({path:screenshots+"/activity-mobile-"+icon+"-"+theme+".png"});
+        await notice.screenshot({path:screenshots+"/activity-mobile-"+icon+"-"+theme+".png"});
       }
     }
   } finally {await browser.close();}
