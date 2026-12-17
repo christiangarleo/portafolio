@@ -51,6 +51,34 @@
   const previewSettings = config.preview || {};
   const previewEnabled = previewSettings.enabled === true &&
     initialQuery.get(previewSettings.queryParameter || "cgaNoticesPreview") === "1";
+  // Editorial catalog is fetched only for explicitly requested simulated previews.
+  let catalogPreviews = [];
+  if (previewEnabled) {
+    try {
+      const result = await fetch("/theme/notifications.catalog.json", {cache:"no-store"});
+      if (!result.ok) throw new Error("Catalog unavailable");
+      const catalog = await result.json();
+      if (catalog.policy?.syntheticPreviewOnly !== true) throw new Error("Invalid catalog policy");
+      const identities = new Map(catalog.identities.map(x => [x.id,x]));
+      const locations = new Map(catalog.locations.map(x => [x.id,x]));
+      const actions = new Map(catalog.actions.map(x => [x.id,x]));
+      const types = {CV_SOLICITADO:0,CV_DESCARGADO:1,PORTAFOLIO_EXPLORADO:2,PERFIL_VISITADO:3,VIDEO_REPRODUCIDO:4,CONTACTO_SOLICITADO:5,LINKEDIN_ACCEDIDO:6,PORTAFOLIO_COMPARTIDO:7,WHATSAPP_ENVIADO:8};
+      catalogPreviews = catalog.examples.flatMap(example => {
+        const action = actions.get(example.actionId), place = locations.get(example.locationId);
+        const person = identities.get(example.identityId);
+        if (example.synthetic !== true || example.publish !== false || !action || action.eventVerified !== false || !place) return [];
+        const base = previewSettings.examples?.[types[action.key]];
+        if (!base || !action.text?.es || !action.text?.en) return [];
+        const subject = action.subject === "PERSONAL" && person?.synthetic === true ? person.label : null;
+        return [{...base, place:place.label, action:{
+          es:(subject || "Un visitante")+" "+action.text.es.charAt(0).toLowerCase()+action.text.es.slice(1),
+          en:(subject || "A visitor")+" "+action.text.en.charAt(0).toLowerCase()+action.text.en.slice(1)
+        }}];
+      });
+    } catch (error) {
+      console.warn("[CGA notices] Preview catalog unavailable.", error);
+    }
+  }
   let previewUntil = 0, previewIndex = 0;
   let timer = null, syncTimer = null, synchronizing = false, stopped = false;
   let currentIndex = -1, notice = null, titleNode = null, actionNode = null, metaNode = null, iconNode = null, observer = null;
@@ -126,10 +154,11 @@
 
     previewIndex = index;
     previewUntil = now() + Math.max(3000, Math.min(20000, Number(previewSettings.durationSeconds || 8)*1000));
-    const entries = previewSettings.examples || [];
+    const entries = [...(previewSettings.examples || []), ...catalogPreviews];
+    if (!entries.length) return false;
     const entry = entries[((index % entries.length) + entries.length) % entries.length];
     if (!entry) return false;
-    show({...entry, meta:place+" · "+prefix+" ("+(lang()==="en"?"simulated":"simulada")+")"}, -2, true);
+    show({...entry, meta:(entry.place || place)+" · "+prefix+" ("+(lang()==="en"?"simulated":"simulada")+")"}, -2, true);
     schedule();
     return true;
   }
@@ -140,7 +169,7 @@
     timer = null;
     if (excluded()) {previewUntil=0;hide(true);return;}
     if (previewEnabled && now() < previewUntil) {
-      // The preview is explicitly labeled and never uses fabricated identities.
+      // The preview is explicitly labeled as simulated; synthetic identities never enter public scheduling.
       if (currentIndex !== -2) showPreview(previewIndex);
       else schedule();
       return;
