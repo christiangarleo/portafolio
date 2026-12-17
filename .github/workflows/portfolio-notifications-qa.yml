@@ -1,0 +1,40 @@
+name: Portfolio Notifications QA
+on:
+  pull_request:
+    paths:
+      - 'theme/notifications*'
+      - 'tests/notifications.test.mjs'
+      - 'tests/notifications.browser.mjs'
+      - 'index.html'
+      - 'portafolio/index.html'
+      - 'empresa/index.html'
+      - 'descargar/index.html'
+      - '.github/workflows/portfolio-notifications-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  notifications:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run deterministic scheduler and integration checks
+        run: node --test tests/notifications.test.mjs
+      - name: Install isolated browser QA tools
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Start local site
+        run: python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/cga-notification-server.log 2>&1 &
+      - name: Run desktop and mobile browser smoke tests
+        run: node --test tests/notifications.browser.mjs
+      - name: Save visual QA screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notification-browser-qa
+          path: test-artifacts/notifications
+          if-no-files-found: ignore

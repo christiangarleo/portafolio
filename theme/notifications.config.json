@@ -1,0 +1,514 @@
+{
+  "version": "1.1.0",
+  "enabled": true,
+  "mode": "informational",
+  "clock": {
+    "zone": "America/Lima",
+    "weeklyReset": "monday",
+    "cycle": "seven-days",
+    "globalSynchronization": true
+  },
+  "activeHours": {
+    "start": "07:00",
+    "end": "00:00"
+  },
+  "intervalSeconds": {
+    "min": 15,
+    "max": 45
+  },
+  "visibleSeconds": 3,
+  "seed": 16012027,
+  "maxRecordsPerWeek": 15000,
+  "geographyWeights": {
+    "limaMetropolitana": 82,
+    "callao": 1,
+    "cercaniasLima": 7,
+    "restoPeru": 7,
+    "otrosPaises": 3
+  },
+  "exclusions": {
+    "paths": [
+      "/video/",
+      "/mensaje/"
+    ],
+    "companyConfirmationClass": "cgaRequestComplete"
+  },
+  "eventTypes": [
+    "cv_requested",
+    "cv_downloaded",
+    "portfolio_explored",
+    "professional_profile_viewed",
+    "intro_video_played",
+    "contact_requested",
+    "linkedin_accessed",
+    "portfolio_shared",
+    "whatsapp_message_sent"
+  ],
+  "verifiedEvents": [],
+  "messages": [
+    {
+      "id": "INFO-001",
+      "type": "informational",
+      "identity": {
+        "es": "Portafolio",
+        "en": "Portfolio"
+      },
+      "action": {
+        "es": "Conocé mis proyectos profesionales.",
+        "en": "Explore my professional projects."
+      }
+    },
+    {
+      "id": "INFO-002",
+      "type": "informational",
+      "identity": {
+        "es": "Currículum",
+        "en": "Résumé"
+      },
+      "action": {
+        "es": "Consultá mi experiencia y trayectoria.",
+        "en": "Explore my professional background."
+      }
+    },
+    {
+      "id": "INFO-003",
+      "type": "informational",
+      "identity": {
+        "es": "Contacto",
+        "en": "Contact"
+      },
+      "action": {
+        "es": "Podés solicitar información desde el portafolio.",
+        "en": "You can request information through the portfolio."
+      }
+    },
+    {
+      "id": "INFO-004",
+      "type": "informational",
+      "identity": {
+        "es": "Marketing 360",
+        "en": "360° Marketing"
+      },
+      "action": {
+        "es": "Explorá estrategias y resultados.",
+        "en": "Explore strategies and results."
+      }
+    },
+    {
+      "id": "INFO-005",
+      "type": "informational",
+      "identity": {
+        "es": "Experiencia",
+        "en": "Experience"
+      },
+      "action": {
+        "es": "Conocé mi recorrido profesional.",
+        "en": "See my professional journey."
+      }
+    },
+    {
+      "id": "INFO-006",
+      "type": "informational",
+      "identity": {
+        "es": "Proyectos",
+        "en": "Projects"
+      },
+      "action": {
+        "es": "Descubrí casos y trabajos seleccionados.",
+        "en": "Discover selected work and case studies."
+      }
+    },
+    {
+      "id": "INFO-007",
+      "type": "informational",
+      "identity": {
+        "es": "LinkedIn",
+        "en": "LinkedIn"
+      },
+      "action": {
+        "es": "Encontrá mi perfil profesional.",
+        "en": "Find my professional profile."
+      }
+    },
+    {
+      "id": "INFO-008",
+      "type": "informational",
+      "identity": {
+        "es": "Disponibilidad",
+        "en": "Availability"
+      },
+      "action": {
+        "es": "Podés enviar una propuesta de colaboración.",
+        "en": "You can send a collaboration proposal."
+      }
+    },
+    {
+      "id": "INFO-009",
+      "type": "informational",
+      "identity": {
+        "es": "Portafolio",
+        "en": "Portfolio"
+      },
+      "action": {
+        "es": "Explorá los contenidos en español o inglés.",
+        "en": "Browse in Spanish or English."
+      }
+    },
+    {
+      "id": "INFO-010",
+      "type": "informational",
+      "identity": {
+        "es": "Perfil profesional",
+        "en": "Professional profile"
+      },
+      "action": {
+        "es": "Conocé mis especialidades.",
+        "en": "Discover my specialties."
+      }
+    },
+    {
+      "id": "INFO-011",
+      "type": "informational",
+      "identity": {
+        "es": "Estrategia",
+        "en": "Strategy"
+      },
+      "action": {
+        "es": "Conocé mis áreas de trabajo.",
+        "en": "Explore my areas of work."
+      }
+    },
+    {
+      "id": "INFO-012",
+      "type": "informational",
+      "identity": {
+        "es": "Conversemos",
+        "en": "Let's talk"
+      },
+      "action": {
+        "es": "Encontrá las opciones de contacto.",
+        "en": "Find ways to get in touch."
+      }
+    }
+  ],
+  "preview": {
+    "enabled": true,
+    "queryParameter": "cgaNoticesPreview",
+    "durationSeconds": 8,
+    "disclaimer": {
+      "es": "Vista previa",
+      "en": "Preview"
+    }
+  },
+  "geographyCatalog": {
+    "limaMetropolitana": [
+      {
+        "label": "Ancón, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Ate, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Barranco, Lima, Perú",
+        "weight": 5
+      },
+      {
+        "label": "Breña, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Carabayllo, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Chaclacayo, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Chorrillos, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Cieneguilla, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Comas, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "El Agustino, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Independencia, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Jesús María, Lima, Perú",
+        "weight": 4
+      },
+      {
+        "label": "La Molina, Lima, Perú",
+        "weight": 4
+      },
+      {
+        "label": "La Victoria, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Lima, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Lince, Lima, Perú",
+        "weight": 3
+      },
+      {
+        "label": "Los Olivos, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Lurigancho-Chosica, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Lurín, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Magdalena del Mar, Lima, Perú",
+        "weight": 4
+      },
+      {
+        "label": "Miraflores, Lima, Perú",
+        "weight": 6
+      },
+      {
+        "label": "Pachacámac, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Pucusana, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Pueblo Libre, Lima, Perú",
+        "weight": 3
+      },
+      {
+        "label": "Puente Piedra, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Punta Hermosa, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Punta Negra, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Rímac, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Bartolo, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Borja, Lima, Perú",
+        "weight": 5
+      },
+      {
+        "label": "San Isidro, Lima, Perú",
+        "weight": 6
+      },
+      {
+        "label": "San Juan de Lurigancho, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Juan de Miraflores, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Luis, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Martín de Porres, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Miguel, Lima, Perú",
+        "weight": 3
+      },
+      {
+        "label": "Santa Anita, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Santa María del Mar, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Santa Rosa, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Santiago de Surco, Lima, Perú",
+        "weight": 5
+      },
+      {
+        "label": "Surquillo, Lima, Perú",
+        "weight": 3
+      },
+      {
+        "label": "Villa El Salvador, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Villa María del Triunfo, Lima, Perú",
+        "weight": 1
+      }
+    ],
+    "callao": [
+      {
+        "label": "Callao, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Bellavista, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Carmen de la Legua-Reynoso, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "La Perla, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "La Punta, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Mi Perú, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Ventanilla, Callao, Perú",
+        "weight": 1
+      }
+    ],
+    "cercaniasLima": [
+      {
+        "label": "Chilca, Cañete, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Mala, Cañete, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Asia, Cañete, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Vicente de Cañete, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Huaral, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Chancay, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Huacho, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Barranca, Lima, Perú",
+        "weight": 1
+      }
+    ],
+    "restoPeru": [
+      {
+        "label": "Arequipa, Arequipa, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Trujillo, La Libertad, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Chiclayo, Lambayeque, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Cusco, Cusco, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Piura, Piura, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Huancayo, Junín, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Iquitos, Loreto, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Tacna, Tacna, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Puno, Puno, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Cajamarca, Cajamarca, Perú",
+        "weight": 1
+      }
+    ],
+    "otrosPaises": [
+      {
+        "label": "Bogotá, Colombia",
+        "weight": 1
+      },
+      {
+        "label": "Santiago, Chile",
+        "weight": 1
+      },
+      {
+        "label": "Buenos Aires, Argentina",
+        "weight": 1
+      },
+      {
+        "label": "Madrid, España",
+        "weight": 1
+      },
+      {
+        "label": "Ciudad de México, México",
+        "weight": 1
+      }
+    ]
+  },
+  "geographyNotice": "Solo muestreo de prueba; no vincular ubicaciones inventadas con visitantes reales.",
+  "synchronization": {
+    "clockSource": "HTTP Date",
+    "resyncSeconds": 120,
+    "maxRoundTripMs": 5000,
+    "precisionNote": "Las cabeceras HTTP tienen precision aproximada de un segundo; no se garantiza simultaneidad exacta entre dispositivos."
+  }
+}
