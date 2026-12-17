@@ -86,3 +86,48 @@ test("synchronized index is independent of browser context and page route", {tim
     assert.equal(sb.previewEnabled,true);
   } finally {await browser.close();}
 });
+
+test("nine activity categories render bilingual with identifiable simulation and semantic assets", {timeout:180000}, async () => {
+  const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+  try {
+    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+    await page.goto(origin+"/portafolio/?cgaNoticesPreview=1&lang=es",{waitUntil:"domcontentloaded"});
+    await page.locator(".cgaPortfolioNotice.is-visible").waitFor({timeout:25000});
+    await page.waitForFunction(()=>window.CGAPortfolioNotifications.previewCount()===100,{timeout:20000});
+    const icons=["request","cv","portfolio","profile","video","contact","linkedin","share","whatsapp"];
+    for(const language of ["es","en"]) {
+      await page.evaluate(l=>{document.documentElement.lang=l},language);
+      for(const theme of ["light","dark"]) {
+        await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme);
+        for(const icon of icons) {
+          const ok=await page.evaluate(i=>window.CGAPortfolioNotifications.previewByIcon(i),icon);
+          assert.equal(ok,true,"Missing preview "+icon);
+          const notice=page.locator(".cgaPortfolioNotice.is-visible");
+          assert.equal(await notice.locator(".cgaNoticeIcon").getAttribute("data-icon"),icon);
+          assert.equal(await notice.locator(".cgaNoticeCopy > *").count(),3);
+          const lines=await notice.locator(".cgaNoticeCopy > *").allInnerTexts();
+          assert.ok(lines[0] && lines[1] && lines[2]);
+          assert.match(lines[2],language==="es"?/Vista previa · simulada/:/Preview · simulated/);
+          if(!["portfolio","video"].includes(icon)) {
+            const img=notice.locator(".cgaNoticeSvgIcon");
+            assert.equal(await img.count(),1);
+            await img.evaluate(node=>node.decode());
+            assert.equal(await img.evaluate(node=>node.naturalWidth>0),true);
+          }
+          await page.screenshot({path:screenshots+"/activity-"+icon+"-"+language+"-"+theme+".png"});
+        }
+      }
+    }
+    await page.setViewportSize({width:390,height:844});
+    for(const theme of ["light","dark"]) {
+      await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme);
+      for(const icon of icons) {
+        assert.equal(await page.evaluate(i=>window.CGAPortfolioNotifications.previewByIcon(i),icon),true);
+        const notice=page.locator(".cgaPortfolioNotice.is-visible");
+        const box=await notice.boundingBox();
+        assert.ok(box && box.width<=280 && box.x>=0 && box.x+box.width<=391,"mobile bounds "+icon);
+        await page.screenshot({path:screenshots+"/activity-mobile-"+icon+"-"+theme+".png"});
+      }
+    }
+  } finally {await browser.close();}
+});
