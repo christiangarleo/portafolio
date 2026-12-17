@@ -139,3 +139,53 @@ test("preview stays explicitly labeled and never enables unsupported third-party
   assert.match(runtime,/core\.clockSample/);
   assert.match(runtime,/method:"HEAD"/);
 });
+
+test("synthetic catalog is referentially complete, multilingual and never publishable", () => {
+  const cat = JSON.parse(readFileSync(new URL("../theme/notifications.catalog.json", import.meta.url),"utf8"));
+  assert.equal(cat.policy.syntheticPreviewOnly,true);
+  assert.equal(cat.policy.publicEventsRequireEvidence,true);
+  assert.equal(cat.policy.editorialApprovalIsNotEventVerification,true);
+  assert.equal(cat.identities.length,600);
+  assert.equal(cat.locations.length,130);
+  assert.equal(cat.actions.length,75);
+  assert.equal(cat.examples.length,100);
+  const ids = entries => {
+    const set=new Set(entries.map(x=>x.id));
+    assert.equal(set.size,entries.length);
+    return set;
+  };
+  const names=ids(cat.identities), places=ids(cat.locations), actions=ids(cat.actions), samples=ids(cat.examples);
+  assert.equal(samples.size,100);
+  const map=new Map(cat.actions.map(a=>[a.id,a]));
+  for(const example of cat.examples) {
+    assert.equal(example.synthetic,true);
+    assert.equal(example.publish,false);
+    assert.ok(places.has(example.locationId));
+    assert.ok(actions.has(example.actionId));
+    const action=map.get(example.actionId);
+    assert.equal(action.eventVerified,false);
+    assert.ok(action.text.es && action.text.en);
+    if(action.subject==="PERSONAL") assert.ok(example.identityId && names.has(example.identityId));
+    else assert.equal(example.identityId,null);
+  }
+  assert.equal(config.verifiedEvents.length,0);
+  assert.ok(config.messages.every(m=>m.type==="informational"));
+});
+test("notification renderer is semantically safe and uses real SVG icon assets", () => {
+  const runtime=readFileSync(new URL("../theme/notifications.js",import.meta.url),"utf8");
+  const css=readFileSync(new URL("../theme/notifications.css",import.meta.url),"utf8");
+  assert.match(runtime,/previewEnabled/);
+  assert.match(runtime,/showPreview/);
+  assert.match(runtime,/Vista previa · simulada/);
+  assert.match(runtime,/Información · Sin actividad en vivo/);
+  assert.doesNotMatch(runtime,/const symbols\s*=/);
+  for(const icon of ["request","cv","profile","contact","linkedin","share","whatsapp"]) {
+    const path=new URL("../theme/notification-icons/"+icon+".svg",import.meta.url);
+    assert.match(readFileSync(path,"utf8"),/<svg[^>]*viewBox/);
+  }
+  assert.match(css,/cgaNoticeSvgIcon/);
+  assert.equal(config.visibleSeconds,5);
+  assert.equal(config.preview.durationSeconds,10);
+  assert.deepEqual(config.intervalSeconds,{min:15,max:45});
+  assert.equal(config.synchronization.resyncSeconds,120);
+});
