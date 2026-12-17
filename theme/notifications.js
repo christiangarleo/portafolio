@@ -167,6 +167,7 @@
     ensureNotice();
     titleNode.textContent = title;
     actionNode.textContent = action;
+    actionNode.title = action;
     metaNode.textContent = localize(entry.meta) || (lang() === "en" ? "Information · No live activity" : "Información · Sin actividad en vivo");
     metaNode.title = metaNode.textContent;
     iconNode.replaceChildren();
@@ -198,7 +199,9 @@
     // Only show synthetic samples with an explicit simulation notice.
     if (!catalogPreviews.length) return false;
     const entry = catalogPreviews[index % catalogPreviews.length];
-    const disclaimer = lang() === "en" ? "Preview · simulated" : "Vista previa · simulada";
+    const compact = typeof matchMedia === "function" && matchMedia("(max-width:600px) and (orientation:portrait)").matches;
+    const disclaimer = compact ? (lang() === "en" ? "Simulated" : "Simulada") :
+      (lang() === "en" ? "Preview · simulated" : "Vista previa · simulada");
     previewIndex = index;
     previewUntil = now() + Math.max(3000, Math.min(20000, Number(previewSettings.durationSeconds || 8)*1000));
     show({...entry,meta:disclaimer+" · "+entry.place}, -2, true);
