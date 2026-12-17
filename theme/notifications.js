@@ -172,7 +172,7 @@
       const iconNames = new Set(["request","cv","profile","contact","linkedin","share","whatsapp"]);
       if (iconNames.has(entry.icon)) {
         const img = document.createElement("img");
-        img.src = "/theme/notification-icons.svg#"+entry.icon;
+        img.src = "/theme/notification-icons/"+entry.icon+".svg";
         img.alt = "";
         img.className = "cgaNoticeSvgIcon";
         iconNode.append(img);
