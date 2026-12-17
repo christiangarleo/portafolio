@@ -119,6 +119,21 @@
       console.warn("[CGA notices] Preview catalog unavailable.", error);
     }
   }
+  let verifiedEvents = [];
+  const seenEvents = new Set();
+  async function refreshVerifiedEvents() {
+    if (previewEnabled) return;
+    try {
+      const result = await fetch("/theme/notifications.verified.json", {cache:"no-store"});
+      if (!result.ok) throw new Error("Feed unavailable");
+      const feed = await result.json();
+      if (feed.version !== 1 || !Array.isArray(feed.events)) throw new Error("Invalid feed");
+      verifiedEvents = feed.events.filter(e => e && e.verified === true &&
+        typeof e.id === "string" && /^[a-zA-Z0-9_-]{16,80}$/.test(e.id) &&
+        previewCategories.has(e.type) && Number.isFinite(e.occurredAt) &&
+        e.occurredAt <= now() - 300000 && e.occurredAt >= now() - 86400000);
+    } catch (_) { verifiedEvents = []; }
+  }
   let previewUntil = 0, previewIndex = 0;
   let timer = null, syncTimer = null, synchronizing = false, stopped = false;
   let currentIndex = -1, notice = null, titleNode = null, actionNode = null, metaNode = null, iconNode = null, observer = null;
@@ -208,9 +223,7 @@
     if (timer !== null) clearTimeout(timer);
     timer = null;
     if (excluded()) {previewUntil=0;hide(true);return;}
-    // No verified event feed exists yet: do not replace genuine activity with editorial CTA.
-    if (!previewEnabled) {hide(true);return;}
-    if (!catalogPreviews.length) {hide(true);return;}
+    if (previewEnabled && !catalogPreviews.length) {hide(true);return;}
     if (now() < previewUntil) {
       // The preview is explicitly labeled as simulated; synthetic identities never enter public scheduling.
       if (currentIndex !== -2) showPreview(previewIndex);
@@ -226,9 +239,14 @@
     if (!slot) {hide(true);return;}
     if (slot.visible) {
       if (currentIndex !== slot.index) {
-        const entry = config.messages[messageOrder[slot.index]];
-        if (entry && entry.type === "informational") show(entry,slot.index,false);
-        else hide(true);
+        const event = verifiedEvents.find(e => !seenEvents.has(e.id) && e.occurredAt >= now()-86400000);
+        if (event) {
+          const category = previewCategories.get(event.type);
+          seenEvents.add(event.id);
+          show({identity:category.identity,icon:category.icon,
+            action:{es:"Actividad verificada de un visitante",en:"Verified visitor activity"},
+            meta:{es:"En las últimas 24 horas",en:"Within the last 24 hours"}},slot.index,false);
+        } else hide(true);
       }
     } else hide(false);
     schedule(slot.nextAt);
@@ -246,6 +264,7 @@
   async function resynchronize() {
     if (stopped || synchronizing || document.visibilityState === "hidden") return;
     synchronizing=true;
+    await refreshVerifiedEvents();
     const sentDate=Date.now(),sentPerf=performance.now();
     try {
       const result = await fetch(configUrl,{method:"HEAD",cache:"no-store"});
@@ -295,7 +314,7 @@
       }
     });
     if (previewEnabled) showPreview(0);
-    else tick();
+    else refreshVerifiedEvents().then(tick);
   }
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded",start,{once:true});
