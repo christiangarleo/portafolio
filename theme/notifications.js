@@ -100,12 +100,15 @@
           const subject = name || (language === "en" ? "A visitor" : "Un visitante");
           return subject+" "+source.charAt(0).toLowerCase()+source.slice(1);
         };
+        const locationParts = place.label.split(",").map(value => value.trim()).filter(Boolean);
+        const conciseLocation = locationParts.length > 2
+          ? locationParts[0]+", "+locationParts[locationParts.length-1] : place.label;
         return [{
           id:example.id,
           icon:category.icon,
           identity:{es:category.es,en:category.en},
           action:{es:translated("es"),en:translated("en")},
-          place:place.label,
+          place:conciseLocation,
           simulated:true
         }];
       });
