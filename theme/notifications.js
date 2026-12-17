@@ -272,6 +272,11 @@
     window.CGAPortfolioNotifications=Object.freeze({
       refresh:tick,
       preview:showPreview,
+      previewByIcon(icon) {
+        if (!previewEnabled || typeof icon !== "string") return false;
+        const index = catalogPreviews.findIndex(x => x.icon === icon);
+        return index >= 0 ? showPreview(index) : false;
+      },
       previewCount:() => previewEnabled ? catalogPreviews.length : 0,
       status:() => ({clockSource,uncertaintyMs:clock.uncertaintyMs,weekSlots:offsets.length,
         currentIndex,previewEnabled,stopped}),
