@@ -171,20 +171,14 @@
     metaNode.textContent = localize(entry.meta) || (lang() === "en" ? "Information · No live activity" : "Información · Sin actividad en vivo");
     metaNode.title = metaNode.textContent;
     iconNode.replaceChildren();
-    if (entry.icon === "portfolio" || entry.icon === "video") {
+    const approvedIcons = new Set(["request","cv","portfolio","profile","video","contact","linkedin","share","whatsapp"]);
+    if (approvedIcons.has(entry.icon)) {
       const img = document.createElement("img");
-      img.src = entry.icon === "video" ? "/assets/og/og-video.png" : "/assets/og/og-portafolio.png";
+      img.src = "/theme/notification-icons/"+entry.icon+".webp";
       img.alt = "";
+      img.className = "cgaNoticeArtwork";
+      img.decoding = "async";
       iconNode.append(img);
-    } else {
-      const iconNames = new Set(["request","cv","profile","contact","linkedin","share","whatsapp"]);
-      if (iconNames.has(entry.icon)) {
-        const img = document.createElement("img");
-        img.src = "/theme/notification-icons/"+entry.icon+".svg";
-        img.alt = "";
-        img.className = "cgaNoticeSvgIcon";
-        iconNode.append(img);
-      }
     }
     iconNode.dataset.icon = entry.icon || "info";
     notice.hidden = false;

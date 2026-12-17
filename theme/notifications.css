@@ -12,15 +12,10 @@
 .cgaNoticeCopy strong{font-size:13px;font-weight:700;line-height:1.3}
 .cgaNoticeCopy > span{font-size:12px;line-height:1.35}
 .cgaNoticeCopy small{font-size:10px;opacity:.82}
-.cgaNoticeIcon{width:48px;height:48px;flex:0 0 48px;border-radius:12px;background:#e8efff;color:#174b9e;display:grid;place-items:center;font:bold 28px Arial;overflow:hidden}
-.cgaNoticeIcon img{width:100%;height:100%;object-fit:cover}
-.cgaNoticeIcon img.cgaNoticeSvgIcon{width:72%;height:72%;object-fit:contain}
-.cgaNoticeIcon[data-icon="portfolio"] img,.cgaNoticeIcon[data-icon="video"] img{width:100%;height:100%}
+.cgaNoticeIcon{width:48px;height:48px;flex:0 0 48px;border-radius:12px;background:transparent;display:grid;place-items:center;overflow:hidden}
+.cgaNoticeIcon img.cgaNoticeArtwork{display:block;width:100%;height:100%;object-fit:contain}
 .cgaPortfolioNotice[data-preview="true"] .cgaNoticeCopy small{opacity:1;font-weight:600}
 .cgaPortfolioNotice[data-preview="false"] .cgaNoticeCopy small{opacity:.82}
-.cgaNoticeIcon[data-icon="linkedin"]{background:#0a66c2;color:white}
-.cgaNoticeIcon[data-icon="whatsapp"]{background:#168b4b;color:white}
-/* LinkedIn and WhatsApp vector marks are white against their brand backgrounds. */
 .cgaNoticeCopy small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cgaPortfolioNotice.is-visible{opacity:1;transform:translateY(0);visibility:visible;transition:opacity .24s ease,transform .32s ease,visibility 0s}
 :root[data-theme="dark"] .cgaPortfolioNotice{background:#fff;color:#111;border-color:#ddd;box-shadow:0 12px 32px rgba(0,0,0,.48),0 3px 10px rgba(0,0,0,.25)}

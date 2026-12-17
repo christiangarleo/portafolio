@@ -109,12 +109,11 @@ test("nine activity categories render bilingual with identifiable simulation and
           const lines=await notice.locator(".cgaNoticeCopy > *").allInnerTexts();
           assert.ok(lines[0] && lines[1] && lines[2]);
           assert.match(lines[2],language==="es"?/Vista previa · simulada/:/Preview · simulated/);
-          if(!["portfolio","video"].includes(icon)) {
-            const img=notice.locator(".cgaNoticeSvgIcon");
-            assert.equal(await img.count(),1);
-            await img.evaluate(node=>node.decode());
-            assert.equal(await img.evaluate(node=>node.naturalWidth>0),true);
-          }
+          const img=notice.locator(".cgaNoticeArtwork");
+          assert.equal(await img.count(),1);
+          assert.match(await img.getAttribute("src"),new RegExp("/notification-icons/"+icon+"\\.webp$"));
+          await img.evaluate(node=>node.decode());
+          assert.equal(await img.evaluate(node=>node.naturalWidth>0),true);
           await notice.screenshot({path:screenshots+"/activity-"+icon+"-"+language+"-"+theme+".png"});
         }
       }

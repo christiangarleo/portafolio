@@ -171,7 +171,7 @@ test("synthetic catalog is referentially complete, multilingual and never publis
   assert.equal(config.verifiedEvents.length,0);
   assert.ok(config.messages.every(m=>m.type==="informational"));
 });
-test("notification renderer is semantically safe and uses real SVG icon assets", () => {
+test("notification renderer is semantically safe and uses approved WebP icon assets", () => {
   const runtime=readFileSync(new URL("../theme/notifications.js",import.meta.url),"utf8");
   const css=readFileSync(new URL("../theme/notifications.css",import.meta.url),"utf8");
   assert.match(runtime,/previewEnabled/);
@@ -179,11 +179,15 @@ test("notification renderer is semantically safe and uses real SVG icon assets",
   assert.match(runtime,/Vista previa · simulada/);
   assert.match(runtime,/Información · Sin actividad en vivo/);
   assert.doesNotMatch(runtime,/const symbols\s*=/);
-  for(const icon of ["request","cv","profile","contact","linkedin","share","whatsapp"]) {
-    const path=new URL("../theme/notification-icons/"+icon+".svg",import.meta.url);
-    assert.match(readFileSync(path,"utf8"),/<svg[^>]*viewBox/);
+  for(const icon of ["request","cv","portfolio","profile","video","contact","linkedin","share","whatsapp"]) {
+    const path=new URL("../theme/notification-icons/"+icon+".webp",import.meta.url);
+    const bytes=readFileSync(path);
+    assert.ok(bytes.byteLength>1000,"Empty icon "+icon);
+    assert.equal(bytes.toString("ascii",0,4),"RIFF");
+    assert.equal(bytes.toString("ascii",8,12),"WEBP");
   }
-  assert.match(css,/cgaNoticeSvgIcon/);
+  assert.match(runtime,/cgaNoticeArtwork/);
+  assert.match(css,/cgaNoticeArtwork/);
   assert.equal(config.visibleSeconds,5);
   assert.equal(config.preview.durationSeconds,10);
   assert.deepEqual(config.intervalSeconds,{min:15,max:45});
