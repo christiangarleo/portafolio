@@ -17,12 +17,17 @@ test("preview pill renders on real Chromium at desktop and mobile widths", {time
     await notice.waitFor({timeout:20000});
     assert.match(await notice.innerText(),/Vista previa/);
     assert.doesNotMatch(await notice.innerText(),/actividad de prueba|sin actividad real/i);
-    assert.equal(await notice.locator("svg, img, button").count(),0);
+    assert.equal(await notice.locator(".cgaNoticeIcon").count(),1);
+    assert.equal(await notice.locator(".cgaNoticeCopy > *").count(),3);
+    assert.match(await notice.innerText(),/simulada/);
+    assert.match(await notice.locator("strong").innerText(),/Solicitud de currículum/);
+    assert.equal(await notice.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(17, 17, 17)");
     assert.equal(await page.evaluate(()=>window.CGAPortfolioNotifications.status().previewEnabled),true);
     await page.screenshot({path:screenshots+"/desktop-light.png"});
 
     await page.evaluate(()=>document.documentElement.dataset.theme="dark");
     await page.waitForTimeout(200);
+    assert.equal(await notice.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(255, 255, 255)");
     await page.screenshot({path:screenshots+"/desktop-dark.png"});
 
     await page.setViewportSize({width:390,height:844});
