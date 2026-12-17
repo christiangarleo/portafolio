@@ -119,6 +119,23 @@
       console.warn("[CGA notices] Preview catalog unavailable.", error);
     }
   }
+  let verifiedEvents = [];
+  const seenEvents = new Set();
+  async function refreshVerifiedEvents() {
+    if (previewEnabled) return;
+    try {
+      const result = await fetch("https://gprhevdotoykofrxbufv.supabase.co/rest/v1/portfolio_verified_notices?select=id,type,occurred_at,verified&order=occurred_at.desc&limit=100", {cache:"no-store", signal:AbortSignal.timeout(8000), headers:{apikey:"sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I"}});
+      if (!result.ok) throw new Error("Feed unavailable");
+      const rows = await result.json();
+      if (!Array.isArray(rows)) throw new Error("Invalid feed rows");
+      const feed = {version:1, events:rows.map(row => ({id:row.id,type:row.type,verified:row.verified,occurredAt:Date.parse(row.occurred_at)}))};
+      if (feed.version !== 1 || !Array.isArray(feed.events)) throw new Error("Invalid feed");
+      verifiedEvents = feed.events.filter(e => e && e.verified === true &&
+        typeof e.id === "string" && /^[a-zA-Z0-9_-]{16,80}$/.test(e.id) &&
+        previewCategories.has(e.type) && Number.isFinite(e.occurredAt) &&
+        e.occurredAt <= now() - 300000 && e.occurredAt >= now() - 86400000);
+    } catch (_) { verifiedEvents = []; if (!previewEnabled) hide(true); }
+  }
   let previewUntil = 0, previewIndex = 0;
   let timer = null, syncTimer = null, synchronizing = false, stopped = false;
   let currentIndex = -1, notice = null, titleNode = null, actionNode = null, metaNode = null, iconNode = null, observer = null;
@@ -208,9 +225,7 @@
     if (timer !== null) clearTimeout(timer);
     timer = null;
     if (excluded()) {previewUntil=0;hide(true);return;}
-    // No verified event feed exists yet: do not replace genuine activity with editorial CTA.
-    if (!previewEnabled) {hide(true);return;}
-    if (!catalogPreviews.length) {hide(true);return;}
+    if (previewEnabled && !catalogPreviews.length) {hide(true);return;}
     if (now() < previewUntil) {
       // The preview is explicitly labeled as simulated; synthetic identities never enter public scheduling.
       if (currentIndex !== -2) showPreview(previewIndex);
@@ -226,9 +241,14 @@
     if (!slot) {hide(true);return;}
     if (slot.visible) {
       if (currentIndex !== slot.index) {
-        const entry = config.messages[messageOrder[slot.index]];
-        if (entry && entry.type === "informational") show(entry,slot.index,false);
-        else hide(true);
+        const event = verifiedEvents.find(e => !seenEvents.has(e.id) && e.occurredAt >= now()-86400000);
+        if (event) {
+          const category = previewCategories.get(event.type);
+          seenEvents.add(event.id);
+          show({identity:category.identity,icon:category.icon,
+            action:{es:"Actividad verificada de un visitante",en:"Verified visitor activity"},
+            meta:{es:"En las últimas 24 horas",en:"Within the last 24 hours"}},slot.index,false);
+        } else hide(true);
       }
     } else hide(false);
     schedule(slot.nextAt);
@@ -246,6 +266,7 @@
   async function resynchronize() {
     if (stopped || synchronizing || document.visibilityState === "hidden") return;
     synchronizing=true;
+    await refreshVerifiedEvents();
     const sentDate=Date.now(),sentPerf=performance.now();
     try {
       const result = await fetch(configUrl,{method:"HEAD",cache:"no-store"});
@@ -253,11 +274,11 @@
       if (result.ok) {
         const sample=core.clockSample(result.headers.get("date"),result.headers.get("age"),
           sentDate,receivedDate,sentPerf,receivedPerf);
-        if (sample) {clock=sample;clockSource="HTTP Date";tick();}
+        if (sample) {clock=sample;clockSource="HTTP Date";}
       }
     } catch (error) {
       // Keep last known monotonic clock if the network is temporarily unavailable.
-    } finally {synchronizing=false;}
+    } finally {synchronizing=false;tick();}
   }
 
   function start() {
@@ -295,7 +316,7 @@
       }
     });
     if (previewEnabled) showPreview(0);
-    else tick();
+    else refreshVerifiedEvents().then(tick);
   }
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded",start,{once:true});
