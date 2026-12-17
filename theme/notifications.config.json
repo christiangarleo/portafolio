@@ -49,6 +49,7 @@
     {
       "id": "INFO-001",
       "type": "informational",
+      "icon": "portfolio",
       "identity": {
         "es": "Portafolio",
         "en": "Portfolio"
@@ -61,6 +62,7 @@
     {
       "id": "INFO-002",
       "type": "informational",
+      "icon": "cv",
       "identity": {
         "es": "Currículum",
         "en": "Résumé"
@@ -73,6 +75,7 @@
     {
       "id": "INFO-003",
       "type": "informational",
+      "icon": "contact",
       "identity": {
         "es": "Contacto",
         "en": "Contact"
@@ -85,109 +88,352 @@
     {
       "id": "INFO-004",
       "type": "informational",
-      "identity": {
-        "es": "Marketing 360",
-        "en": "360° Marketing"
-      },
-      "action": {
-        "es": "Explorá estrategias y resultados.",
-        "en": "Explore strategies and results."
-      }
-    },
-    {
-      "id": "INFO-005",
-      "type": "informational",
-      "identity": {
-        "es": "Experiencia",
-        "en": "Experience"
-      },
-      "action": {
-        "es": "Conocé mi recorrido profesional.",
-        "en": "See my professional journey."
-      }
-    },
-    {
-      "id": "INFO-006",
-      "type": "informational",
-      "identity": {
-        "es": "Proyectos",
-        "en": "Projects"
-      },
-      "action": {
-        "es": "Descubrí casos y trabajos seleccionados.",
-        "en": "Discover selected work and case studies."
-      }
-    },
-    {
-      "id": "INFO-007",
-      "type": "informational",
-      "identity": {
-        "es": "LinkedIn",
-        "en": "LinkedIn"
-      },
-      "action": {
-        "es": "Encontrá mi perfil profesional.",
-        "en": "Find my professional profile."
-      }
-    },
-    {
-      "id": "INFO-008",
-      "type": "informational",
-      "identity": {
-        "es": "Disponibilidad",
-        "en": "Availability"
-      },
-      "action": {
-        "es": "Podés enviar una propuesta de colaboración.",
-        "en": "You can send a collaboration proposal."
-      }
-    },
-    {
-      "id": "INFO-009",
-      "type": "informational",
+      "icon": "portfolio",
       "identity": {
         "es": "Portafolio",
         "en": "Portfolio"
       },
       "action": {
-        "es": "Explorá los contenidos en español o inglés.",
-        "en": "Browse in Spanish or English."
+        "es": "Explorá el portafolio profesional.",
+        "en": "Explore the professional portfolio."
+      }
+    },
+    {
+      "id": "INFO-005",
+      "type": "informational",
+      "icon": "portfolio",
+      "identity": {
+        "es": "Portafolio",
+        "en": "Portfolio"
+      },
+      "action": {
+        "es": "Recorré mi portafolio.",
+        "en": "Browse my portfolio."
+      }
+    },
+    {
+      "id": "INFO-006",
+      "type": "informational",
+      "icon": "portfolio",
+      "identity": {
+        "es": "Portafolio",
+        "en": "Portfolio"
+      },
+      "action": {
+        "es": "Conocé mi trabajo profesional.",
+        "en": "Get to know my professional work."
+      }
+    },
+    {
+      "id": "INFO-007",
+      "type": "informational",
+      "icon": "portfolio",
+      "identity": {
+        "es": "Portafolio",
+        "en": "Portfolio"
+      },
+      "action": {
+        "es": "Descubrí mis proyectos y experiencia.",
+        "en": "Explore my projects and experience."
+      }
+    },
+    {
+      "id": "INFO-008",
+      "type": "informational",
+      "icon": "portfolio",
+      "identity": {
+        "es": "Portafolio",
+        "en": "Portfolio"
+      },
+      "action": {
+        "es": "Revisá una selección de proyectos.",
+        "en": "Review a selection of projects."
+      }
+    },
+    {
+      "id": "INFO-009",
+      "type": "informational",
+      "icon": "portfolio",
+      "identity": {
+        "es": "Portafolio",
+        "en": "Portfolio"
+      },
+      "action": {
+        "es": "Conocé el enfoque de mi trabajo.",
+        "en": "Discover my approach to work."
       }
     },
     {
       "id": "INFO-010",
       "type": "informational",
+      "icon": "portfolio",
       "identity": {
-        "es": "Perfil profesional",
-        "en": "Professional profile"
+        "es": "Portafolio",
+        "en": "Portfolio"
       },
       "action": {
-        "es": "Conocé mis especialidades.",
-        "en": "Discover my specialties."
+        "es": "Explorá distintas áreas de mi experiencia.",
+        "en": "Explore different areas of my experience."
       }
     },
     {
       "id": "INFO-011",
       "type": "informational",
+      "icon": "cv",
       "identity": {
-        "es": "Estrategia",
-        "en": "Strategy"
+        "es": "Currículum",
+        "en": "Résumé"
       },
       "action": {
-        "es": "Conocé mis áreas de trabajo.",
-        "en": "Explore my areas of work."
+        "es": "Consultá mi currículum.",
+        "en": "View my résumé."
       }
     },
     {
       "id": "INFO-012",
       "type": "informational",
+      "icon": "cv",
       "identity": {
-        "es": "Conversemos",
-        "en": "Let's talk"
+        "es": "Currículum",
+        "en": "Résumé"
       },
       "action": {
-        "es": "Encontrá las opciones de contacto.",
-        "en": "Find ways to get in touch."
+        "es": "Revisá mi trayectoria profesional.",
+        "en": "Review my professional background."
+      }
+    },
+    {
+      "id": "INFO-013",
+      "type": "informational",
+      "icon": "cv",
+      "identity": {
+        "es": "Currículum",
+        "en": "Résumé"
+      },
+      "action": {
+        "es": "Conocé mi perfil y experiencia.",
+        "en": "Discover my profile and experience."
+      }
+    },
+    {
+      "id": "INFO-014",
+      "type": "informational",
+      "icon": "cv",
+      "identity": {
+        "es": "Currículum",
+        "en": "Résumé"
+      },
+      "action": {
+        "es": "Explorá mi formación y experiencia.",
+        "en": "Explore my education and experience."
+      }
+    },
+    {
+      "id": "INFO-015",
+      "type": "informational",
+      "icon": "cv",
+      "identity": {
+        "es": "Currículum",
+        "en": "Résumé"
+      },
+      "action": {
+        "es": "Solicitá una copia de mi currículum.",
+        "en": "Request a copy of my résumé."
+      }
+    },
+    {
+      "id": "INFO-016",
+      "type": "informational",
+      "icon": "cv",
+      "identity": {
+        "es": "Currículum",
+        "en": "Résumé"
+      },
+      "action": {
+        "es": "Descargá el currículum para revisarlo.",
+        "en": "Download the résumé to review it."
+      }
+    },
+    {
+      "id": "INFO-017",
+      "type": "informational",
+      "icon": "video",
+      "identity": {
+        "es": "Video de presentación",
+        "en": "Introduction video"
+      },
+      "action": {
+        "es": "Mirá el video de presentación.",
+        "en": "Watch the introduction video."
+      }
+    },
+    {
+      "id": "INFO-018",
+      "type": "informational",
+      "icon": "video",
+      "identity": {
+        "es": "Video de presentación",
+        "en": "Introduction video"
+      },
+      "action": {
+        "es": "Conocé mi presentación profesional.",
+        "en": "View my professional introduction."
+      }
+    },
+    {
+      "id": "INFO-019",
+      "type": "informational",
+      "icon": "video",
+      "identity": {
+        "es": "Video de presentación",
+        "en": "Introduction video"
+      },
+      "action": {
+        "es": "Explorá mi perfil en video.",
+        "en": "Explore my profile on video."
+      }
+    },
+    {
+      "id": "INFO-020",
+      "type": "informational",
+      "icon": "linkedin",
+      "identity": {
+        "es": "LinkedIn",
+        "en": "LinkedIn"
+      },
+      "action": {
+        "es": "Visitá mi perfil de LinkedIn.",
+        "en": "Visit my LinkedIn profile."
+      }
+    },
+    {
+      "id": "INFO-021",
+      "type": "informational",
+      "icon": "linkedin",
+      "identity": {
+        "es": "LinkedIn",
+        "en": "LinkedIn"
+      },
+      "action": {
+        "es": "Conectá conmigo en LinkedIn.",
+        "en": "Connect with me on LinkedIn."
+      }
+    },
+    {
+      "id": "INFO-022",
+      "type": "informational",
+      "icon": "linkedin",
+      "identity": {
+        "es": "LinkedIn",
+        "en": "LinkedIn"
+      },
+      "action": {
+        "es": "Consultá mi trayectoria en LinkedIn.",
+        "en": "Explore my career history on LinkedIn."
+      }
+    },
+    {
+      "id": "INFO-023",
+      "type": "informational",
+      "icon": "contact",
+      "identity": {
+        "es": "Contacto",
+        "en": "Contact"
+      },
+      "action": {
+        "es": "Enviame una consulta desde el portafolio.",
+        "en": "Send me an inquiry through the portfolio."
+      }
+    },
+    {
+      "id": "INFO-024",
+      "type": "informational",
+      "icon": "contact",
+      "identity": {
+        "es": "Contacto",
+        "en": "Contact"
+      },
+      "action": {
+        "es": "Hablemos de oportunidades profesionales.",
+        "en": "Let's discuss professional opportunities."
+      }
+    },
+    {
+      "id": "INFO-025",
+      "type": "informational",
+      "icon": "contact",
+      "identity": {
+        "es": "Contacto",
+        "en": "Contact"
+      },
+      "action": {
+        "es": "Podés ponerte en contacto conmigo.",
+        "en": "You can get in touch with me."
+      }
+    },
+    {
+      "id": "INFO-026",
+      "type": "informational",
+      "icon": "contact",
+      "identity": {
+        "es": "Contacto",
+        "en": "Contact"
+      },
+      "action": {
+        "es": "Consultame sobre mi experiencia.",
+        "en": "Ask me about my experience."
+      }
+    },
+    {
+      "id": "INFO-027",
+      "type": "informational",
+      "icon": "whatsapp",
+      "identity": {
+        "es": "WhatsApp",
+        "en": "WhatsApp"
+      },
+      "action": {
+        "es": "Contactame por WhatsApp.",
+        "en": "Contact me via WhatsApp."
+      }
+    },
+    {
+      "id": "INFO-028",
+      "type": "informational",
+      "icon": "whatsapp",
+      "identity": {
+        "es": "WhatsApp",
+        "en": "WhatsApp"
+      },
+      "action": {
+        "es": "Enviame tu consulta por WhatsApp.",
+        "en": "Send me your inquiry via WhatsApp."
+      }
+    },
+    {
+      "id": "INFO-029",
+      "type": "informational",
+      "icon": "share",
+      "identity": {
+        "es": "Compartir portafolio",
+        "en": "Share portfolio"
+      },
+      "action": {
+        "es": "Compartí el portafolio con tu equipo.",
+        "en": "Share the portfolio with your team."
+      }
+    },
+    {
+      "id": "INFO-030",
+      "type": "informational",
+      "icon": "share",
+      "identity": {
+        "es": "Compartir portafolio",
+        "en": "Share portfolio"
+      },
+      "action": {
+        "es": "Podés compartir este portafolio.",
+        "en": "You can share this portfolio."
       }
     }
   ],
