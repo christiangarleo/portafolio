@@ -131,3 +131,16 @@ test("nine activity categories render bilingual with identifiable simulation and
     }
   } finally {await browser.close();}
 });
+
+test("public mode never renders unverified activity or editorial CTA as live social proof", {timeout:30000}, async () => {
+  const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+  try {
+    const page=await browser.newPage({viewport:{width:1440,height:900}});
+    await page.goto(origin+"/portafolio/?lang=es",{waitUntil:"domcontentloaded"});
+    await page.waitForFunction(()=>Boolean(window.CGAPortfolioNotifications),{timeout:15000});
+    assert.equal(await page.evaluate(()=>window.CGAPortfolioNotifications.status().previewEnabled),false);
+    assert.equal(await page.locator(".cgaPortfolioNotice.is-visible").count(),0);
+    await page.waitForTimeout(1200);
+    assert.equal(await page.locator(".cgaPortfolioNotice.is-visible").count(),0);
+  } finally {await browser.close();}
+});
