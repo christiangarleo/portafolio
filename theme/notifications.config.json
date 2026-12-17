@@ -16,7 +16,7 @@
     "min": 15,
     "max": 45
   },
-  "visibleSeconds": 3,
+  "visibleSeconds": 5,
   "seed": 16012027,
   "maxRecordsPerWeek": 15000,
   "geographyWeights": {
@@ -194,7 +194,7 @@
   "preview": {
     "enabled": true,
     "queryParameter": "cgaNoticesPreview",
-    "durationSeconds": 8,
+    "durationSeconds": 10,
     "disclaimer": {
       "es": "Vista previa",
       "en": "Preview"
