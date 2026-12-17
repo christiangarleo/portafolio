@@ -7,6 +7,8 @@
   const permanentExclusion = /^\/(?:video|mensaje|admin|descargar-qa)(?:\/|$)/;
   if (permanentExclusion.test(location.pathname)) return;
 
+  // Capture URL parameters before other page scripts sanitize the address bar.
+  const initialQuery = new URLSearchParams(location.search);
   const configUrl = "/theme/notifications.config.json";
   const requestDate = Date.now(), requestPerf = performance.now();
   let response, config;
@@ -48,7 +50,7 @@
 
   const previewSettings = config.preview || {};
   const previewEnabled = previewSettings.enabled === true &&
-    new URLSearchParams(location.search).get(previewSettings.queryParameter || "cgaNoticesPreview") === "1";
+    initialQuery.get(previewSettings.queryParameter || "cgaNoticesPreview") === "1";
   let previewUntil = 0, previewIndex = 0;
   let timer = null, syncTimer = null, synchronizing = false, stopped = false;
   let currentIndex = -1, notice = null, titleNode = null, actionNode = null, observer = null;
