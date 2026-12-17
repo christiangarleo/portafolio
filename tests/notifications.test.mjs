@@ -193,3 +193,13 @@ test("notification renderer is semantically safe and uses approved WebP icon ass
   assert.deepEqual(config.intervalSeconds,{min:15,max:45});
   assert.equal(config.synchronization.resyncSeconds,120);
 });
+
+test("verified feed has a single read authority and no static fallback", () => {
+  const runtime=readFileSync(new URL("../theme/notifications.js",import.meta.url),"utf8");
+  assert.match(runtime,/rest\/v1\/portfolio_verified_notices/);
+  assert.doesNotMatch(runtime,/notifications\.verified\.json/);
+  assert.match(runtime,/e\.verified === true/);
+  assert.match(runtime,/AbortSignal\.timeout\(8000\)/);
+  assert.match(runtime,/verifiedEvents = \[\];/);
+  assert.doesNotMatch(runtime,/service_role|sb_secret_/);
+});
