@@ -135,7 +135,7 @@ test("preview stays explicitly labeled and never enables unsupported third-party
   const runtime=readFileSync(new URL("../theme/notifications.js",import.meta.url),"utf8");
   assert.match(runtime,/URLSearchParams/);
   assert.match(runtime,/core\.buildMessageSequence/);
-  assert.match(runtime,/core\.sampleGeography/);
+  assert.match(runtime,/catalog\.examples/);
   assert.match(runtime,/core\.clockSample/);
   assert.match(runtime,/method:"HEAD"/);
 });
