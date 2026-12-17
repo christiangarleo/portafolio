@@ -17,6 +17,12 @@
 .cgaNoticeIcon[data-icon="whatsapp"]{background:#168b4b;color:white}
 .cgaPortfolioNotice.is-visible{opacity:1;transform:translateY(0);visibility:visible;transition:opacity .24s ease,transform .32s ease,visibility 0s}
 :root[data-theme="dark"] .cgaPortfolioNotice{background:#fff;color:#111;border-color:#ddd;box-shadow:0 12px 32px rgba(0,0,0,.48),0 3px 10px rgba(0,0,0,.25)}
-@media(max-width:600px){.cgaPortfolioNotice{left:14px;bottom:max(16px,env(safe-area-inset-bottom,0px) + 14px);padding:11px 14px;gap:10px}}
+@media(max-width:600px) and (orientation:portrait){
+  .cgaPortfolioNotice{left:6px;bottom:max(64px,calc(env(safe-area-inset-bottom,0px) + 58px));width:max-content;max-width:min(280px,calc(100vw - 12px));min-height:58px;padding:8px 12px;gap:8px;font-size:11px}
+  .cgaNoticeIcon{width:34px;height:34px;flex-basis:34px;font-size:20px;border-radius:9px}
+  .cgaNoticeCopy{gap:2px}
+  .cgaNoticeCopy strong{font-size:12px}
+  .cgaNoticeCopy small{font-size:9px}
+}
 @media(prefers-reduced-motion:reduce){.cgaPortfolioNotice{transition:none;transform:none}}
 .cgaPortfolioNotice[hidden]{display:none!important}
