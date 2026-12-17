@@ -196,8 +196,8 @@
     "queryParameter": "cgaNoticesPreview",
     "durationSeconds": 8,
     "disclaimer": {
-      "es": "Vista previa · actividad de prueba, no real",
-      "en": "Preview · test content, not real activity"
+      "es": "Vista previa",
+      "en": "Preview"
     }
   },
   "geographyCatalog": {
