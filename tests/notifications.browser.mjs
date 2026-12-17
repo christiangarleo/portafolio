@@ -16,7 +16,7 @@ test("preview pill renders on real Chromium at desktop and mobile widths", {time
     const notice=page.locator(".cgaPortfolioNotice.is-visible");
     await notice.waitFor({timeout:20000});
     assert.match(await notice.innerText(),/Vista previa/);
-    assert.match(await notice.innerText(),/prueba/);
+    assert.doesNotMatch(await notice.innerText(),/actividad de prueba|sin actividad real/i);
     assert.equal(await notice.locator("svg, img, button").count(),0);
     assert.equal(await page.evaluate(()=>window.CGAPortfolioNotifications.status().previewEnabled),true);
     await page.screenshot({path:screenshots+"/desktop-light.png"});
