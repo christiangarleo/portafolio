@@ -29,7 +29,7 @@
   .cgaNoticeIcon{width:34px;height:34px;flex-basis:34px;font-size:20px;border-radius:9px}
   .cgaNoticeCopy{gap:2px}
   .cgaNoticeCopy strong{font-size:12px}
-  .cgaNoticeCopy > span{font-size:11px}
+  .cgaNoticeCopy > span{font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cgaNoticeCopy small{font-size:9px}
 }
 @media(prefers-reduced-motion:reduce){.cgaPortfolioNotice{transition:none;transform:none}}
