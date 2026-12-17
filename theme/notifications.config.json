@@ -1,0 +1,194 @@
+{
+  "version": "1.0.0",
+  "enabled": true,
+  "mode": "informational",
+  "clock": {
+    "zone": "America/Lima",
+    "weeklyReset": "monday",
+    "cycle": "seven-days",
+    "globalSynchronization": true
+  },
+  "activeHours": {
+    "start": "07:00",
+    "end": "00:00"
+  },
+  "intervalSeconds": {
+    "min": 15,
+    "max": 45
+  },
+  "visibleSeconds": 3,
+  "seed": 16012027,
+  "maxRecordsPerWeek": 15000,
+  "geographyWeights": {
+    "limaMetropolitana": 82,
+    "callao": 1,
+    "cercaniasLima": 7,
+    "restoPeru": 7,
+    "otrosPaises": 3
+  },
+  "exclusions": {
+    "paths": [
+      "/video/",
+      "/mensaje/"
+    ],
+    "companyConfirmationClass": "cgaRequestComplete"
+  },
+  "eventTypes": [
+    "cv_requested",
+    "cv_downloaded",
+    "portfolio_explored",
+    "professional_profile_viewed",
+    "intro_video_played",
+    "contact_requested",
+    "linkedin_accessed",
+    "portfolio_shared",
+    "whatsapp_message_sent"
+  ],
+  "verifiedEvents": [],
+  "messages": [
+    {
+      "id": "INFO-001",
+      "type": "informational",
+      "identity": {
+        "es": "Portafolio",
+        "en": "Portfolio"
+      },
+      "action": {
+        "es": "Conocé mis proyectos profesionales.",
+        "en": "Explore my professional projects."
+      }
+    },
+    {
+      "id": "INFO-002",
+      "type": "informational",
+      "identity": {
+        "es": "Currículum",
+        "en": "Résumé"
+      },
+      "action": {
+        "es": "Consultá mi experiencia y trayectoria.",
+        "en": "Explore my professional background."
+      }
+    },
+    {
+      "id": "INFO-003",
+      "type": "informational",
+      "identity": {
+        "es": "Contacto",
+        "en": "Contact"
+      },
+      "action": {
+        "es": "Podés solicitar información desde el portafolio.",
+        "en": "You can request information through the portfolio."
+      }
+    },
+    {
+      "id": "INFO-004",
+      "type": "informational",
+      "identity": {
+        "es": "Marketing 360",
+        "en": "360° Marketing"
+      },
+      "action": {
+        "es": "Explorá estrategias y resultados.",
+        "en": "Explore strategies and results."
+      }
+    },
+    {
+      "id": "INFO-005",
+      "type": "informational",
+      "identity": {
+        "es": "Experiencia",
+        "en": "Experience"
+      },
+      "action": {
+        "es": "Conocé mi recorrido profesional.",
+        "en": "See my professional journey."
+      }
+    },
+    {
+      "id": "INFO-006",
+      "type": "informational",
+      "identity": {
+        "es": "Proyectos",
+        "en": "Projects"
+      },
+      "action": {
+        "es": "Descubrí casos y trabajos seleccionados.",
+        "en": "Discover selected work and case studies."
+      }
+    },
+    {
+      "id": "INFO-007",
+      "type": "informational",
+      "identity": {
+        "es": "LinkedIn",
+        "en": "LinkedIn"
+      },
+      "action": {
+        "es": "Encontrá mi perfil profesional.",
+        "en": "Find my professional profile."
+      }
+    },
+    {
+      "id": "INFO-008",
+      "type": "informational",
+      "identity": {
+        "es": "Disponibilidad",
+        "en": "Availability"
+      },
+      "action": {
+        "es": "Podés enviar una propuesta de colaboración.",
+        "en": "You can send a collaboration proposal."
+      }
+    },
+    {
+      "id": "INFO-009",
+      "type": "informational",
+      "identity": {
+        "es": "Portafolio",
+        "en": "Portfolio"
+      },
+      "action": {
+        "es": "Explorá los contenidos en español o inglés.",
+        "en": "Browse in Spanish or English."
+      }
+    },
+    {
+      "id": "INFO-010",
+      "type": "informational",
+      "identity": {
+        "es": "Perfil profesional",
+        "en": "Professional profile"
+      },
+      "action": {
+        "es": "Conocé mis especialidades.",
+        "en": "Discover my specialties."
+      }
+    },
+    {
+      "id": "INFO-011",
+      "type": "informational",
+      "identity": {
+        "es": "Estrategia",
+        "en": "Strategy"
+      },
+      "action": {
+        "es": "Conocé mis áreas de trabajo.",
+        "en": "Explore my areas of work."
+      }
+    },
+    {
+      "id": "INFO-012",
+      "type": "informational",
+      "identity": {
+        "es": "Conversemos",
+        "en": "Let's talk"
+      },
+      "action": {
+        "es": "Encontrá las opciones de contacto.",
+        "en": "Find ways to get in touch."
+      }
+    }
+  ]
+}
