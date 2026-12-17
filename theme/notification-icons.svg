@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true">
+  <svg id="request" viewBox="0 0 24 24" fill="none" stroke="#174b9e" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18v12H3z"/><path d="m3 9 9 6 9-6"/><path d="M8 3h8v7H8z"/><path d="M10 6h4"/></svg>
+  <svg id="cv" viewBox="0 0 24 24" fill="none" stroke="#174b9e" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h10l4 4v16H5z"/><path d="M15 2v5h4M9 10h5M9 13h5M12 15v5m-3-3 3 3 3-3"/></svg>
+  <svg id="profile" viewBox="0 0 24 24" fill="none" stroke="#174b9e" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+  <svg id="contact" viewBox="0 0 24 24" fill="none" stroke="#174b9e" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z"/><path d="m3 7 9 7 9-7"/><path d="M17 3h4M19 1v4"/></svg>
+  <svg id="linkedin" viewBox="0 0 24 24" fill="none" stroke="#174b9e" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="3"/><path d="M7.5 10v8M7.5 7.5v.3M11.5 18v-8h.1v1.6c.8-1.4 4.7-2.1 4.9 2.1V18"/></svg>
+  <svg id="share" viewBox="0 0 24 24" fill="none" stroke="#174b9e" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8 11 7.5-4.6M8 13l7.5 4.6"/></svg>
+  <svg id="whatsapp" viewBox="0 0 24 24" fill="none" stroke="#174b9e" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.7a8.3 8.3 0 0 1-12 7.4L3 21l1.7-5A8.3 8.3 0 1 1 20 11.7Z"/><path d="M9 8.5c.5 3 3.4 5.7 6.4 6.5l1.4-1.6-2.3-1.2-1 1c-1.2-.4-2.1-1.3-2.5-2.5l1-1-1.5-2.2Z"/></svg>
+</svg>
