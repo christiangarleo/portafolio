@@ -1,121 +1,198 @@
-/* CGA Portfolio Notifications — progressively enhanced, synchronized, non-interactive. */
+/* CGA Portfolio Notifications — global deterministic clock, accessible read-only UI. */
 (async function () {
   "use strict";
   if (window.CGAPortfolioNotifications) return;
   const core = window.CGANotificationCore;
   if (!core) return;
-
-  const path = location.pathname.replace(/\/+$/, "") || "/";
-  if (/^\/(?:video|mensaje|admin|descargar-qa)(?:\/|$)/.test(path)) return;
+  const permanentExclusion = /^\/(?:video|mensaje|admin|descargar-qa)(?:\/|$)/;
+  if (permanentExclusion.test(location.pathname)) return;
 
   const configUrl = "/theme/notifications.config.json";
+  const requestDate = Date.now(), requestPerf = performance.now();
   let response, config;
-  const requestedAt = Date.now();
   try {
-    response = await fetch(configUrl, {cache: "no-store"});
+    response = await fetch(configUrl, {cache:"no-store"});
     if (!response.ok) return;
     config = await response.json();
   } catch (error) {
     console.warn("[CGA notices] Configuration unavailable.", error);
     return;
   }
-  if (!config || config.enabled !== true || !Array.isArray(config.messages) || !config.messages.length) return;
-  if (!core.validateGeography(config.geographyWeights)) {
-    console.warn("[CGA notices] Invalid geography configuration.");
+  if (!config || config.enabled !== true || !Array.isArray(config.messages) || config.messages.length < 2) return;
+  if (config.messages.some(m => m.type !== "informational")) {
+    console.warn("[CGA notices] Only informational public messages are currently supported.");
     return;
   }
-
-  let offsets;
-  try { offsets = core.buildWeek(config); }
-  catch (error) { console.warn("[CGA notices] Invalid schedule.", error); return; }
+  if (!core.validateGeography(config.geographyWeights)) return;
+  let offsets, messageOrder;
+  try {
+    offsets = core.buildWeek(config);
+    messageOrder = core.buildMessageSequence(config.messages, offsets.length, config.seed);
+  } catch (error) {
+    console.warn("[CGA notices] Invalid configuration.", error);
+    return;
+  }
   if (!offsets.length) return;
 
-  const serverDate = Date.parse(response.headers.get("date") || "");
-  const responseAge = Number(response.headers.get("age") || 0);
-  let serverOffset = Number.isFinite(serverDate) && responseAge < 15
-    ? (serverDate + (Number.isFinite(responseAge) ? responseAge * 1000 : 0)) - (requestedAt + Date.now()) / 2
-    : 0;
-  const now = () => Date.now() + serverOffset;
-  const duration = Math.max(1000, Math.min(15000, Number(config.visibleSeconds || 3) * 1000));
-  const language = () => document.documentElement.lang.toLowerCase().startsWith("en") ? "en" : "es";
+  const responseDate = Date.now(), responsePerf = performance.now();
+  const initial = core.clockSample(response.headers.get("date"), response.headers.get("age"),
+    requestDate, responseDate, requestPerf, responsePerf);
+  let clock = initial || {epochMs:(requestDate+responseDate)/2, performanceMs:(requestPerf+responsePerf)/2,
+    uncertaintyMs:null, offsetMs:0};
+  let clockSource = initial ? "HTTP Date" : "device fallback";
+  const now = () => clock.epochMs + (performance.now() - clock.performanceMs);
+  const duration = Math.max(1000, Math.min(15000, Number(config.visibleSeconds || 3)*1000));
+  const lang = () => (document.documentElement.lang || "es").toLowerCase().startsWith("en") ? "en" : "es";
   const localize = value => typeof value === "string" ? value :
-    value && typeof value === "object" ? (value[language()] || value.es || value.en || "") : "";
-  let timer = null, currentIndex = -1, notice = null, indexLabel = null, actionLabel = null;
+    value && typeof value === "object" ? (value[lang()] || value.es || value.en || "") : "";
+
+  const previewSettings = config.preview || {};
+  const previewEnabled = previewSettings.enabled === true &&
+    new URLSearchParams(location.search).get(previewSettings.queryParameter || "cgaNoticesPreview") === "1";
+  let previewUntil = 0, previewIndex = 0;
+  let timer = null, syncTimer = null, synchronizing = false, stopped = false;
+  let currentIndex = -1, notice = null, titleNode = null, actionNode = null, observer = null;
 
   function excluded() {
-    if (/^\/(?:video|mensaje|admin|descargar-qa)(?:\/|$)/.test(location.pathname)) return true;
-    return !!document.querySelector("#emptySection.cgaRequestComplete");
+    if (permanentExclusion.test(location.pathname)) return true;
+    const paths = (config.exclusions && config.exclusions.paths) || [];
+    if (paths.some(p => typeof p === "string" && (location.pathname === p || location.pathname.startsWith(p.endsWith("/") ? p : p+"/")))) return true;
+    const marker = (config.exclusions && config.exclusions.companyConfirmationClass) || "cgaRequestComplete";
+    const section = document.getElementById("emptySection");
+    return !!(section && section.classList.contains(marker));
   }
 
   function ensureNotice() {
     if (notice) return;
     notice = document.createElement("div");
     notice.className = "cgaPortfolioNotice";
-    notice.setAttribute("aria-live", "off");
-    notice.setAttribute("aria-hidden", "true");
-    indexLabel = document.createElement("strong");
-    actionLabel = document.createElement("span");
-    notice.append(indexLabel, document.createTextNode(" "), actionLabel);
+    notice.hidden = true;
+    notice.setAttribute("aria-live","off");
+    notice.setAttribute("aria-hidden","true");
+    titleNode = document.createElement("strong");
+    actionNode = document.createElement("span");
+    notice.append(titleNode, document.createTextNode(" "), actionNode);
     document.body.append(notice);
   }
 
-  function hide() {
+  function hide(immediate) {
     if (!notice) return;
     notice.classList.remove("is-visible");
-    notice.setAttribute("aria-hidden", "true");
+    notice.setAttribute("aria-hidden","true");
+    if (immediate) notice.hidden = true;
     currentIndex = -1;
   }
 
-  function show(entry, index) {
-    ensureNotice();
+  function show(entry, index, isPreview) {
     const title = localize(entry.identity);
     const action = localize(entry.action);
-    if (!title || !action) { hide(); return; }
-    indexLabel.textContent = title;
-    actionLabel.textContent = action;
+    if (!title || !action) {hide(true); return;}
+    ensureNotice();
+    titleNode.textContent = title;
+    actionNode.textContent = action;
+    notice.hidden = false;
+    notice.dataset.preview = isPreview ? "true" : "false";
     notice.classList.add("is-visible");
-    notice.setAttribute("aria-hidden", "false");
+    notice.setAttribute("aria-hidden","false");
     currentIndex = index;
   }
 
-  function tick() {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-    if (excluded()) { hide(); return; }
-    const timestamp = now();
-    const slot = core.resolveSlot(offsets, timestamp, duration);
-    if (!slot) { hide(); return; }
-    if (slot.visible) {
-      if (currentIndex !== slot.index) {
-        const entry = core.messageForIndex(config.messages, slot.index, config.seed);
-        if (entry && entry.type === "informational") show(entry, slot.index);
-        else hide();
-      }
-    } else hide();
-    const wait = Math.min(300000, Math.max(40, Math.ceil(slot.nextAt - now())));
-    timer = setTimeout(tick, wait);
+  function showPreview(index) {
+    if (!previewEnabled || stopped || excluded()) return false;
+    const sampled = core.sampleGeography(config, index);
+    const place = sampled ? sampled.label : "Lima, Perú";
+    const prefix = lang() === "en" ? "Preview" : "Vista previa";
+    const message = localize(previewSettings.disclaimer) ||
+      (lang() === "en" ? "Test only; no actual visitor activity" : "Solo prueba, sin actividad real");
+    previewIndex = index;
+    previewUntil = now() + Math.max(3000, Math.min(20000, Number(previewSettings.durationSeconds || 8)*1000));
+    show({identity:prefix+" · "+place,action:message}, -2, true);
+    schedule();
+    return true;
   }
 
-  function watchConfirmation() {
-    const section = document.getElementById("emptySection");
-    if (!section || typeof MutationObserver !== "function") return;
-    const observer = new MutationObserver(tick);
-    observer.observe(section, {attributes: true, attributeFilter: ["class"]});
+  function tick() {
+    if (stopped) return;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (excluded()) {previewUntil=0;hide(true);return;}
+    if (previewEnabled && now() < previewUntil) {
+      // The preview is explicitly labeled and never uses fabricated identities.
+      if (currentIndex !== -2) showPreview(previewIndex);
+      else schedule();
+      return;
+    }
+    if (previewEnabled && previewUntil) {previewUntil=0;hide(true);}
+    const slot = core.resolveSlot(offsets, now(), duration);
+    if (!slot) {hide(true);return;}
+    if (slot.visible) {
+      if (currentIndex !== slot.index) {
+        const entry = config.messages[messageOrder[slot.index]];
+        if (entry && entry.type === "informational") show(entry,slot.index,false);
+        else hide(true);
+      }
+    } else hide(false);
+    schedule(slot.nextAt);
+  }
+
+  function schedule(nextAt) {
+    if (timer !== null) clearTimeout(timer);
+    if (stopped || excluded()) return;
+    const next = previewEnabled && previewUntil > now() ? previewUntil :
+      (nextAt === undefined ? core.resolveSlot(offsets,now(),duration).nextAt : nextAt);
+    const wait = Math.min(300000,Math.max(40,Math.ceil(next-now())));
+    timer = setTimeout(tick,wait);
+  }
+
+  async function resynchronize() {
+    if (stopped || synchronizing || document.visibilityState === "hidden") return;
+    synchronizing=true;
+    const sentDate=Date.now(),sentPerf=performance.now();
+    try {
+      const result = await fetch(configUrl,{method:"HEAD",cache:"no-store"});
+      const receivedDate=Date.now(),receivedPerf=performance.now();
+      if (result.ok) {
+        const sample=core.clockSample(result.headers.get("date"),result.headers.get("age"),
+          sentDate,receivedDate,sentPerf,receivedPerf);
+        if (sample) {clock=sample;clockSource="HTTP Date";tick();}
+      }
+    } catch (error) {
+      // Keep last known monotonic clock if the network is temporarily unavailable.
+    } finally {synchronizing=false;}
   }
 
   function start() {
     if (!document.body) return;
-    watchConfirmation();
-    document.addEventListener("visibilitychange", tick);
-    window.addEventListener("focus", tick);
-    window.addEventListener("pageshow", tick);
-    window.CGAPortfolioNotifications = Object.freeze({refresh: tick, stop() {
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
-      hide();
-    }});
-    tick();
+    const section=document.getElementById("emptySection");
+    if (section && typeof MutationObserver === "function") {
+      observer=new MutationObserver(tick);
+      observer.observe(section,{attributes:true,attributeFilter:["class"]});
+    }
+    document.addEventListener("visibilitychange",() => {
+      if (document.visibilityState === "visible") {tick();resynchronize();}
+      else hide(true);
+    });
+    window.addEventListener("focus",() => {tick();resynchronize();});
+    window.addEventListener("pageshow",tick);
+    const every=Math.max(60000,Number(config.synchronization?.resyncSeconds || 120)*1000);
+    syncTimer=setInterval(resynchronize,every);
+    window.CGAPortfolioNotifications=Object.freeze({
+      refresh:tick,
+      preview:showPreview,
+      status:() => ({clockSource,uncertaintyMs:clock.uncertaintyMs,weekSlots:offsets.length,
+        currentIndex,previewEnabled,stopped}),
+      stop() {
+        stopped=true;
+        if(timer!==null) clearTimeout(timer);
+        if(syncTimer!==null) clearInterval(syncTimer);
+        if(observer) observer.disconnect();
+        hide(true);
+      }
+    });
+    if (previewEnabled) showPreview(0);
+    else tick();
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, {once: true});
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded",start,{once:true});
   else start();
 })();
