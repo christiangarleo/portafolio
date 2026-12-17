@@ -103,12 +103,11 @@
     if (!previewEnabled || stopped || excluded()) return false;
     const sampled = core.sampleGeography(config, index);
     const place = sampled ? sampled.label : "Lima, Perú";
-    const prefix = lang() === "en" ? "Preview" : "Vista previa";
-    const message = localize(previewSettings.disclaimer) ||
-      (lang() === "en" ? "Test only; no actual visitor activity" : "Solo prueba, sin actividad real");
+    const prefix = localize(previewSettings.disclaimer) || (lang() === "en" ? "Preview" : "Vista previa");
+
     previewIndex = index;
     previewUntil = now() + Math.max(3000, Math.min(20000, Number(previewSettings.durationSeconds || 8)*1000));
-    show({identity:prefix+" · "+place,action:message}, -2, true);
+    show({identity:prefix+" ·",action:place}, -2, true);
     schedule();
     return true;
   }
