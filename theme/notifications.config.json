@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "enabled": true,
   "mode": "informational",
   "clock": {
@@ -190,5 +190,325 @@
         "en": "Find ways to get in touch."
       }
     }
-  ]
+  ],
+  "preview": {
+    "enabled": true,
+    "queryParameter": "cgaNoticesPreview",
+    "durationSeconds": 8,
+    "disclaimer": {
+      "es": "Vista previa · actividad de prueba, no real",
+      "en": "Preview · test content, not real activity"
+    }
+  },
+  "geographyCatalog": {
+    "limaMetropolitana": [
+      {
+        "label": "Ancón, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Ate, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Barranco, Lima, Perú",
+        "weight": 5
+      },
+      {
+        "label": "Breña, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Carabayllo, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Chaclacayo, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Chorrillos, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Cieneguilla, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Comas, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "El Agustino, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Independencia, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Jesús María, Lima, Perú",
+        "weight": 4
+      },
+      {
+        "label": "La Molina, Lima, Perú",
+        "weight": 4
+      },
+      {
+        "label": "La Victoria, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Lima, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Lince, Lima, Perú",
+        "weight": 3
+      },
+      {
+        "label": "Los Olivos, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Lurigancho-Chosica, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Lurín, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Magdalena del Mar, Lima, Perú",
+        "weight": 4
+      },
+      {
+        "label": "Miraflores, Lima, Perú",
+        "weight": 6
+      },
+      {
+        "label": "Pachacámac, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Pucusana, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Pueblo Libre, Lima, Perú",
+        "weight": 3
+      },
+      {
+        "label": "Puente Piedra, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Punta Hermosa, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Punta Negra, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Rímac, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Bartolo, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Borja, Lima, Perú",
+        "weight": 5
+      },
+      {
+        "label": "San Isidro, Lima, Perú",
+        "weight": 6
+      },
+      {
+        "label": "San Juan de Lurigancho, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Juan de Miraflores, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Luis, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Martín de Porres, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Miguel, Lima, Perú",
+        "weight": 3
+      },
+      {
+        "label": "Santa Anita, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Santa María del Mar, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Santa Rosa, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Santiago de Surco, Lima, Perú",
+        "weight": 5
+      },
+      {
+        "label": "Surquillo, Lima, Perú",
+        "weight": 3
+      },
+      {
+        "label": "Villa El Salvador, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Villa María del Triunfo, Lima, Perú",
+        "weight": 1
+      }
+    ],
+    "callao": [
+      {
+        "label": "Callao, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Bellavista, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Carmen de la Legua-Reynoso, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "La Perla, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "La Punta, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Mi Perú, Callao, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Ventanilla, Callao, Perú",
+        "weight": 1
+      }
+    ],
+    "cercaniasLima": [
+      {
+        "label": "Chilca, Cañete, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Mala, Cañete, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Asia, Cañete, Perú",
+        "weight": 1
+      },
+      {
+        "label": "San Vicente de Cañete, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Huaral, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Chancay, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Huacho, Lima, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Barranca, Lima, Perú",
+        "weight": 1
+      }
+    ],
+    "restoPeru": [
+      {
+        "label": "Arequipa, Arequipa, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Trujillo, La Libertad, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Chiclayo, Lambayeque, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Cusco, Cusco, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Piura, Piura, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Huancayo, Junín, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Iquitos, Loreto, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Tacna, Tacna, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Puno, Puno, Perú",
+        "weight": 1
+      },
+      {
+        "label": "Cajamarca, Cajamarca, Perú",
+        "weight": 1
+      }
+    ],
+    "otrosPaises": [
+      {
+        "label": "Bogotá, Colombia",
+        "weight": 1
+      },
+      {
+        "label": "Santiago, Chile",
+        "weight": 1
+      },
+      {
+        "label": "Buenos Aires, Argentina",
+        "weight": 1
+      },
+      {
+        "label": "Madrid, España",
+        "weight": 1
+      },
+      {
+        "label": "Ciudad de México, México",
+        "weight": 1
+      }
+    ]
+  },
+  "geographyNotice": "Solo muestreo de prueba; no vincular ubicaciones inventadas con visitantes reales.",
+  "synchronization": {
+    "clockSource": "HTTP Date",
+    "resyncSeconds": 120,
+    "maxRoundTripMs": 5000,
+    "precisionNote": "Las cabeceras HTTP tienen precision aproximada de un segundo; no se garantiza simultaneidad exacta entre dispositivos."
+  }
 }
