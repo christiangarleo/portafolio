@@ -87,7 +87,69 @@
       && Math.abs(values.reduce((a, b) => a + b, 0) - 100) < 0.00001;
   }
 
-  const api = Object.freeze({mondayAtMidnightLima, buildWeek, resolveSlot, messageForIndex, validateGeography});
+
+  // Stable pseudo-random order for a full week. Adjacent indices are always distinct.
+  function buildMessageSequence(messages, count, seed) {
+    if (!Array.isArray(messages) || messages.length < 2 || new Set(messages.map(m => m.id)).size !== messages.length)
+      throw new TypeError("At least two distinct notification messages are required");
+    if (!Number.isInteger(count) || count < 0 || count > 100000) throw new TypeError("Invalid sequence length");
+    const random = randomGenerator((Number(seed) ^ 0x7f4a7c15) >>> 0);
+    const sequence = new Array(count);
+    let previous = -1;
+    for (let i = 0; i < count; i++) {
+      let selected;
+      if (previous < 0) selected = Math.floor(random() * messages.length);
+      else {
+        selected = Math.floor(random() * (messages.length - 1));
+        if (selected >= previous) selected++;
+      }
+      sequence[i] = selected;
+      previous = selected;
+    }
+    return sequence;
+  }
+
+  // The geographic catalog is test-only metadata; it never asserts a real visitor location.
+  function sampleGeography(config, index) {
+    if (!config || !validateGeography(config.geographyWeights) ||
+      !Number.isInteger(index) || index < 0) return null;
+    const random = randomGenerator(((Number(config.seed) >>> 0) ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0);
+    const cutoff = random() * 100;
+    let total = 0, group = null;
+    for (const [key, weight] of Object.entries(config.geographyWeights)) {
+      total += weight;
+      if (cutoff < total) {group = key; break;}
+    }
+    const places = config.geographyCatalog && config.geographyCatalog[group];
+    if (!Array.isArray(places) || !places.length) return null;
+    const valid = places.every(p => p && typeof p.label === "string" && p.label.trim() &&
+      typeof p.weight === "number" && Number.isFinite(p.weight) && p.weight > 0);
+    if (!valid) return null;
+    const weightSum = places.reduce((sum,p) => sum + p.weight, 0);
+    let chosen = random() * weightSum;
+    for (const p of places) {
+      chosen -= p.weight;
+      if (chosen < 0) return {group, label:p.label};
+    }
+    return {group, label:places[places.length-1].label};
+  }
+
+  // Offset is based on HTTP Date and monotonic elapsed time: resistant to local clock changes.
+  function clockSample(dateHeader, ageHeader, requestDateMs, responseDateMs, requestPerfMs, responsePerfMs) {
+    const date = Date.parse(dateHeader || "");
+    const age = Number(ageHeader || 0);
+    const rtt = responsePerfMs - requestPerfMs;
+    if (!Number.isFinite(date) || !Number.isFinite(age) || age < 0 || age > 15 ||
+        !Number.isFinite(rtt) || rtt < 0 || rtt > 5000 ||
+        !Number.isFinite(requestDateMs) || !Number.isFinite(responseDateMs)) return null;
+    const midpointDate = (requestDateMs + responseDateMs) / 2;
+    // RFC 7231 HTTP Date has one-second granularity; 500ms centers that interval.
+    const estimatedEpoch = date + age * 1000 + 500;
+    return {epochMs:estimatedEpoch, performanceMs:(requestPerfMs+responsePerfMs)/2,
+      offsetMs:estimatedEpoch-midpointDate, uncertaintyMs:500+rtt/2};
+  }
+
+  const api = Object.freeze({mondayAtMidnightLima, buildWeek, resolveSlot, messageForIndex, validateGeography, buildMessageSequence, sampleGeography, clockSample});
   if (typeof module === "object" && module.exports) module.exports = api;
   root.CGANotificationCore = api;
 })(typeof globalThis === "object" ? globalThis : this);
