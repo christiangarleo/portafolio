@@ -20,7 +20,7 @@
 .cgaPortfolioNotice[data-preview="false"] .cgaNoticeCopy small{opacity:.82}
 .cgaNoticeIcon[data-icon="linkedin"]{background:#0a66c2;color:white}
 .cgaNoticeIcon[data-icon="whatsapp"]{background:#168b4b;color:white}
-.cgaNoticeIcon[data-icon="linkedin"] .cgaNoticeSvgIcon,.cgaNoticeIcon[data-icon="whatsapp"] .cgaNoticeSvgIcon{filter:brightness(0) invert(1)}
+/* LinkedIn and WhatsApp vector marks are white against their brand backgrounds. */
 .cgaNoticeCopy small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cgaPortfolioNotice.is-visible{opacity:1;transform:translateY(0);visibility:visible;transition:opacity .24s ease,transform .32s ease,visibility 0s}
 :root[data-theme="dark"] .cgaPortfolioNotice{background:#fff;color:#111;border-color:#ddd;box-shadow:0 12px 32px rgba(0,0,0,.48),0 3px 10px rgba(0,0,0,.25)}
