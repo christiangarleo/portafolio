@@ -7,11 +7,11 @@
   font:400 12px/1.45 Arial,Helvetica,sans-serif;letter-spacing:0;
   box-shadow:0 12px 28px rgba(0,0,0,.19),0 3px 10px rgba(0,0,0,.09);
   pointer-events:none;opacity:0;transform:translateY(16px);
-  transition:opacity .24s ease,transform .32s cubic-bezier(.2,.8,.2,1);
+  transition:opacity .24s ease,transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s linear .32s;
   overflow-wrap:anywhere;visibility:hidden;
 }
 .cgaPortfolioNotice strong{font-weight:700}
-.cgaPortfolioNotice.is-visible{opacity:1;transform:translateY(0);visibility:visible}
+.cgaPortfolioNotice.is-visible{opacity:1;transform:translateY(0);visibility:visible;transition:opacity .24s ease,transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s}
 :root[data-theme="dark"] .cgaPortfolioNotice{
   background:var(--cga-surface,#272727);color:var(--cga-text,#fafafa);
   border-color:var(--cga-border,#555);
