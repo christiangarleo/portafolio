@@ -1,27 +1,28 @@
-/* CGA Portfolio Notifications v1 — no icons, badges, logos, or layout movement. */
+/* CGA Portfolio Notifications v1.2 — three-line capsule. */
 .cgaPortfolioNotice{
   position:fixed;left:clamp(14px,2.5vw,28px);bottom:max(18px,env(safe-area-inset-bottom,0px) + 16px);
-  z-index:2147482000;max-width:min(400px,calc(100vw - 28px));width:max-content;
-  padding:12px 17px;border:1px solid var(--cga-border,#d8d8d5);border-radius:999px;
-  background:var(--cga-surface,#fff);color:var(--cga-text,#181818);
-  font:400 12px/1.45 Arial,Helvetica,sans-serif;letter-spacing:0;
-  box-shadow:0 12px 28px rgba(0,0,0,.19),0 3px 10px rgba(0,0,0,.09);
-  pointer-events:none;opacity:0;transform:translateY(16px);
-  transition:opacity .24s ease,transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s linear .32s;
-  overflow-wrap:anywhere;visibility:hidden;
+  z-index:2147482000;box-sizing:border-box;width:360px;max-width:calc(100vw - 28px);min-height:84px;
+  display:flex;align-items:center;gap:12px;padding:12px 18px;border:1px solid #333;border-radius:999px;
+  background:#111;color:#fff;font:400 12px/1.35 Arial,Helvetica,sans-serif;
+  box-shadow:0 12px 32px rgba(0,0,0,.32),0 3px 10px rgba(0,0,0,.18);
+  pointer-events:none;opacity:0;transform:translateY(16px);visibility:hidden;
+  transition:opacity .24s ease,transform .32s ease,visibility 0s linear .32s;
 }
-.cgaPortfolioNotice strong{font-weight:700}
-.cgaPortfolioNotice.is-visible{opacity:1;transform:translateY(0);visibility:visible;transition:opacity .24s ease,transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s}
-:root[data-theme="dark"] .cgaPortfolioNotice{
-  background:var(--cga-surface,#272727);color:var(--cga-text,#fafafa);
-  border-color:var(--cga-border,#555);
-  box-shadow:0 12px 28px rgba(0,0,0,.38),0 3px 10px rgba(0,0,0,.25);
-}
-@media(max-width:600px){
-  .cgaPortfolioNotice{left:14px;bottom:max(16px,env(safe-area-inset-bottom,0px) + 14px);
-    max-width:calc(100vw - 28px);padding:11px 14px;font-size:11.5px}
+.cgaNoticeCopy{min-width:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+.cgaNoticeCopy strong{font-size:13px;font-weight:700}
+.cgaNoticeCopy small{font-size:10px;opacity:.82}
+.cgaNoticeIcon{width:48px;height:48px;flex:0 0 48px;border-radius:12px;background:#e8efff;color:#174b9e;display:grid;place-items:center;font:bold 28px Arial;overflow:hidden}
+.cgaNoticeIcon img{width:100%;height:100%;object-fit:cover}
+.cgaNoticeIcon[data-icon="linkedin"]{background:#0a66c2;color:white}
+.cgaNoticeIcon[data-icon="whatsapp"]{background:#168b4b;color:white}
+.cgaPortfolioNotice.is-visible{opacity:1;transform:translateY(0);visibility:visible;transition:opacity .24s ease,transform .32s ease,visibility 0s}
+:root[data-theme="dark"] .cgaPortfolioNotice{background:#fff;color:#111;border-color:#ddd;box-shadow:0 12px 32px rgba(0,0,0,.48),0 3px 10px rgba(0,0,0,.25)}
+@media(max-width:600px) and (orientation:portrait){
+  .cgaPortfolioNotice{left:6px;bottom:max(64px,calc(env(safe-area-inset-bottom,0px) + 58px));width:max-content;max-width:min(280px,calc(100vw - 12px));min-height:58px;padding:8px 12px;gap:8px;font-size:11px}
+  .cgaNoticeIcon{width:34px;height:34px;flex-basis:34px;font-size:20px;border-radius:9px}
+  .cgaNoticeCopy{gap:2px}
+  .cgaNoticeCopy strong{font-size:12px}
+  .cgaNoticeCopy small{font-size:9px}
 }
 @media(prefers-reduced-motion:reduce){.cgaPortfolioNotice{transition:none;transform:none}}
-
-/* Suppress instantly during the post-request confirmation video. */
 .cgaPortfolioNotice[hidden]{display:none!important}

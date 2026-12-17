@@ -53,7 +53,7 @@
     initialQuery.get(previewSettings.queryParameter || "cgaNoticesPreview") === "1";
   let previewUntil = 0, previewIndex = 0;
   let timer = null, syncTimer = null, synchronizing = false, stopped = false;
-  let currentIndex = -1, notice = null, titleNode = null, actionNode = null, observer = null;
+  let currentIndex = -1, notice = null, titleNode = null, actionNode = null, metaNode = null, iconNode = null, observer = null;
 
   function excluded() {
     if (permanentExclusion.test(location.pathname)) return true;
@@ -73,7 +73,14 @@
     notice.setAttribute("aria-hidden","true");
     titleNode = document.createElement("strong");
     actionNode = document.createElement("span");
-    notice.append(titleNode, document.createTextNode(" "), actionNode);
+    iconNode = document.createElement("span");
+    iconNode.className = "cgaNoticeIcon";
+    iconNode.setAttribute("aria-hidden","true");
+    const copy = document.createElement("div");
+    copy.className = "cgaNoticeCopy";
+    metaNode = document.createElement("small");
+    copy.append(titleNode, actionNode, metaNode);
+    notice.append(iconNode, copy);
     document.body.append(notice);
   }
 
@@ -92,6 +99,18 @@
     ensureNotice();
     titleNode.textContent = title;
     actionNode.textContent = action;
+    metaNode.textContent = localize(entry.meta) || (lang() === "en" ? "Professional portfolio" : "Portafolio profesional");
+    iconNode.replaceChildren();
+    if (entry.icon === "portfolio" || entry.icon === "video") {
+      const img = document.createElement("img");
+      img.src = entry.icon === "video" ? "/assets/og/og-video.png" : "/assets/og/og-portafolio.png";
+      img.alt = "";
+      iconNode.append(img);
+    } else {
+      const symbols = {request:"✉",cv:"▤",contact:"+",linkedin:"in",share:"➤",whatsapp:"☎"};
+      iconNode.textContent = symbols[entry.icon] || "◆";
+    }
+    iconNode.dataset.icon = entry.icon || "info";
     notice.hidden = false;
     notice.dataset.preview = isPreview ? "true" : "false";
     notice.classList.add("is-visible");
@@ -100,14 +119,17 @@
   }
 
   function showPreview(index) {
-    if (!previewEnabled || stopped || excluded()) return false;
+    if (!previewEnabled || stopped || excluded() || !Number.isSafeInteger(index) || index < 0) return false;
     const sampled = core.sampleGeography(config, index);
-    const place = sampled ? sampled.label : "Lima, Perú";
+    const place = index === 0 ? "Miraflores, Perú" : sampled ? sampled.label : "Lima, Perú";
     const prefix = localize(previewSettings.disclaimer) || (lang() === "en" ? "Preview" : "Vista previa");
 
     previewIndex = index;
     previewUntil = now() + Math.max(3000, Math.min(20000, Number(previewSettings.durationSeconds || 8)*1000));
-    show({identity:prefix+" ·",action:place}, -2, true);
+    const entries = previewSettings.examples || [];
+    const entry = entries[((index % entries.length) + entries.length) % entries.length];
+    if (!entry) return false;
+    show({...entry, meta:place+" · "+prefix+" ("+(lang()==="en"?"simulated":"simulada")+")"}, -2, true);
     schedule();
     return true;
   }
