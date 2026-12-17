@@ -51,29 +51,63 @@
   const previewSettings = config.preview || {};
   const previewEnabled = previewSettings.enabled === true &&
     initialQuery.get(previewSettings.queryParameter || "cgaNoticesPreview") === "1";
-  // Editorial catalog is fetched only for explicitly requested simulated previews.
+  // Synthetic catalog is never loaded or scheduled as public third-party activity.
+  const categoryMap = Object.freeze({
+    CV_SOLICITADO: {icon:"request", es:"Solicitud de currículum", en:"Résumé request"},
+    CV_DESCARGADO: {icon:"cv", es:"Descarga de currículum", en:"Résumé download"},
+    PORTAFOLIO_EXPLORADO: {icon:"portfolio", es:"Exploración del portafolio", en:"Portfolio exploration"},
+    PERFIL_VISITADO: {icon:"profile", es:"Visita al perfil", en:"Profile visit"},
+    VIDEO_REPRODUCIDO: {icon:"video", es:"Video de presentación", en:"Introduction video"},
+    CONTACTO_SOLICITADO: {icon:"contact", es:"Solicitud de contacto", en:"Contact request"},
+    LINKEDIN_ACCEDIDO: {icon:"linkedin", es:"LinkedIn", en:"LinkedIn"},
+    PORTAFOLIO_COMPARTIDO: {icon:"share", es:"Portafolio compartido", en:"Portfolio shared"},
+    WHATSAPP_ENVIADO: {icon:"whatsapp", es:"Mensaje de WhatsApp", en:"WhatsApp message"}
+  });
   let catalogPreviews = [];
   if (previewEnabled) {
     try {
       const result = await fetch("/theme/notifications.catalog.json", {cache:"no-store"});
       if (!result.ok) throw new Error("Catalog unavailable");
       const catalog = await result.json();
-      if (catalog.policy?.syntheticPreviewOnly !== true) throw new Error("Invalid catalog policy");
+      if (catalog.policy?.syntheticPreviewOnly !== true ||
+          catalog.policy?.publicEventsRequireEvidence !== true ||
+          catalog.policy?.editorialApprovalIsNotEventVerification !== true ||
+          !Array.isArray(catalog.examples) || !Array.isArray(catalog.actions) ||
+          !Array.isArray(catalog.identities) || !Array.isArray(catalog.locations))
+        throw new Error("Invalid preview catalog policy");
       const identities = new Map(catalog.identities.map(x => [x.id,x]));
       const locations = new Map(catalog.locations.map(x => [x.id,x]));
       const actions = new Map(catalog.actions.map(x => [x.id,x]));
-      const types = {CV_SOLICITADO:0,CV_DESCARGADO:1,PORTAFOLIO_EXPLORADO:2,PERFIL_VISITADO:3,VIDEO_REPRODUCIDO:4,CONTACTO_SOLICITADO:5,LINKEDIN_ACCEDIDO:6,PORTAFOLIO_COMPARTIDO:7,WHATSAPP_ENVIADO:8};
+      if (identities.size !== catalog.identities.length ||
+          locations.size !== catalog.locations.length ||
+          actions.size !== catalog.actions.length ||
+          new Set(catalog.examples.map(x => x.id)).size !== catalog.examples.length)
+        throw new Error("Duplicate catalog IDs");
       catalogPreviews = catalog.examples.flatMap(example => {
-        const action = actions.get(example.actionId), place = locations.get(example.locationId);
-        const person = identities.get(example.identityId);
-        if (example.synthetic !== true || example.publish !== false || !action || action.eventVerified !== false || !place) return [];
-        const base = previewSettings.examples?.[types[action.key]];
-        if (!base || !action.text?.es || !action.text?.en) return [];
-        const subject = action.subject === "PERSONAL" && person?.synthetic === true ? person.label : null;
-        return [{...base, place:place.label, action:{
-          es:(subject || "Un visitante")+" "+action.text.es.charAt(0).toLowerCase()+action.text.es.slice(1),
-          en:(subject || "A visitor")+" "+action.text.en.charAt(0).toLowerCase()+action.text.en.slice(1)
-        }}];
+        const action = actions.get(example.actionId);
+        const place = locations.get(example.locationId);
+        const person = example.identityId ? identities.get(example.identityId) : null;
+        const category = action && categoryMap[action.key];
+        if (example.synthetic !== true || example.publish !== false ||
+            !action || action.eventVerified !== false || action.subject === "INFORMATIVO" ||
+            !place?.label || !category || !action.text?.es || !action.text?.en ||
+            (action.subject === "PERSONAL" && (!person?.synthetic || !person.label)) ||
+            (action.subject === "ANONIMO" && example.identityId !== null)) return [];
+        const name = action.subject === "PERSONAL" ? person.label : null;
+        const translated = (language) => {
+          const source = action.text[language];
+          if (!source) return "";
+          const subject = name || (language === "en" ? "A visitor" : "Un visitante");
+          return subject+" "+source.charAt(0).toLowerCase()+source.slice(1);
+        };
+        return [{
+          id:example.id,
+          icon:category.icon,
+          identity:{es:category.es,en:category.en},
+          action:{es:translated("es"),en:translated("en")},
+          place:place.label,
+          simulated:true
+        }];
       });
     } catch (error) {
       console.warn("[CGA notices] Preview catalog unavailable.", error);
@@ -127,7 +161,7 @@
     ensureNotice();
     titleNode.textContent = title;
     actionNode.textContent = action;
-    metaNode.textContent = localize(entry.meta) || (lang() === "en" ? "Professional portfolio" : "Portafolio profesional");
+    metaNode.textContent = localize(entry.meta) || (lang() === "en" ? "Information · No live activity" : "Información · Sin actividad en vivo");
     iconNode.replaceChildren();
     if (entry.icon === "portfolio" || entry.icon === "video") {
       const img = document.createElement("img");
@@ -135,8 +169,14 @@
       img.alt = "";
       iconNode.append(img);
     } else {
-      const symbols = {request:"✉",cv:"▤",contact:"+",linkedin:"in",share:"➤",whatsapp:"☎"};
-      iconNode.textContent = symbols[entry.icon] || "◆";
+      const iconNames = new Set(["request","cv","profile","contact","linkedin","share","whatsapp"]);
+      if (iconNames.has(entry.icon)) {
+        const img = document.createElement("img");
+        img.src = "/theme/notification-icons.svg#"+entry.icon;
+        img.alt = "";
+        img.className = "cgaNoticeSvgIcon";
+        iconNode.append(img);
+      }
     }
     iconNode.dataset.icon = entry.icon || "info";
     notice.hidden = false;
@@ -148,17 +188,13 @@
 
   function showPreview(index) {
     if (!previewEnabled || stopped || excluded() || !Number.isSafeInteger(index) || index < 0) return false;
-    const sampled = core.sampleGeography(config, index);
-    const place = index === 0 ? "Miraflores, Perú" : sampled ? sampled.label : "Lima, Perú";
-    const prefix = localize(previewSettings.disclaimer) || (lang() === "en" ? "Preview" : "Vista previa");
-
+    // Only show synthetic samples with an explicit simulation notice.
+    if (!catalogPreviews.length) return false;
+    const entry = catalogPreviews[index % catalogPreviews.length];
+    const disclaimer = lang() === "en" ? "Preview · simulated" : "Vista previa · simulada";
     previewIndex = index;
     previewUntil = now() + Math.max(3000, Math.min(20000, Number(previewSettings.durationSeconds || 8)*1000));
-    const entries = [...(previewSettings.examples || []), ...catalogPreviews];
-    if (!entries.length) return false;
-    const entry = entries[((index % entries.length) + entries.length) % entries.length];
-    if (!entry) return false;
-    show({...entry, meta:(entry.place || place)+" · "+prefix+" ("+(lang()==="en"?"simulated":"simulada")+")"}, -2, true);
+    show({...entry,meta:entry.place+" · "+disclaimer}, -2, true);
     schedule();
     return true;
   }
@@ -168,6 +204,7 @@
     if (timer !== null) clearTimeout(timer);
     timer = null;
     if (excluded()) {previewUntil=0;hide(true);return;}
+    if (previewEnabled && !catalogPreviews.length) {hide(true);return;}
     if (previewEnabled && now() < previewUntil) {
       // The preview is explicitly labeled as simulated; synthetic identities never enter public scheduling.
       if (currentIndex !== -2) showPreview(previewIndex);
@@ -175,6 +212,7 @@
       return;
     }
     if (previewEnabled && previewUntil) {previewUntil=0;hide(true);}
+    if (previewEnabled) {hide(true);return;}
     const slot = core.resolveSlot(offsets, now(), duration);
     if (!slot) {hide(true);return;}
     if (slot.visible) {
@@ -231,6 +269,7 @@
     window.CGAPortfolioNotifications=Object.freeze({
       refresh:tick,
       preview:showPreview,
+      previewCount:() => previewEnabled ? catalogPreviews.length : 0,
       status:() => ({clockSource,uncertaintyMs:clock.uncertaintyMs,weekSlots:offsets.length,
         currentIndex,previewEnabled,stopped}),
       stop() {
