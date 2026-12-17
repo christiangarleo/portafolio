@@ -76,7 +76,8 @@ test("public integration exists and video pages are excluded", () => {
     assert.doesNotMatch(html, /\/theme\/notifications\.js/);
   }
   const runtime = readFileSync(new URL("../theme/notifications.js", import.meta.url), "utf8");
-  assert.match(runtime, /#emptySection\.cgaRequestComplete/);
+  assert.match(runtime, /getElementById\("emptySection"\)/);
+  assert.match(runtime, /classList\.contains\(marker\)/);
   assert.match(runtime, /MutationObserver/);
 });
 
@@ -108,7 +109,7 @@ test("preview-only geography contains 43 districts and respects configured group
     counts[location.group]++;
   }
   for(const [group,weight] of Object.entries(config.geographyWeights)) {
-    assert.ok(Math.abs(counts[group]/120-weight/100)<0.018,group+": "+counts[group]);
+    assert.ok(Math.abs(counts[group]/12000-weight/100)<0.018,group+": "+counts[group]);
   }
   assert.ok(config.geographyNotice.includes("prueba"));
 });
