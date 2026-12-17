@@ -211,8 +211,11 @@
       else schedule();
       return;
     }
-    if (previewEnabled && previewUntil) {previewUntil=0;hide(true);}
-    if (previewEnabled) {hide(true);return;}
+    if (previewEnabled) {
+      if (previewUntil) {previewUntil=0;hide(true);}
+      if (previewIndex < catalogPreviews.length - 1) showPreview(previewIndex + 1);
+      return;
+    }
     const slot = core.resolveSlot(offsets, now(), duration);
     if (!slot) {hide(true);return;}
     if (slot.visible) {
@@ -228,7 +231,7 @@
   function schedule(nextAt) {
     if (timer !== null) clearTimeout(timer);
     if (stopped || excluded()) return;
-    const next = previewEnabled && previewUntil > now() ? previewUntil :
+    const next = previewEnabled ? previewUntil :
       (nextAt === undefined ? core.resolveSlot(offsets,now(),duration).nextAt : nextAt);
     const wait = Math.min(300000,Math.max(40,Math.ceil(next-now())));
     timer = setTimeout(tick,wait);
