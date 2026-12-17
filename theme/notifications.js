@@ -204,8 +204,10 @@
     if (timer !== null) clearTimeout(timer);
     timer = null;
     if (excluded()) {previewUntil=0;hide(true);return;}
-    if (previewEnabled && !catalogPreviews.length) {hide(true);return;}
-    if (previewEnabled && now() < previewUntil) {
+    // No verified event feed exists yet: do not replace genuine activity with editorial CTA.
+    if (!previewEnabled) {hide(true);return;}
+    if (!catalogPreviews.length) {hide(true);return;}
+    if (now() < previewUntil) {
       // The preview is explicitly labeled as simulated; synthetic identities never enter public scheduling.
       if (currentIndex !== -2) showPreview(previewIndex);
       else schedule();
