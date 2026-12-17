@@ -484,10 +484,10 @@
       },
       {
         "id": "professional_profile_viewed",
-        "icon": "portfolio",
+        "icon": "profile",
         "identity": {
-          "es": "Visita al perfil profesional",
-          "en": "Professional profile visit"
+          "es": "Visita al perfil",
+          "en": "Profile visit"
         },
         "action": {
           "es": "Un visitante visitó el perfil profesional.",
@@ -522,8 +522,8 @@
         "id": "linkedin_accessed",
         "icon": "linkedin",
         "identity": {
-          "es": "Visita a LinkedIn",
-          "en": "LinkedIn visit"
+          "es": "LinkedIn",
+          "en": "LinkedIn"
         },
         "action": {
           "es": "Un visitante accedió al perfil de LinkedIn.",
@@ -546,7 +546,7 @@
         "id": "whatsapp_message_sent",
         "icon": "whatsapp",
         "identity": {
-          "es": "Mensaje por WhatsApp",
+          "es": "Mensaje de WhatsApp",
           "en": "WhatsApp message"
         },
         "action": {
