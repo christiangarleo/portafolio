@@ -20,7 +20,7 @@ test("preview pill renders on real Chromium at desktop and mobile widths", {time
     assert.equal(await notice.locator(".cgaNoticeIcon").count(),1);
     assert.equal(await notice.locator(".cgaNoticeCopy > *").count(),3);
     assert.match(await notice.innerText(),/simulada/);
-    assert.match(await notice.locator("strong").innerText(),/Solicitud de currículum/);
+    assert.match(await notice.locator("strong").innerText(),/Visita al perfil/);
     assert.equal(await notice.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(17, 17, 17)");
     assert.equal(await page.evaluate(()=>window.CGAPortfolioNotifications.status().previewEnabled),true);
     await page.screenshot({path:screenshots+"/desktop-light.png"});
