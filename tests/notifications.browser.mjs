@@ -120,14 +120,19 @@ test("nine activity categories render bilingual with identifiable simulation and
       }
     }
     await page.setViewportSize({width:390,height:844});
-    for(const theme of ["light","dark"]) {
-      await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme);
-      for(const icon of icons) {
-        assert.equal(await page.evaluate(i=>window.CGAPortfolioNotifications.previewByIcon(i),icon),true);
-        const notice=page.locator(".cgaPortfolioNotice.is-visible");
-        const box=await notice.boundingBox();
-        assert.ok(box && box.width<=280 && box.x>=0 && box.x+box.width<=391,"mobile bounds "+icon);
-        await notice.screenshot({path:screenshots+"/activity-mobile-"+icon+"-"+theme+".png"});
+    for(const language of ["es","en"]) {
+      await page.evaluate(l=>{document.documentElement.lang=l},language);
+      for(const theme of ["light","dark"]) {
+        await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme);
+        for(const icon of icons) {
+          assert.equal(await page.evaluate(i=>window.CGAPortfolioNotifications.previewByIcon(i),icon),true);
+          const notice=page.locator(".cgaPortfolioNotice.is-visible");
+          const box=await notice.boundingBox();
+          assert.ok(box && box.width<=280 && box.x>=0 && box.x+box.width<=391,"mobile bounds "+icon+" "+language);
+          assert.match(await notice.locator("small").innerText(),language==="es"?/Vista previa · simulada/:/Preview · simulated/);
+          assert.equal(await notice.evaluate(el=>getComputedStyle(el).backgroundColor),theme==="dark"?"rgb(255, 255, 255)":"rgb(17, 17, 17)");
+          await notice.screenshot({path:screenshots+"/activity-mobile-"+icon+"-"+language+"-"+theme+".png"});
+        }
       }
     }
   } finally {await browser.close();}
