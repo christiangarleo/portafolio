@@ -129,7 +129,8 @@ test("server Date clock samples specify uncertainty and reject stale or high-lat
 test("preview stays explicitly labeled and never enables unsupported third-party claims", () => {
   assert.equal(config.preview.enabled,true);
   assert.equal(config.preview.queryParameter,"cgaNoticesPreview");
-  assert.match(config.preview.disclaimer.es,/prueba/);
+  assert.equal(config.preview.disclaimer.es,"Vista previa");
+  assert.equal(config.preview.disclaimer.en,"Preview");
   assert.ok(config.messages.every(m => m.type==="informational"));
   const runtime=readFileSync(new URL("../theme/notifications.js",import.meta.url),"utf8");
   assert.match(runtime,/URLSearchParams/);
