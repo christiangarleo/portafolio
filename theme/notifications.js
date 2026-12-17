@@ -52,17 +52,19 @@
   const previewEnabled = previewSettings.enabled === true &&
     initialQuery.get(previewSettings.queryParameter || "cgaNoticesPreview") === "1";
   // Synthetic catalog is never loaded or scheduled as public third-party activity.
-  const categoryMap = Object.freeze({
-    CV_SOLICITADO: {icon:"request", es:"Solicitud de currículum", en:"Résumé request"},
-    CV_DESCARGADO: {icon:"cv", es:"Descarga de currículum", en:"Résumé download"},
-    PORTAFOLIO_EXPLORADO: {icon:"portfolio", es:"Exploración del portafolio", en:"Portfolio exploration"},
-    PERFIL_VISITADO: {icon:"profile", es:"Visita al perfil", en:"Profile visit"},
-    VIDEO_REPRODUCIDO: {icon:"video", es:"Video de presentación", en:"Introduction video"},
-    CONTACTO_SOLICITADO: {icon:"contact", es:"Solicitud de contacto", en:"Contact request"},
-    LINKEDIN_ACCEDIDO: {icon:"linkedin", es:"LinkedIn", en:"LinkedIn"},
-    PORTAFOLIO_COMPARTIDO: {icon:"share", es:"Portafolio compartido", en:"Portfolio shared"},
-    WHATSAPP_ENVIADO: {icon:"whatsapp", es:"Mensaje de WhatsApp", en:"WhatsApp message"}
+  const eventToPreviewId = Object.freeze({
+    CV_SOLICITADO:"cv_requested",
+    CV_DESCARGADO:"cv_downloaded",
+    PORTAFOLIO_EXPLORADO:"portfolio_explored",
+    PERFIL_VISITADO:"professional_profile_viewed",
+    VIDEO_REPRODUCIDO:"intro_video_played",
+    CONTACTO_SOLICITADO:"contact_requested",
+    LINKEDIN_ACCEDIDO:"linkedin_accessed",
+    PORTAFOLIO_COMPARTIDO:"portfolio_shared",
+    WHATSAPP_ENVIADO:"whatsapp_message_sent"
   });
+  // Category titles and icons have one editorial authority: config.preview.examples.
+  const previewCategories = new Map((previewSettings.examples || []).map(entry => [entry.id, entry]));
   let catalogPreviews = [];
   if (previewEnabled) {
     try {
@@ -87,10 +89,11 @@
         const action = actions.get(example.actionId);
         const place = locations.get(example.locationId);
         const person = example.identityId ? identities.get(example.identityId) : null;
-        const category = action && categoryMap[action.key];
+        const category = action && previewCategories.get(eventToPreviewId[action.key]);
         if (example.synthetic !== true || example.publish !== false ||
             !action || action.eventVerified !== false || action.subject === "INFORMATIVO" ||
-            !place?.label || !category || !action.text?.es || !action.text?.en ||
+            !place?.label || !category?.identity?.es || !category?.identity?.en || !category.icon ||
+            !action.text?.es || !action.text?.en ||
             (action.subject === "PERSONAL" && (!person?.synthetic || !person.label)) ||
             (action.subject === "ANONIMO" && example.identityId !== null)) return [];
         const name = action.subject === "PERSONAL" ? person.label : null;
@@ -106,7 +109,7 @@
         return [{
           id:example.id,
           icon:category.icon,
-          identity:{es:category.es,en:category.en},
+          identity:category.identity,
           action:{es:translated("es"),en:translated("en")},
           place:conciseLocation,
           simulated:true
