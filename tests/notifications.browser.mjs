@@ -129,7 +129,10 @@ test("nine activity categories render bilingual with identifiable simulation and
           const notice=page.locator(".cgaPortfolioNotice.is-visible");
           const box=await notice.boundingBox();
           assert.ok(box && box.width<=280 && box.x>=0 && box.x+box.width<=391,"mobile bounds "+icon+" "+language);
-          assert.match(await notice.locator("small").innerText(),language==="es"?/Vista previa · simulada/:/Preview · simulated/);
+          assert.match(await notice.locator("small").innerText(),language==="es"?/^Simulada · /:/^Simulated · /);
+          const actionLayout=await notice.locator(".cgaNoticeCopy > span").evaluate(el=>({height:el.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(el).lineHeight),whiteSpace:getComputedStyle(el).whiteSpace}));
+          assert.equal(actionLayout.whiteSpace,"nowrap");
+          assert.ok(actionLayout.height<=actionLayout.lineHeight+1,"mobile action must remain one visual line: "+icon);
           assert.equal(await notice.evaluate(el=>getComputedStyle(el).backgroundColor),theme==="dark"?"rgb(255, 255, 255)":"rgb(17, 17, 17)");
           await notice.screenshot({path:screenshots+"/activity-mobile-"+icon+"-"+language+"-"+theme+".png"});
         }
