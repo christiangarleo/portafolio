@@ -124,9 +124,11 @@
   async function refreshVerifiedEvents() {
     if (previewEnabled) return;
     try {
-      const result = await fetch("/theme/notifications.verified.json", {cache:"no-store", signal:AbortSignal.timeout(8000)});
+      const result = await fetch("https://gprhevdotoykofrxbufv.supabase.co/rest/v1/portfolio_verified_notices?select=id,type,occurred_at,verified&order=occurred_at.desc&limit=100", {cache:"no-store", signal:AbortSignal.timeout(8000), headers:{apikey:"sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I"}});
       if (!result.ok) throw new Error("Feed unavailable");
-      const feed = await result.json();
+      const rows = await result.json();
+      if (!Array.isArray(rows)) throw new Error("Invalid feed rows");
+      const feed = {version:1, events:rows.map(row => ({id:row.id,type:row.type,verified:row.verified,occurredAt:Date.parse(row.occurred_at)}))};
       if (feed.version !== 1 || !Array.isArray(feed.events)) throw new Error("Invalid feed");
       verifiedEvents = feed.events.filter(e => e && e.verified === true &&
         typeof e.id === "string" && /^[a-zA-Z0-9_-]{16,80}$/.test(e.id) &&
