@@ -39,9 +39,22 @@ test("server-only side effect is limited to legacy CV path after evidence-backed
   const source=readFileSync(new URL("../supabase/functions/portfolio-cv-portal/index.ts",import.meta.url),"utf8");
   const legacy=source.slice(source.indexOf('if (input.action === "lead")'));
   assert.match(legacy,/scheduleLeadNotification\(savedLead as ConfirmationLead,security\);[\s\S]*scheduleVerifiedCvNotice\(savedLead as NotificationLead,security,/);
-  assert.match(source,/lead\.kind!=="solicitud_cv" \|\| security!=="verified" \|\| isQa/);
+  assert.match(source,/security!=="verified" \|\| isQa/);
   assert.match(source,/ignoreDuplicates:true/);
   assert.match(source,/input\.cga_qa === true \|\| input\.test_mode === true \|\| input\.qa_mode === true/);
   const projection=source.slice(source.indexOf("async function persistVerifiedCvNotice"),source.indexOf("// Private access:"));
   assert.doesNotMatch(projection,/contact_name|company_name|email|phone|ruc/);
+});
+
+test("active v3 contact preference is evidence of contact request, never a CV request",async()=>{
+ const run=payload=>buildVerifiedCvNotice({...base,...payload},{now:NOW});
+ for(const kind of ["in_house","proyecto"]){
+  assert.equal((await run({kind,contactPreference:"contactame"})).type,"contact_requested");
+  assert.equal(await run({kind,contactPreference:"empresa_contacta"}),null);
+  assert.equal(await run({kind,contactPreference:"contactame",isQa:true}),null);
+  assert.equal(await run({kind,contactPreference:"contactame",security:"legacy"}),null);
+ }
+ const source=readFileSync(new URL("../supabase/functions/portfolio-cv-portal/index.ts",import.meta.url),"utf8");
+ const v3=source.slice(source.indexOf('if (input.action === "lead_v3")'),source.indexOf('if (input.action === "lead_v2")'));
+ assert.match(v3,/scheduleVerifiedCvNotice\(savedLead as NotificationLead,security,[\s\S]*,preference\)/);
 });
