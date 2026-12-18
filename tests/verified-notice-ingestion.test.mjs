@@ -42,5 +42,6 @@ test("server-only side effect is limited to legacy CV path after evidence-backed
   assert.match(source,/lead\.kind!=="solicitud_cv" \|\| security!=="verified" \|\| isQa/);
   assert.match(source,/ignoreDuplicates:true/);
   assert.match(source,/input\.cga_qa === true \|\| input\.test_mode === true \|\| input\.qa_mode === true/);
-  assert.doesNotMatch(source,/portfolio_verified_notices[\s\S]*contact_name:/);
+  const projection=source.slice(source.indexOf("async function persistVerifiedCvNotice"),source.indexOf("// Private access:"));
+  assert.doesNotMatch(projection,/contact_name|company_name|email|phone|ruc/);
 });
