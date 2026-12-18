@@ -42,7 +42,7 @@ end;
 $$;
 revoke all on function portfolio_notice_private.approve_notice(uuid,text) from public,anon,authenticated,service_role;
 -- Retention: candidates and published projections 24h; opaque review audit 30d.
--- Explicit operator maintenance; scheduling is a separate release requirement.
+-- Hourly maintenance; physical deletion may lag the 24h/30d cutoff by up to one hour.
 create function portfolio_notice_private.purge_expired() returns void
 language plpgsql security invoker set search_path='' as $$
 begin
@@ -51,4 +51,5 @@ begin
 end;
 $$;
 revoke all on function portfolio_notice_private.purge_expired() from public,anon,authenticated,service_role;
+select cron.schedule('portfolio-notice-retention-hourly','17 * * * *','select portfolio_notice_private.purge_expired();');
 commit;
