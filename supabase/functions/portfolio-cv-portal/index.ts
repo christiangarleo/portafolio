@@ -143,17 +143,17 @@ function scheduleLeadNotification(lead: ConfirmationLead,security: SecurityResul
 
 
 // Separate, non-blocking public activity projection; never changes lead acceptance or mail.
-async function persistVerifiedCvNotice(lead: NotificationLead,security: SecurityResult,isQa: boolean) {
+async function persistVerifiedCvNotice(lead: NotificationLead,security: SecurityResult,isQa: boolean,contactPreference?: string) {
   try {
-    const notice=await buildVerifiedCvNotice({leadId:lead.id,kind:lead.kind,createdAt:lead.created_at,security,isQa});
+    const notice=await buildVerifiedCvNotice({leadId:lead.id,kind:lead.kind,createdAt:lead.created_at,security,isQa,contactPreference});
     if(!notice)return;
     const {error}=await supabase.from("portfolio_verified_notices").upsert(notice,{onConflict:"id",ignoreDuplicates:true});
     if(error)console.error("verified_cv_notice_failed",error.code || "write_error");
   }catch{console.error("verified_cv_notice_failed","unexpected");}
 }
-function scheduleVerifiedCvNotice(lead: NotificationLead,security: SecurityResult,isQa: boolean) {
-  if(!lead?.id || lead.kind!=="solicitud_cv" || security!=="verified" || isQa)return;
-  try{EdgeRuntime.waitUntil(persistVerifiedCvNotice(lead,security,isQa));}
+function scheduleVerifiedCvNotice(lead: NotificationLead,security: SecurityResult,isQa: boolean,contactPreference?: string) {
+  if(!lead?.id || security!=="verified" || isQa)return;
+  try{EdgeRuntime.waitUntil(persistVerifiedCvNotice(lead,security,isQa,contactPreference));}
   catch{console.error("verified_cv_notice_failed","schedule_error");}
 }
 
@@ -346,6 +346,9 @@ Deno.serve(async (req: Request) => {
     }).select("id,kind,company_name,created_at,email,contact_name,language").single();
     if (error) { console.error("lead_v3_insert", error.message); return reply(req, { error: "No se pudo registrar la propuesta." }, 503); }
     scheduleLeadNotification(savedLead as ConfirmationLead,security);
+    // Explicit contact request only; no CV claim for hiring proposals.
+    scheduleVerifiedCvNotice(savedLead as NotificationLead,security,
+      input.cga_qa === true || input.test_mode === true || input.qa_mode === true,preference);
     return reply(req, { status: "received" });
   }
   if (input.action === "lead_v2") {
