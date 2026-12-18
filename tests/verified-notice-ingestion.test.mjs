@@ -20,7 +20,7 @@ test("only a recent Turnstile-verified CV request qualifies; QA and legacy stay 
   assert.equal(await run({...base,createdAt:"2026-12-17T19:00:00.000Z"}),null);
 });
 
-test("publication is anonymous, hour-bucketed and idempotent", async () => {
+test("private candidate is anonymous, hour-bucketed and idempotent", async () => {
   const a=await buildVerifiedCvNotice({...base,email:"private@example.com",contact_name:"Do not expose"},{now:NOW});
   const b=await buildVerifiedCvNotice(base,{now:NOW});
   const c=await buildVerifiedCvNotice({...base,leadId:"62bb6d65-bc35-442f-a17d-3e68cc99a906"},{now:NOW});
@@ -30,7 +30,7 @@ test("publication is anonymous, hour-bucketed and idempotent", async () => {
   assert.deepEqual(Object.keys(a).sort(),["id","occurred_at","type","verified"]);
   assert.equal(a.occurred_at,"2026-12-17T16:00:00.000Z");
   assert.equal(a.type,"cv_requested");
-  assert.equal(a.verified,true);
+  assert.equal(a.verified,false);
   assert.ok(!JSON.stringify(a).includes(leadId));
   assert.ok(!JSON.stringify(a).includes("private@example.com"));
 });
@@ -49,7 +49,9 @@ test("server-only side effect is limited to legacy CV path after evidence-backed
 test("active v3 contact preference is evidence of contact request, never a CV request",async()=>{
  const run=payload=>buildVerifiedCvNotice({...base,...payload},{now:NOW});
  for(const kind of ["in_house","proyecto"]){
-  assert.equal((await run({kind,contactPreference:"contactame"})).type,"contact_requested");
+  const candidate=await run({kind,contactPreference:"contactame"});
+  assert.equal(candidate.type,"contact_requested");
+  assert.equal(candidate.verified,false);
   assert.equal(await run({kind,contactPreference:"empresa_contacta"}),null);
   assert.equal(await run({kind,contactPreference:"contactame",isQa:true}),null);
   assert.equal(await run({kind,contactPreference:"contactame",security:"legacy"}),null);
