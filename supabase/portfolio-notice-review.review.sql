@@ -1,32 +1,54 @@
--- Trusted operator review only; no public RPC and no automatic promotion.
--- Run in a privileged SQL session after independently confirming a genuine request.
--- Evidence reference must be an opaque internal audit reference, never visitor PII.
+-- Operator-only review. Execute as database owner; never expose via REST.
 begin;
-create schema if not exists portfolio_notice_private;
-revoke all on schema portfolio_notice_private from public, anon, authenticated;
+create schema portfolio_notice_private;
+revoke all on schema portfolio_notice_private from public, anon, authenticated, service_role;
 create table portfolio_notice_private.review_log (
- notice_id uuid primary key references public.portfolio_verified_notices(id),
+ notice_id uuid primary key,
  evidence_ref text not null check (evidence_ref ~ '^[A-Za-z0-9_-]{16,100}$'),
  reviewed_at timestamptz not null default now()
 );
 alter table portfolio_notice_private.review_log enable row level security;
-revoke all on portfolio_notice_private.review_log from public, anon, authenticated;
-grant usage on schema portfolio_notice_private to service_role;
-grant select,insert on portfolio_notice_private.review_log to service_role;
-create function portfolio_notice_private.approve_notice(p_notice_id uuid,p_evidence_ref text)
-returns boolean language plpgsql security invoker set search_path = '' as $$
+revoke all on portfolio_notice_private.review_log from public, anon, authenticated, service_role;
+revoke insert,update,delete on public.portfolio_verified_notices from service_role;
+grant insert(id,type,occurred_at) on public.portfolio_verified_notices to service_role;
+-- Existing ingestion sends verified=false explicitly: allow that column but enforce false.
+grant insert(verified) on public.portfolio_verified_notices to service_role;
+create function portfolio_notice_private.guard_notice() returns trigger
+language plpgsql security invoker set search_path='' as $$
 begin
- update public.portfolio_verified_notices
- set verified=true
- where id=p_notice_id and not verified
+ if new.verified then
+   if TG_OP='INSERT' then raise exception 'verified insert forbidden'; end if;
+   if not exists(select 1 from portfolio_notice_private.review_log where notice_id=new.id) then
+     raise exception 'review required';
+   end if;
+ end if;
+ return new;
+end;
+$$;
+revoke all on function portfolio_notice_private.guard_notice() from public,anon,authenticated,service_role;
+create trigger guard_verified_notice before insert or update on public.portfolio_verified_notices
+for each row execute function portfolio_notice_private.guard_notice();
+create function portfolio_notice_private.approve_notice(p_notice_id uuid,p_evidence_ref text)
+returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+ perform 1 from public.portfolio_verified_notices where id=p_notice_id and not verified
  and occurred_at between now()-interval '24 hours' and now()
- and type in ('cv_requested','contact_requested');
+ and type in ('cv_requested','contact_requested') for update;
  if not found then return false; end if;
- insert into portfolio_notice_private.review_log(notice_id,evidence_ref)
- values(p_notice_id,p_evidence_ref);
+ insert into portfolio_notice_private.review_log(notice_id,evidence_ref) values(p_notice_id,p_evidence_ref);
+ update public.portfolio_verified_notices set verified=true where id=p_notice_id;
  return true;
 end;
 $$;
-revoke all on function portfolio_notice_private.approve_notice(uuid,text) from public,anon,authenticated;
-grant execute on function portfolio_notice_private.approve_notice(uuid,text) to service_role;
+revoke all on function portfolio_notice_private.approve_notice(uuid,text) from public,anon,authenticated,service_role;
+-- Retention: candidates and published projections 24h; opaque review audit 30d.
+-- Explicit operator maintenance; scheduling is a separate release requirement.
+create function portfolio_notice_private.purge_expired() returns void
+language plpgsql security invoker set search_path='' as $$
+begin
+ delete from public.portfolio_verified_notices where occurred_at < now()-interval '24 hours';
+ delete from portfolio_notice_private.review_log where reviewed_at < now()-interval '30 days';
+end;
+$$;
+revoke all on function portfolio_notice_private.purge_expired() from public,anon,authenticated,service_role;
 commit;
