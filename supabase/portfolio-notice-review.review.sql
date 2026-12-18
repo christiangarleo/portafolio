@@ -28,9 +28,15 @@ $$;
 revoke all on function portfolio_notice_private.guard_notice() from public,anon,authenticated,service_role;
 create trigger guard_verified_notice before insert or update on public.portfolio_verified_notices
 for each row execute function portfolio_notice_private.guard_notice();
-create function portfolio_notice_private.approve_notice(p_notice_id uuid,p_evidence_ref text)
+create function portfolio_notice_private.approve_notice(p_notice_id uuid,p_source_lead_id uuid,p_evidence_ref text)
 returns boolean language plpgsql security invoker set search_path='' as $$
 begin
+ -- Recompute the opaque projection from the actual private source; no source ID is published.
+ perform 1 from public.portfolio_cv_leads l join public.portfolio_verified_notices n on n.id=p_notice_id
+ where l.id=p_source_lead_id and n.occurred_at=date_trunc('hour',l.created_at)
+ and ((n.type='cv_requested' and l.kind='solicitud_cv') or (n.type='contact_requested' and l.kind in ('in_house','proyecto') and l.contact_preference='contactame'))
+ and n.id=encode(substring(sha256(convert_to((case when n.type='cv_requested' then 'cga-verified-cv-request-v1:' else 'cga-verified-contact-request-v1:' end)||l.id::text,'UTF8')) from 1 for 16),'hex')::uuid;
+ if not found then return false; end if;
  perform 1 from public.portfolio_verified_notices where id=p_notice_id and not verified
  and occurred_at between now()-interval '24 hours' and now()
  and type in ('cv_requested','contact_requested') for update;
@@ -40,7 +46,7 @@ begin
  return true;
 end;
 $$;
-revoke all on function portfolio_notice_private.approve_notice(uuid,text) from public,anon,authenticated,service_role;
+revoke all on function portfolio_notice_private.approve_notice(uuid,uuid,text) from public,anon,authenticated,service_role;
 -- Retention: candidates and published projections 24h; opaque review audit 30d.
 -- Hourly maintenance; physical deletion may lag the 24h/30d cutoff by up to one hour.
 create function portfolio_notice_private.purge_expired() returns void
