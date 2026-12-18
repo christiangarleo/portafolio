@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { assignedSource, verifiedOwnPDF } from "./library-access.mjs";
 import { createShareBridge } from "./document-share-bridge.mjs";
+import { buildVerifiedCvNotice } from "./verified-notices.mjs";
 
 const PROJECT_URL = Deno.env.get("SUPABASE_URL")!;
 const SECRET_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -140,6 +141,21 @@ function scheduleLeadNotification(lead: ConfirmationLead,security: SecurityResul
   catch {console.error("lead_notification_failed",lead.id,"schedule_error");}
 }
 
+
+// Separate, non-blocking public activity projection; never changes lead acceptance or mail.
+async function persistVerifiedCvNotice(lead: NotificationLead,security: SecurityResult,isQa: boolean) {
+  try {
+    const notice=await buildVerifiedCvNotice({leadId:lead.id,kind:lead.kind,createdAt:lead.created_at,security,isQa});
+    if(!notice)return;
+    const {error}=await supabase.from("portfolio_verified_notices").upsert(notice,{onConflict:"id",ignoreDuplicates:true});
+    if(error)console.error("verified_cv_notice_failed",error.code || "write_error");
+  }catch{console.error("verified_cv_notice_failed","unexpected");}
+}
+function scheduleVerifiedCvNotice(lead: NotificationLead,security: SecurityResult,isQa: boolean) {
+  if(!lead?.id || lead.kind!=="solicitud_cv" || security!=="verified" || isQa)return;
+  try{EdgeRuntime.waitUntil(persistVerifiedCvNotice(lead,security,isQa));}
+  catch{console.error("verified_cv_notice_failed","schedule_error");}
+}
 
 // Private access: signed scoped link sent to the stored contact email, never public RUC lookup.
 const historySecret=()=>Deno.env.get("PORTFOLIO_REQUEST_HISTORY_SECRET")||"";
@@ -474,6 +490,10 @@ Deno.serve(async (req: Request) => {
     }).select("id,kind,company_name,created_at,email,contact_name,language").single();
     if (error) { console.error("cv_lead", error.message); return reply(req, { error: "No se pudo registrar la solicitud" }, 503); }
     scheduleLeadNotification(savedLead as ConfirmationLead,security);
+    // Only a successful CV request backed by a verified Turnstile result is eligible.
+    // QA markers can suppress publication; they cannot turn an unverified request into a verified one.
+    scheduleVerifiedCvNotice(savedLead as NotificationLead,security,
+      input.cga_qa === true || input.test_mode === true || input.qa_mode === true);
     return reply(req, { status: "received" });
   }
   return reply(req, { error: "Accion invalida" }, 400);
