@@ -224,14 +224,14 @@ test("public simulation covers nine categories, 45 synthetic action variants and
   for(let i=0;i<600;i++) {
     const person=core.messageForIndex(cat.identities,i*73,config.seed);
     assert.equal(person.synthetic,true);
-    assert.match(person.label,/^[A-Z]\\. /);
+    assert.match(person.label,/^[A-Z][.] /);
     usedNames.add(person.id);
   }
   assert.equal(usedNames.size,600);
   const runtime=readFileSync(new URL("../theme/notifications.js",import.meta.url),"utf8");
-  assert.match(runtime,/simulationEnabled = config\\.mode === "simulation"/);
-  assert.match(runtime,/if \\(previewEnabled \\|\\| simulationEnabled\\) return/);
-  assert.match(runtime,/dataset\\.simulated/);
+  assert.ok(runtime.includes('simulationEnabled = config.mode === "simulation"'));
+  assert.ok(runtime.includes('if (previewEnabled || simulationEnabled) return;'));
+  assert.ok(runtime.includes('dataset.simulated'));
   assert.match(runtime,/Simulada/);
 });
 
