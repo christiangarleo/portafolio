@@ -51,7 +51,7 @@
   const previewSettings = config.preview || {};
   const previewEnabled = previewSettings.enabled === true &&
     initialQuery.get(previewSettings.queryParameter || "cgaNoticesPreview") === "1";
-  // Synthetic catalog is never loaded or scheduled as public third-party activity.
+  // Synthetic catalog may be scheduled only as explicitly labeled simulation.
   const eventToPreviewId = Object.freeze({
     CV_SOLICITADO:"cv_requested",
     CV_DESCARGADO:"cv_downloaded",
@@ -66,7 +66,7 @@
   // Category titles and icons have one editorial authority: config.preview.examples.
   const previewCategories = new Map((previewSettings.examples || []).map(entry => [entry.id, entry]));
   let catalogPreviews = [];
-  if (previewEnabled) {
+  if (previewEnabled || config.mode === "simulation") {
     try {
       const result = await fetch("/theme/notifications.catalog.json", {cache:"no-store"});
       if (!result.ok) throw new Error("Catalog unavailable");
@@ -119,10 +119,12 @@
       console.warn("[CGA notices] Preview catalog unavailable.", error);
     }
   }
+  const simulationEnabled = config.mode === "simulation";
+  const simulationOrder = catalogPreviews.length >= 2 ? core.buildMessageSequence(catalogPreviews, offsets.length, config.seed) : [];
   let verifiedEvents = [];
   const seenEvents = new Set();
   async function refreshVerifiedEvents() {
-    if (previewEnabled) return;
+    if (previewEnabled || simulationEnabled) return;
     try {
       const result = await fetch("https://gprhevdotoykofrxbufv.supabase.co/rest/v1/portfolio_verified_notices?select=id,type,occurred_at,verified&order=occurred_at.desc&limit=100", {cache:"no-store", signal:AbortSignal.timeout(8000), headers:{apikey:"sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I"}});
       if (!result.ok) throw new Error("Feed unavailable");
@@ -227,7 +229,7 @@
     if (excluded()) {previewUntil=0;hide(true);return;}
     if (previewEnabled && !catalogPreviews.length) {hide(true);return;}
     if (now() < previewUntil) {
-      // The preview is explicitly labeled as simulated; synthetic identities never enter public scheduling.
+      // Preview and scheduled simulation are explicitly labeled.
       if (currentIndex !== -2) showPreview(previewIndex);
       else schedule();
       return;
@@ -239,6 +241,15 @@
     }
     const slot = core.resolveSlot(offsets, now(), duration);
     if (!slot) {hide(true);return;}
+    if (simulationEnabled) {
+      if (slot.visible && simulationOrder.length && currentIndex !== slot.index) {
+        const entry = catalogPreviews[simulationOrder[slot.index]];
+        const disclaimer = lang() === "en" ? "Simulated" : "Simulada";
+        show({...entry,meta:disclaimer+" · "+entry.place},slot.index,false);
+      } else if (!slot.visible || !simulationOrder.length) hide(true);
+      schedule(slot.nextAt);
+      return;
+    }
     if (slot.visible) {
       if (currentIndex !== slot.index) {
         const event = verifiedEvents.find(e => !seenEvents.has(e.id) && e.occurredAt >= now()-86400000);
