@@ -142,6 +142,7 @@ test("preview stays explicitly labeled and never enables unsupported third-party
 
 test("synthetic catalog is referentially complete and never publishable as verified activity", () => {
   const cat = JSON.parse(readFileSync(new URL("../theme/notifications.catalog.json", import.meta.url),"utf8"));
+  assert.equal(cat.version,config.version,"the Sheets-derived catalogue and runtime config must share a release version");
   assert.equal(cat.policy.syntheticSimulationOnly,true);
   assert.equal(cat.policy.publicSimulationRequiresLabel,true);
   assert.equal(cat.policy.simulationDoesNotRepresentActualVisitors,true);
