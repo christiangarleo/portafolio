@@ -1,4 +1,4 @@
-/* CGA Portfolio Notifications v1.2 — three-line capsule. */
+/* CGA Portfolio Notifications v1.3 — explicitly labeled synthetic capsule. */
 .cgaPortfolioNotice{
   position:fixed;left:clamp(14px,2.5vw,28px);bottom:max(18px,env(safe-area-inset-bottom,0px) + 16px);
   z-index:2147482000;box-sizing:border-box;width:360px;max-width:calc(100vw - 28px);min-height:84px;
@@ -16,6 +16,7 @@
 .cgaNoticeIcon img.cgaNoticeArtwork{display:block;width:100%;height:100%;object-fit:contain}
 .cgaPortfolioNotice[data-preview="true"] .cgaNoticeCopy small{opacity:1;font-weight:600}
 .cgaPortfolioNotice[data-preview="false"] .cgaNoticeCopy small{opacity:.82}
+.cgaPortfolioNotice[data-simulated="true"] .cgaNoticeCopy small{opacity:1;font-weight:700}
 .cgaNoticeCopy small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cgaPortfolioNotice.is-visible{opacity:1;transform:translateY(0);visibility:visible;transition:opacity .24s ease,transform .32s ease,visibility 0s}
 :root[data-theme="dark"] .cgaPortfolioNotice{background:#fff;color:#111;border-color:#ddd;box-shadow:0 12px 32px rgba(0,0,0,.48),0 3px 10px rgba(0,0,0,.25)}
