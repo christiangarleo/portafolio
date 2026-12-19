@@ -1,9 +1,13 @@
 /* Browser QA for the feature branch. Requires playwright and a local static server on :8765. */
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mkdirSync} from "node:fs";
+import {mkdirSync,readFileSync} from "node:fs";
+import {createRequire} from "node:module";
 import {chromium} from "playwright";
 
+const require=createRequire(import.meta.url);
+const core=require("../theme/notifications-core.js");
+const config=JSON.parse(readFileSync(new URL("../theme/notifications.config.json",import.meta.url),"utf8"));
 const origin="http://127.0.0.1:8765";
 const screenshots="test-artifacts/notifications";
 mkdirSync(screenshots,{recursive:true});
@@ -140,15 +144,53 @@ test("nine activity categories render bilingual with identifiable simulation and
   } finally {await browser.close();}
 });
 
-test("public mode never renders unverified activity or editorial CTA as live social proof", {timeout:30000}, async () => {
+test("public mode automatically displays explicitly labeled synthetic activity with no Supabase calls", {timeout:60000}, async () => {
   const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
   try {
+    const monday=Date.parse("2026-12-14T00:00:00-05:00");
+    const instant=monday+core.buildWeek(config)[0]+750;
     const page=await browser.newPage({viewport:{width:1440,height:900}});
+    let supabaseRequests=0;
+    await page.route("**/theme/notifications.config.json",route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify(config),
+      headers:{"content-type":"application/json"}
+    }));
+    await page.route("https://gprhevdotoykofrxbufv.supabase.co/**",route=>{
+      supabaseRequests++;
+      return route.abort();
+    });
+    await page.addInitScript(epoch=>{Date.now=()=>epoch;},instant);
     await page.goto(origin+"/portafolio/?lang=es",{waitUntil:"domcontentloaded"});
-    await page.waitForFunction(()=>Boolean(window.CGAPortfolioNotifications),{timeout:15000});
+    const notice=page.locator(".cgaPortfolioNotice.is-visible");
+    await notice.waitFor({timeout:10000});
+    assert.equal(await page.evaluate(()=>window.CGAPortfolioNotifications.status().simulationEnabled),true);
     assert.equal(await page.evaluate(()=>window.CGAPortfolioNotifications.status().previewEnabled),false);
-    assert.equal(await page.locator(".cgaPortfolioNotice.is-visible").count(),0);
-    await page.waitForTimeout(1200);
+    assert.equal(await page.evaluate(()=>window.CGAPortfolioNotifications.status().simulationRecords),45);
+    assert.equal(await notice.getAttribute("data-simulated"),"true");
+    assert.match(await notice.locator("small").innerText(),/^Simulada · /);
+    assert.ok(await notice.locator("strong").innerText());
+    assert.ok(await notice.locator(".cgaNoticeArtwork").count());
+    assert.equal(supabaseRequests,0);
+    await page.screenshot({path:screenshots+"/scheduled-simulation-desktop.png"});
+    await page.setViewportSize({width:390,height:844});
+    const box=await notice.boundingBox();
+    assert.ok(box && box.x>=0 && box.x+box.width<=391);
+    assert.match(await notice.locator("small").innerText(),/^Simulada · /);
+    await page.screenshot({path:screenshots+"/scheduled-simulation-mobile.png"});
+    await page.close();
+  } finally {await browser.close();}
+});
+
+test("invalid synthetic catalogue fails closed in public mode", {timeout:60000}, async () => {
+  const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+  try {
+    const page=await browser.newPage();
+    await page.route("**/theme/notifications.catalog.json",route=>route.fulfill({
+      status:200,contentType:"application/json",body:JSON.stringify({policy:{syntheticSimulationOnly:false}})
+    }));
+    await page.goto(origin+"/portafolio/",{waitUntil:"domcontentloaded"});
+    await page.waitForFunction(()=>Boolean(window.CGAPortfolioNotifications),{timeout:15000});
+    assert.equal(await page.evaluate(()=>window.CGAPortfolioNotifications.status().simulationRecords),0);
     assert.equal(await page.locator(".cgaPortfolioNotice.is-visible").count(),0);
   } finally {await browser.close();}
 });

@@ -58,8 +58,8 @@ test("messages never repeat consecutively and geography weights sum to 100", () 
   }
 });
 
-test("no fabricated third-party events are enabled in public config", () => {
-  assert.equal(config.mode, "informational");
+test("public config enables explicitly labeled simulation, not verified activity", () => {
+  assert.equal(config.mode, "simulation");
   assert.equal(config.verifiedEvents.length, 0);
   assert.ok(config.messages.every(x => x.type === "informational"));
 });
@@ -140,9 +140,12 @@ test("preview stays explicitly labeled and never enables unsupported third-party
   assert.match(runtime,/method:"HEAD"/);
 });
 
-test("synthetic catalog is referentially complete, multilingual and never publishable", () => {
+test("synthetic catalog is referentially complete and never publishable as verified activity", () => {
   const cat = JSON.parse(readFileSync(new URL("../theme/notifications.catalog.json", import.meta.url),"utf8"));
-  assert.equal(cat.policy.syntheticPreviewOnly,true);
+  assert.equal(cat.version,config.version,"the Sheets-derived catalogue and runtime config must share a release version");
+  assert.equal(cat.policy.syntheticSimulationOnly,true);
+  assert.equal(cat.policy.publicSimulationRequiresLabel,true);
+  assert.equal(cat.policy.simulationDoesNotRepresentActualVisitors,true);
   assert.equal(cat.policy.publicEventsRequireEvidence,true);
   assert.equal(cat.policy.editorialApprovalIsNotEventVerification,true);
   assert.equal(cat.identities.length,600);
@@ -202,4 +205,53 @@ test("verified feed has a single read authority and no static fallback", () => {
   assert.match(runtime,/AbortSignal\.timeout\(8000\)/);
   assert.match(runtime,/verifiedEvents = \[\];/);
   assert.doesNotMatch(runtime,/service_role|sb_secret_/);
+});
+
+
+test("public simulation covers nine categories, 45 synthetic action variants and 600 identities", () => {
+  const cat=JSON.parse(readFileSync(new URL("../theme/notifications.catalog.json",import.meta.url),"utf8"));
+  const expected=["CV_SOLICITADO","CV_DESCARGADO","PORTAFOLIO_EXPLORADO","PERFIL_VISITADO",
+    "VIDEO_REPRODUCIDO","CONTACTO_SOLICITADO","LINKEDIN_ACCEDIDO","PORTAFOLIO_COMPARTIDO","WHATSAPP_ENVIADO"];
+  const actions=cat.actions.filter(a=>expected.includes(a.key) && a.eventVerified===false);
+  assert.equal(actions.length,45);
+  assert.deepEqual(new Set(actions.map(a=>a.key)),new Set(expected));
+  const slots=core.buildWeek(config);
+  const order=core.buildMessageSequence(actions,slots.length,config.seed);
+  const repeats=core.buildMessageSequence(actions,slots.length,config.seed);
+  assert.equal(JSON.stringify(order),JSON.stringify(repeats));
+  assert.equal(new Set(order).size,45);
+  for(let i=1;i<order.length;i++) assert.notEqual(order[i],order[i-1]);
+  const usedNames=new Set();
+  for(let i=0;i<600;i++) {
+    const person=core.messageForIndex(cat.identities,i*73,config.seed);
+    assert.equal(person.synthetic,true);
+    assert.match(person.label,/^[A-Z][.] /);
+    usedNames.add(person.id);
+  }
+  assert.equal(usedNames.size,600);
+  const runtime=readFileSync(new URL("../theme/notifications.js",import.meta.url),"utf8");
+  assert.ok(runtime.includes('simulationEnabled = config.mode === "simulation"'));
+  assert.ok(runtime.includes('if (previewEnabled || simulationEnabled) return;'));
+  assert.ok(runtime.includes('dataset.simulated'));
+  assert.match(runtime,/Simulada/);
+});
+
+test("source-catalog location quotas are deterministic and representative", () => {
+  const cat=JSON.parse(readFileSync(new URL("../theme/notifications.catalog.json",import.meta.url),"utf8"));
+  const weights=Object.fromEntries(cat.geographyWeights.filter(x=>Number.isFinite(x.quota)).map(x=>[x.group,x.quota]));
+  assert.equal(core.validateGeography(weights),true);
+  const geographyCatalog={};
+  for(const x of cat.locations) (geographyCatalog[x.group] ||= []).push({label:x.label,weight:x.weight});
+  const context={seed:config.seed,geographyWeights:weights,geographyCatalog};
+  const totals=Object.fromEntries(Object.keys(weights).map(group=>[group,0]));
+  const places=new Set();
+  for(let i=0;i<12000;i++) {
+    const place=core.sampleGeography(context,i);
+    assert.ok(place?.label);
+    totals[place.group]++;
+    places.add(place.label);
+  }
+  assert.ok(places.size>100,"must use the geographic master catalog");
+  for(const [group,quota] of Object.entries(weights))
+    assert.ok(Math.abs(totals[group]/12000-quota/100)<0.018,group);
 });

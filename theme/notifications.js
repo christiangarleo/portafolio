@@ -51,7 +51,7 @@
   const previewSettings = config.preview || {};
   const previewEnabled = previewSettings.enabled === true &&
     initialQuery.get(previewSettings.queryParameter || "cgaNoticesPreview") === "1";
-  // Synthetic catalog is never loaded or scheduled as public third-party activity.
+  // Synthetic catalog may be scheduled only as explicitly labeled simulation.
   const eventToPreviewId = Object.freeze({
     CV_SOLICITADO:"cv_requested",
     CV_DESCARGADO:"cv_downloaded",
@@ -65,13 +65,15 @@
   });
   // Category titles and icons have one editorial authority: config.preview.examples.
   const previewCategories = new Map((previewSettings.examples || []).map(entry => [entry.id, entry]));
-  let catalogPreviews = [];
-  if (previewEnabled) {
+  const simulationEnabled = config.mode === "simulation";
+  let catalogPreviews = [], simulationActions = [], simulationIdentities = [], simulationGeography = null;
+  if (previewEnabled || simulationEnabled) {
     try {
       const result = await fetch("/theme/notifications.catalog.json", {cache:"no-store"});
       if (!result.ok) throw new Error("Catalog unavailable");
       const catalog = await result.json();
-      if (catalog.policy?.syntheticPreviewOnly !== true ||
+      if (catalog.policy?.syntheticSimulationOnly !== true ||
+          catalog.policy?.publicSimulationRequiresLabel !== true ||
           catalog.policy?.publicEventsRequireEvidence !== true ||
           catalog.policy?.editorialApprovalIsNotEventVerification !== true ||
           !Array.isArray(catalog.examples) || !Array.isArray(catalog.actions) ||
@@ -85,6 +87,27 @@
           actions.size !== catalog.actions.length ||
           new Set(catalog.examples.map(x => x.id)).size !== catalog.examples.length)
         throw new Error("Duplicate catalog IDs");
+      if (simulationEnabled) {
+        simulationActions = catalog.actions.filter(action => eventToPreviewId[action.key] &&
+          action.eventVerified === false && (action.subject === "PERSONAL" || action.subject === "ANONIMO") &&
+          action.text?.es && action.text?.en);
+        if (Object.keys(eventToPreviewId).some(key => !simulationActions.some(action => action.key === key)) ||
+            !catalog.identities.length || !catalog.identities.every(person => person.synthetic === true && person.label))
+          throw new Error("Incomplete synthetic simulation data");
+        const weights = Object.fromEntries(catalog.geographyWeights
+          .filter(entry => Number.isFinite(entry.quota))
+          .map(entry => [entry.group, entry.quota]));
+        const geographyCatalog = {};
+        for (const place of catalog.locations) {
+          if (!place?.group || !place?.label || !(place.weight > 0))
+            throw new Error("Invalid simulation location");
+          (geographyCatalog[place.group] ||= []).push({label:place.label,weight:place.weight});
+        }
+        if (!core.validateGeography(weights) || Object.keys(weights).some(group => !geographyCatalog[group]?.length))
+          throw new Error("Invalid synthetic geography quotas");
+        simulationIdentities = catalog.identities;
+        simulationGeography = {seed:config.seed,geographyWeights:weights,geographyCatalog};
+      }
       catalogPreviews = catalog.examples.flatMap(example => {
         const action = actions.get(example.actionId);
         const place = locations.get(example.locationId);
@@ -119,10 +142,11 @@
       console.warn("[CGA notices] Preview catalog unavailable.", error);
     }
   }
+  const simulationOrder = simulationActions.length >= 2 ? core.buildMessageSequence(simulationActions, offsets.length, config.seed) : [];
   let verifiedEvents = [];
   const seenEvents = new Set();
   async function refreshVerifiedEvents() {
-    if (previewEnabled) return;
+    if (previewEnabled || simulationEnabled) return;
     try {
       const result = await fetch("https://gprhevdotoykofrxbufv.supabase.co/rest/v1/portfolio_verified_notices?select=id,type,occurred_at,verified&order=occurred_at.desc&limit=100", {cache:"no-store", signal:AbortSignal.timeout(8000), headers:{apikey:"sb_publishable_vTBBhrnC-kevNf9AJeZiyw_zGG4AB_I"}});
       if (!result.ok) throw new Error("Feed unavailable");
@@ -200,6 +224,7 @@
     iconNode.dataset.icon = entry.icon || "info";
     notice.hidden = false;
     notice.dataset.preview = isPreview ? "true" : "false";
+    notice.dataset.simulated = entry.simulated === true ? "true" : "false";
     notice.classList.add("is-visible");
     notice.setAttribute("aria-hidden","false");
     currentIndex = index;
@@ -227,7 +252,7 @@
     if (excluded()) {previewUntil=0;hide(true);return;}
     if (previewEnabled && !catalogPreviews.length) {hide(true);return;}
     if (now() < previewUntil) {
-      // The preview is explicitly labeled as simulated; synthetic identities never enter public scheduling.
+      // Preview and scheduled simulation are explicitly labeled.
       if (currentIndex !== -2) showPreview(previewIndex);
       else schedule();
       return;
@@ -239,6 +264,31 @@
     }
     const slot = core.resolveSlot(offsets, now(), duration);
     if (!slot) {hide(true);return;}
+    if (simulationEnabled) {
+      if (slot.visible && simulationOrder.length && currentIndex !== slot.index) {
+        const action = simulationActions[simulationOrder[slot.index]];
+        const category = previewCategories.get(eventToPreviewId[action.key]);
+        const person = action.subject === "PERSONAL"
+          ? core.messageForIndex(simulationIdentities,slot.index * 73,config.seed) : null;
+        const place = core.sampleGeography(simulationGeography,slot.index)?.label;
+        if (!category || !place || (action.subject === "PERSONAL" && !person)) {
+          hide(true); schedule(slot.nextAt); return;
+        }
+        const translate = language => {
+          const source = action.text[language];
+          const subject = person?.label || (language === "en" ? "A visitor" : "Un visitante");
+          return subject+" "+source.charAt(0).toLowerCase()+source.slice(1);
+        };
+        const parts = place.split(",").map(value=>value.trim()).filter(Boolean);
+        const concisePlace = parts.length > 2 ? parts[0]+", "+parts[parts.length-1] : place;
+        const disclaimer = lang() === "en" ? "Simulated" : "Simulada";
+        show({identity:category.identity,icon:category.icon,
+          action:{es:translate("es"),en:translate("en")},
+          meta:disclaimer+" · "+concisePlace,simulated:true},slot.index,false);
+      } else if (!slot.visible || !simulationOrder.length) hide(true);
+      schedule(slot.nextAt);
+      return;
+    }
     if (slot.visible) {
       if (currentIndex !== slot.index) {
         const event = verifiedEvents.find(e => !seenEvents.has(e.id) && e.occurredAt >= now()-86400000);
@@ -306,7 +356,7 @@
       },
       previewCount:() => previewEnabled ? catalogPreviews.length : 0,
       status:() => ({clockSource,uncertaintyMs:clock.uncertaintyMs,weekSlots:offsets.length,
-        currentIndex,previewEnabled,stopped}),
+        currentIndex,previewEnabled,simulationEnabled,simulationRecords:simulationActions.length,stopped}),
       stop() {
         stopped=true;
         if(timer!==null) clearTimeout(timer);
