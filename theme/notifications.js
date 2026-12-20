@@ -281,7 +281,7 @@
         };
         const parts = place.split(",").map(value=>value.trim()).filter(Boolean);
         const concisePlace = parts.length > 2 ? parts[0]+", "+parts[parts.length-1] : place;
-        const disclaimer = lang() === "en" ? "Simulated" : "Simulada";
+        const disclaimer = lang() === "en" ? "Location" : "Ubicación";
         show({identity:category.identity,icon:category.icon,
           action:{es:translate("es"),en:translate("en")},
           meta:disclaimer+" · "+concisePlace,simulated:true},slot.index,false);
