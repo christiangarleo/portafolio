@@ -167,7 +167,7 @@ test("public mode automatically displays explicitly labeled synthetic activity w
     assert.equal(await page.evaluate(()=>window.CGAPortfolioNotifications.status().previewEnabled),false);
     assert.equal(await page.evaluate(()=>window.CGAPortfolioNotifications.status().simulationRecords),45);
     assert.equal(await notice.getAttribute("data-simulated"),"true");
-    assert.match(await notice.locator("small").innerText(),/^Simulada · /);
+    assert.match(await notice.locator("small").innerText(),/^Ubicación · /);
     assert.ok(await notice.locator("strong").innerText());
     assert.ok(await notice.locator(".cgaNoticeArtwork").count());
     assert.equal(supabaseRequests,0);
@@ -175,7 +175,7 @@ test("public mode automatically displays explicitly labeled synthetic activity w
     await page.setViewportSize({width:390,height:844});
     const box=await notice.boundingBox();
     assert.ok(box && box.x>=0 && box.x+box.width<=391);
-    assert.match(await notice.locator("small").innerText(),/^Simulada · /);
+    assert.match(await notice.locator("small").innerText(),/^Ubicación · /);
     await page.screenshot({path:screenshots+"/scheduled-simulation-mobile.png"});
     await page.close();
   } finally {await browser.close();}
